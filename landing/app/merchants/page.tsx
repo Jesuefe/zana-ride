@@ -3,6 +3,8 @@
 import Link from 'next/link';
 
 const REGISTER = '/merchantform';
+const MERCHANT_APK = 'https://cloud.173-212-255-134.sslip.io/merchant/zana-merchant.apk';
+const MERCHANT_PORTAL = 'https://merchant.zanaride.rw';
 
 export default function MerchantPartnershipPage() {
   return (
@@ -19,6 +21,7 @@ export default function MerchantPartnershipPage() {
           <p className="merchant-lede">Meet new customers, receive orders online and let Zana help bring your products to their door. You focus on running your business. We'll help it move.</p>
           <a className="merchant-primary" href={REGISTER}>Register your business <span aria-hidden="true">↗</span></a>
           <p className="merchant-micro">No invite required · Submit in minutes · Our team will contact you</p>
+          <p className="merchant-micro">Already a Zana merchant? <a href={MERCHANT_APK} style={{ textDecoration: 'underline', fontWeight: 600 }}>Download the Merchant app for Android</a> or <a href={MERCHANT_PORTAL} style={{ textDecoration: 'underline', fontWeight: 600 }}>sign in on the web</a>.</p>
         </div>
         <div className="merchant-art" aria-label="Illustration of a local shop receiving an order">
           <div className="merchant-order"><span className="merchant-order-icon">✳</span><span><strong>A new order</strong><small>Someone found your shop</small></span><span className="merchant-order-check">✓</span></div>
