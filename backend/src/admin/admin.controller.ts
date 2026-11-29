@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, ServiceUnavailableException, UseGuards, UseInterceptors } from '@nestjs/common';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
@@ -8,7 +8,8 @@ import { FinancialService } from './financial.service';
 import { ImpactFundDisbursementService } from './impact-fund-disbursement.service';
 import { FinanceExtensionsService } from './finance-extensions.service';
 import { AdminAuditInterceptor } from './admin-audit.interceptor';
-import { createCipheriv, createHash, randomBytes } from 'crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
+import { request as httpsRequest } from 'https';
 import * as bcrypt from 'bcryptjs';
 import { EmailService } from '../email/email.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -1065,6 +1066,173 @@ export class AdminController {
     const result = await this.paypackService.testConnection();
     await this.prisma.auditLog.create({ data: { actorId: user.sub, action: 'PAYPACK_CONNECTION_TESTED', entityType: 'PAYMENT_SETTINGS', entityId: 'PAYPACK', afterJson: JSON.stringify({ ok: true, at: new Date().toISOString(), environment: result.environment }) } });
     return result;
+  }
+
+
+  // Eversend credentials are founder-managed. The production account currently
+  // has a single ADMIN identity; fail closed if another ADMIN is ever added.
+  private async assertFounderPaymentSettingsAccess(user: JwtPayload) {
+    const adminCount = await this.prisma.user.count({ where: { role: UserRole.ADMIN } });
+    if (user.role !== 'ADMIN' || adminCount !== 1) {
+      throw new ForbiddenException('FOUNDER_ACCESS_REQUIRED');
+    }
+  }
+
+  private eversendEncryptionKey() {
+    const master = process.env.SETTINGS_ENCRYPTION_KEY;
+    if (!master || master.length < 32) {
+      throw new ServiceUnavailableException('SETTINGS_ENCRYPTION_KEY_NOT_CONFIGURED');
+    }
+    return createHash('sha256').update(master).digest();
+  }
+
+  private encryptEversendSecret(value: string) {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.eversendEncryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+    return iv.toString('hex') + ':' + cipher.getAuthTag().toString('hex') + ':' + encrypted.toString('hex');
+  }
+
+  private decryptEversendSecret(value: string) {
+    const [ivHex, tagHex, encryptedHex] = String(value || '').split(':');
+    if (!ivHex || !tagHex || !encryptedHex) throw new ServiceUnavailableException('EVERSEND_CREDENTIAL_DECRYPTION_FAILED');
+    const decipher = createDecipheriv('aes-256-gcm', this.eversendEncryptionKey(), Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    return Buffer.concat([decipher.update(Buffer.from(encryptedHex, 'hex')), decipher.final()]).toString('utf8');
+  }
+
+  private eversendPublicSettings(row: any) {
+    return {
+      provider: 'EVERSEND',
+      environment: row?.environment === 'production' ? 'production' : 'sandbox',
+      baseUrl: 'https://api.eversend.co/v1',
+      configured: Boolean(row?.clientIdEncrypted && row?.clientSecretEncrypted),
+      clientIdHint: row?.clientIdHint || null,
+      lastTestedAt: row?.lastTestedAt || null,
+      lastTestStatus: row?.lastTestStatus || 'NOT_TESTED',
+      // Credential setup does not change live payment routing. Paypack remains
+      // active until the Eversend collections, payouts and reconciliation adapter is released.
+      paymentsActive: false,
+      activeProvider: 'PAYPACK',
+    };
+  }
+
+  @Roles('ADMIN')
+  @Get('settings/payments/eversend')
+  async getEversendSettings(@CurrentUser() user: JwtPayload) {
+    await this.assertFounderPaymentSettingsAccess(user);
+    const row = await this.prisma.paymentProviderConfig.findUnique({ where: { provider: 'EVERSEND' } });
+    return this.eversendPublicSettings(row);
+  }
+
+  @Roles('ADMIN')
+  @Patch('settings/payments/eversend')
+  async saveEversendSettings(@CurrentUser() user: JwtPayload, @Body() body: {
+    environment?: string; clientId?: string; clientSecret?: string; clearCredentials?: boolean;
+  }) {
+    await this.assertFounderPaymentSettingsAccess(user);
+    const environment = String(body.environment || 'sandbox').toLowerCase();
+    if (!['sandbox', 'production'].includes(environment)) throw new BadRequestException('INVALID_EVERSEND_ENVIRONMENT');
+
+    const previous = await this.prisma.paymentProviderConfig.findUnique({ where: { provider: 'EVERSEND' } });
+    const environmentChanged = Boolean(previous && previous.environment !== environment);
+    let clientIdEncrypted = previous?.clientIdEncrypted || null;
+    let clientSecretEncrypted = previous?.clientSecretEncrypted || null;
+    let clientIdHint = previous?.clientIdHint || null;
+    let credentialsChanged = false;
+
+    if (body.clearCredentials === true) {
+      clientIdEncrypted = null;
+      clientSecretEncrypted = null;
+      clientIdHint = null;
+      credentialsChanged = true;
+    } else {
+      const clientId = typeof body.clientId === 'string' ? body.clientId.trim() : '';
+      const clientSecret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : '';
+      if (clientId || clientSecret) {
+        if (!clientId || !clientSecret) throw new BadRequestException('BOTH_EVERSEND_CLIENT_ID_AND_SECRET_REQUIRED');
+        if (clientId.length > 255 || clientSecret.length > 4096) throw new BadRequestException('EVERSEND_CREDENTIAL_TOO_LONG');
+        clientIdEncrypted = this.encryptEversendSecret(clientId);
+        clientSecretEncrypted = this.encryptEversendSecret(clientSecret);
+        clientIdHint = clientId.length > 9 ? clientId.slice(0, 4) + '…' + clientId.slice(-4) : '••••';
+        credentialsChanged = true;
+      }
+    }
+
+    const configured = Boolean(clientIdEncrypted && clientSecretEncrypted);
+    const row = await this.prisma.paymentProviderConfig.upsert({
+      where: { provider: 'EVERSEND' },
+      create: {
+        provider: 'EVERSEND', environment, clientIdEncrypted, clientSecretEncrypted, clientIdHint,
+        configured, lastTestStatus: configured ? 'NOT_TESTED' : 'NOT_CONFIGURED', updatedBy: user.sub,
+      },
+      update: {
+        environment, clientIdEncrypted, clientSecretEncrypted, clientIdHint, configured, updatedBy: user.sub,
+        ...((credentialsChanged || environmentChanged) ? { lastTestedAt: null, lastTestStatus: configured ? 'NOT_TESTED' : 'NOT_CONFIGURED' } : {}),
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: user.sub, action: 'EVERSEND_CREDENTIALS_SAVED', entityType: 'PAYMENT_SETTINGS', entityId: 'EVERSEND',
+        afterJson: JSON.stringify({ environment, configured, clientIdHint, credentialsChanged, at: new Date().toISOString() }),
+      },
+    });
+    return this.eversendPublicSettings(row);
+  }
+
+  @Roles('ADMIN')
+  @Post('settings/payments/eversend/test')
+  async testEversendConnection(@CurrentUser() user: JwtPayload) {
+    await this.assertFounderPaymentSettingsAccess(user);
+    const row = await this.prisma.paymentProviderConfig.findUnique({ where: { provider: 'EVERSEND' } });
+    if (!row?.clientIdEncrypted || !row?.clientSecretEncrypted) throw new BadRequestException('EVERSEND_NOT_CONFIGURED');
+
+    let ok = false;
+    try {
+      const response = await new Promise<{ statusCode?: number; body: string }>((resolve, reject) => {
+        const req = httpsRequest('https://api.eversend.co/v1/auth/token', {
+          method: 'GET',
+          headers: {
+            clientId: this.decryptEversendSecret(row.clientIdEncrypted!),
+            clientSecret: this.decryptEversendSecret(row.clientSecretEncrypted!),
+            'Content-Type': 'application/json',
+            'Content-Length': '2',
+            Accept: 'application/json',
+          },
+        }, incoming => {
+          let raw = '';
+          incoming.setEncoding('utf8');
+          incoming.on('data', chunk => { raw += chunk; });
+          incoming.on('end', () => resolve({ statusCode: incoming.statusCode, body: raw }));
+        });
+        req.setTimeout(15000, () => req.destroy(new Error('EVERSEND_AUTH_TIMEOUT')));
+        req.on('error', reject);
+        // Eversend's documented GET authentication request includes an empty JSON object.
+        req.end('{}');
+      });
+      let payload: any = {};
+      try { payload = response.body ? JSON.parse(response.body) : {}; } catch { payload = {}; }
+      // Never persist, return, or log the bearer token.
+      ok = (response.statusCode ?? 0) >= 200 && (response.statusCode ?? 0) < 300
+        && typeof payload?.token === 'string' && payload.token.length > 0;
+    } catch {
+      ok = false;
+    }
+
+    const testedAt = new Date();
+    await this.prisma.paymentProviderConfig.update({
+      where: { provider: 'EVERSEND' },
+      data: { lastTestedAt: testedAt, lastTestStatus: ok ? 'SUCCESS' : 'FAILED' },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: user.sub, action: 'EVERSEND_CONNECTION_TESTED', entityType: 'PAYMENT_SETTINGS', entityId: 'EVERSEND',
+        afterJson: JSON.stringify({ ok, environment: row.environment, testedAt: testedAt.toISOString() }),
+      },
+    });
+    if (!ok) throw new BadGatewayException('EVERSEND_AUTHENTICATION_FAILED');
+    return { ok: true, provider: 'EVERSEND', environment: row.environment, testedAt, message: 'Eversend accepted the credentials.' };
   }
 
   @Get('settings/ai')

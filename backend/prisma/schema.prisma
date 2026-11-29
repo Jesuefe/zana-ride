@@ -1424,6 +1424,21 @@ model PromoCode {
 }
 
 
+model PaymentProviderConfig {
+  id                    String   @id @default(uuid())
+  provider              String   @unique
+  environment           String   @default("sandbox")
+  clientIdEncrypted     String?  @db.Text
+  clientSecretEncrypted String?  @db.Text
+  clientIdHint          String?
+  configured            Boolean  @default(false)
+  lastTestedAt          DateTime?
+  lastTestStatus        String?
+  updatedBy             String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
 model PromoCodeRedemption {
   id              String   @id @default(uuid())
   promoCodeId     String
