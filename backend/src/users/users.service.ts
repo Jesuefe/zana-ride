@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -15,7 +15,19 @@ export class UsersService {
   }
 
   async updateProfile(id: string, data: { firstName?: string; lastName?: string; email?: string }) {
-    return this.prisma.user.update({ where: { id }, data });
+    const update: { firstName?: string; lastName?: string; email?: string } = {};
+    if (data.firstName !== undefined) update.firstName = String(data.firstName).trim().slice(0, 60);
+    if (data.lastName !== undefined) update.lastName = String(data.lastName).trim().slice(0, 60);
+    if (data.email !== undefined) {
+      // Email is required on every account (receipts, codes and statements
+      // go by email only), so it can be changed but never cleared.
+      const email = String(data.email ?? '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new BadRequestException('Enter a valid email address.');
+      const owner = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+      if (owner && owner.id !== id) throw new ConflictException('An account with this email already exists');
+      update.email = email;
+    }
+    return this.prisma.user.update({ where: { id }, data: update });
   }
 
   async myTrips(id: string) {

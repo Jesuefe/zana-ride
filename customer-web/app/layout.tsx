@@ -6,6 +6,7 @@ import { LangProvider } from "../lib/LangContext";
 import BottomNav from "../components/BottomNav";
 import RealtimeNotificationAlert from "../components/RealtimeNotificationAlert";
 import AuthGuard from "../components/AuthGuard";
+import IncomingCallHost from "../components/IncomingCallHost";
 
 export const metadata: Metadata = {
   title: "Zana",
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <SplashGate><div className="app-page">{children}</div></SplashGate></div>
               <BottomNav />
               <RealtimeNotificationAlert />
+              <IncomingCallHost />
             </AuthGuard>
           </ThemeProvider>
         </LangProvider>

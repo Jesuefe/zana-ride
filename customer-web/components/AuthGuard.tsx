@@ -2,17 +2,74 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { getToken } from '../lib/api/client';
+import { api, getToken } from '../lib/api/client';
+import { useLang } from '../lib/LangContext';
 
 const PUBLIC_PATHS = [
   '/login', '/signup', '/verify', '/onboarding',
   '/login-code', '/forgot-password',
 ];
 
+// Email is required on every Zana account: receipts, sign-in codes and
+// safety alerts go by email only (no SMS). Older accounts without one are
+// asked for it once, before they can carry on.
+function EmailRequired({ onDone }: { onDone: () => void }) {
+  const { t } = useLang();
+  const [email, setEmail] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+
+  const save = async () => {
+    setSaving(true); setError('');
+    try {
+      await api.patch('/users/me', { email: email.trim().toLowerCase() });
+      try { window.sessionStorage.setItem('zana_email_ok', '1'); } catch {}
+      onDone();
+    } catch (e: any) {
+      setError(e?.message || t('Could not reach the server.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 sm:items-center">
+      <div className="w-full max-w-md rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+        <h2 className="text-xl font-black text-gray-900">{t('Add your email to continue')}</h2>
+        <p className="mt-1.5 text-sm text-gray-500">{t('Zana sends your receipts, sign-in codes and safety alerts by email.')}</p>
+        <label className="mt-5 block">
+          <span className="text-xs font-semibold text-gray-600">Email</span>
+          <input
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && valid && !saving && save()}
+            placeholder="you@example.com"
+            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-3 text-base focus:border-zana-primary focus:outline-none"
+          />
+        </label>
+        {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
+        <button
+          disabled={!valid || saving}
+          onClick={save}
+          className="mt-5 w-full rounded-xl bg-zana-primary py-3 font-bold text-white disabled:opacity-40"
+        >
+          {saving ? '…' : t('Save email')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [checked, setChecked] = useState(false);
+  const [needsEmail, setNeedsEmail] = useState(false);
   const isPublic = PUBLIC_PATHS.includes(pathname);
 
   useEffect(() => {
@@ -22,11 +79,25 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     }
     if (!getToken()) {
       router.replace('/login');
-    } else {
-      setChecked(true);
+      return;
     }
+    setChecked(true);
+    let ok = false;
+    try { ok = window.sessionStorage.getItem('zana_email_ok') === '1'; } catch {}
+    if (ok) return;
+    api.get<{ email: string | null }>('/users/me')
+      .then((me) => {
+        if (me?.email) { try { window.sessionStorage.setItem('zana_email_ok', '1'); } catch {} }
+        else setNeedsEmail(true);
+      })
+      .catch(() => undefined);
   }, [isPublic, router, pathname]);
 
   if (!checked) return null;
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      {needsEmail && !isPublic && <EmailRequired onDone={() => setNeedsEmail(false)} />}
+    </>
+  );
 }

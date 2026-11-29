@@ -119,7 +119,7 @@ export default function LoginWithCode() {
         <>
           <h1 className="text-2xl font-black text-gray-900">{t('Enter your code')}</h1>
           <p className="text-sm text-gray-500 mt-1.5 mb-7">
-            Sent to {fullPhone()}. Valid for five minutes.
+            {t('We emailed a code to the address on this account. Valid for five minutes.')}
           </p>
 
           <input

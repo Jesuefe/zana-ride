@@ -5,6 +5,8 @@ import type { JwtPayload } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { SmsService } from '../common/sms.service';
+import { EmailService } from '../email/email.service';
+import { WebPushService } from '../push/web-push.service';
 
 const sosInclude = {
   customer: { select: { id: true, firstName: true, lastName: true, phone: true, role: true } },
@@ -26,6 +28,8 @@ export class SosController {
     private prisma: PrismaService,
     private gateway: ZanaGateway,
     private sms: SmsService,
+    private email: EmailService,
+    private webPush: WebPushService,
   ) {}
 
   private present<T extends { customer: { role: string } }>(alert: T) {
@@ -70,7 +74,7 @@ export class SosController {
     });
 
     try {
-      const admins = await this.prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true, phone: true } });
+      const admins = await this.prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true, phone: true, email: true } });
       const payload = {
         id: alert.id,
         alertId: alert.id,
@@ -86,7 +90,10 @@ export class SosController {
       };
       for (const admin of admins) this.gateway.sendToUser(admin.id, 'sos:alert', payload);
       const smsText = `ZANA SOS: ${name} (${alert.customer?.phone ?? 'no phone'}) triggered an emergency alert. ${mapUrl ?? 'Location unavailable'}`;
-      await Promise.all(admins.filter(a => a.phone).map(a => this.sms.send(a.phone!, smsText).catch(() => undefined)));
+      // Ops alerts go by email + browser push (no SMS cost); only the
+      // passenger's own emergency contact still gets an SMS below.
+      await Promise.all(admins.filter(a => a.email).map(a => this.email.sendCustom(a.email!, `SOS: ${name} needs help`, `${smsText}\n\nOpen the admin SOS page now.`).catch(() => false)));
+      await Promise.all(admins.map(a => this.webPush.sendToUser(a.id, { type: 'sos', title: 'Zana SOS', body: `${name} triggered an emergency alert`, url: '/dashboard/sos' }, { ttl: 600, urgency: 'high' }).catch(() => undefined)));
       const owner = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { emergencyContactPhone: true, emergencyContactName: true } });
       if (owner?.emergencyContactPhone) {
         const when = alert.createdAt.toLocaleString('en-GB', { timeZone: 'Africa/Kigali', hour12: false });

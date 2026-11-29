@@ -20,7 +20,7 @@ function VerifyForm() {
   // foreign SIM that Africa's Talking's African-carrier routing can't
   // reliably reach had no way in at all. Switches the code's delivery
   // channel to the same email already given at signup.
-  const [usingEmail, setUsingEmail] = useState(false);
+  const [usingEmail, setUsingEmail] = useState(true);
   const [cooldown, setCooldown] = useState(0);
   const [resendNotice, setResendNotice] = useState('');
 
@@ -59,7 +59,7 @@ function VerifyForm() {
     <div className="zana-page-enter zana-auth-page p-6">
       <h1 className="text-2xl font-bold text-gray-900">{t('Enter the code')}</h1>
       <p className="text-sm text-zana-muted mt-1">
-        {usingEmail ? `${t('Sent by email to')} ${email || t('your email')}` : `${t('Sent via SMS to')} ${phone}`}
+        {`${t('Sent by email to')} ${email || t('your email')}`}
       </p>
 
       <input
@@ -84,17 +84,13 @@ function VerifyForm() {
 
       <div className="flex items-center justify-between mt-4">
         <button
-          onClick={() => handleResend(usingEmail)}
+          onClick={() => handleResend(true)}
           disabled={cooldown > 0}
           className="text-xs text-gray-400 disabled:opacity-50"
         >
           {cooldown > 0 ? `${t('Resend in')} ${cooldown}s` : t('Resend code')}
         </button>
-        {email && !usingEmail && (
-          <button onClick={() => handleResend(true)} className="text-xs font-semibold text-zana-primary">
-            {t("Didn’t get it? Send to email instead")}
-          </button>
-        )}
+        <p className="text-xs text-gray-400">{t('Check your spam folder if it isn’t in your inbox.')}</p>
       </div>
     </div>
   );

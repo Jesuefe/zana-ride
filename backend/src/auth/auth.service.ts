@@ -9,7 +9,7 @@ import { RedisService } from '../redis/redis.service';
 import { EmailService } from '../email/email.service';
 import { StorageService } from '../deliveries/storage.service';
 
-type OtpEntry = { code: string; expiresAt: number };
+type OtpEntry = { code: string; expiresAt: number; email?: string };
 
 const OTP_TTL_SECONDS = 5 * 60;
 const otpKey = (phone: string) => `otp:${phone}`;
@@ -64,9 +64,30 @@ export class AuthService {
       throw new UnauthorizedException('Too many code requests — please wait a few minutes and try again.');
     }
 
+    // Email is the only verification channel (SMS is too expensive at
+    // Zana's volumes). Codes go to the address on the account, or the one
+    // the caller supplied for a brand-new signup. SMS can be switched back
+    // on with SMS_ENABLED=true.
+    const smsEnabled = this.config.get<string>('SMS_ENABLED') === 'true';
+    // For an existing account the code ALWAYS goes to the account's own
+    // email — never to an address the caller typed. Otherwise anyone could
+    // request a login code for someone else's phone number to their own
+    // inbox and take over the account.
+    const existing = await this.prisma.user.findUnique({ where: { phone }, select: { email: true } });
+    if (existing) {
+      email = existing.email ?? undefined;
+    } else if (email) {
+      email = email.trim().toLowerCase();
+      const emailOwner = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+      if (emailOwner) throw new ConflictException('An account with this email already exists');
+    }
+    if (!email && !smsEnabled) {
+      throw new BadRequestException('EMAIL_REQUIRED');
+    }
+
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes
-    await this.saveOtp(phone, { code, expiresAt });
+    await this.saveOtp(phone, { code, expiresAt, email });
 
     // A traveller on a foreign SIM has a genuinely real phone number —
     // it's just not one Africa's Talking's African-carrier routing can
@@ -138,7 +159,11 @@ export class AuthService {
       // drops it rather than failing the whole signup if it's
       // somehow already taken by another account — the phone number
       // itself is what actually identifies this account.
-      let safeEmail = email;
+      // Only the address the code was actually delivered to counts.
+      let safeEmail = entry.email ?? undefined;
+      if (!safeEmail && this.config.get<string>('SMS_ENABLED') !== 'true') {
+        throw new BadRequestException('EMAIL_REQUIRED');
+      }
       if (safeEmail) {
         const emailTaken = await this.prisma.user.findUnique({ where: { email: safeEmail } });
         if (emailTaken) safeEmail = undefined;
@@ -179,7 +204,7 @@ export class AuthService {
       },
     });
 
-    await this.requestOtp(data.phone);
+    await this.requestOtp(data.phone, data.email);
 
     const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
     return { token, user };
@@ -215,7 +240,7 @@ export class AuthService {
   async resendVerification(userId: string, useEmail?: boolean) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new UnauthorizedException('Account not found');
-    return this.requestOtp(user.phone, useEmail ? (user.email ?? undefined) : undefined);
+    return this.requestOtp(user.phone, user.email ?? undefined);
   }
 
   async registerDriver(data: {

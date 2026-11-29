@@ -215,21 +215,7 @@ function TrackingContent() {
     const socket = io(BASE, { auth: { token }, transports: ['websocket'] });
     socketRef.current = socket;
 
-    socket.on('call:incoming', (data: { callId: string; callerName: string }) => {
-      setIncomingCallInfo({ callId: data.callId, driverName: data.callerName });
-      stopCallVibration();
-      startCallVibration();
-      callVibrationTimerRef.current = setInterval(startCallVibration, 1600);
-      // Play Zana ringtone
-      try {
-        const audio = new Audio('/ringtone.mp3');
-        audio.loop = true;
-        audio.volume = 1.0;
-        audio.play().catch(() => {});
-        (window as any).__zanaRingtone = audio;
-      } catch {}
-    });
-
+    // Incoming calls ring app-wide from IncomingCallHost (root layout).
     socket.on('call:accepted', async (data: { callId: string; roomName: string; wsUrl: string }) => {
       // Get our token and open call
       try {
@@ -244,10 +230,9 @@ function TrackingContent() {
       }
     });
 
-    socket.on('call:missed', () => { stopCallVibration(); setIncomingCallInfo(null); try { (window as any).__zanaRingtone?.pause(); } catch {} });
-    socket.on('call:declined', () => { stopCallVibration(); setIncomingCallInfo(null); setShowCall(false); });
-    socket.on('call:cancelled', () => { stopCallVibration(); setIncomingCallInfo(null); setShowCall(false); });
-    socket.on('call:ended', () => { stopCallVibration(); setIncomingCallInfo(null); setShowCall(false); setCallData(null); });
+    socket.on('call:declined', () => { setShowCall(false); });
+    socket.on('call:cancelled', () => { setShowCall(false); });
+    socket.on('call:ended', () => { setShowCall(false); setCallData(null); });
     socket.on('chat:message', () => {
       if (!showChatRef.current) setHasUnreadMessage(true);
     });
@@ -690,39 +675,6 @@ function TrackingContent() {
           }}
         />
       )}
-      {/* Incoming call banner */}
-      {incomingCallInfo && !showCall && (
-        <div className="fixed top-0 left-0 right-0 z-50 bg-zana-primary px-4 py-4 flex items-center justify-between shadow-2xl animate-fade-slide-up">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center animate-pulse">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
-                <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
-              </svg>
-            </div>
-            <div>
-              <p className="text-white font-black text-base">{t('Incoming call')}</p>
-              <p className="text-white/70 text-xs">{t('Your driver is calling')}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIncomingCallInfo(null)}
-              className="w-12 h-12 rounded-full bg-red-500 flex items-center justify-center">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
-                <path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4z"/>
-              </svg>
-            </button>
-            <button
-              onClick={() => { haptic('tap'); stopCallVibration(); setIncomingCallInfo(null); setShowCall(true); }}
-              className="w-12 h-12 rounded-full bg-white flex items-center justify-center">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="#00A082">
-                <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
-
       {showCall && callData && (
         <VoiceCall
           incomingCallId={callData.callId}
@@ -751,52 +703,6 @@ function TrackingContent() {
         </div>
       )}
 
-      {/* Incoming call banner — driver is calling */}
-      {incomingCallInfo && !showCall && (
-        <div className="fixed top-0 left-0 right-0 z-50 bg-zana-primary px-4 py-4 flex items-center justify-between shadow-2xl">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center animate-pulse">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
-                <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
-              </svg>
-            </div>
-            <div>
-              <p className="text-white font-black text-base">{t("Incoming call")}</p>
-              <p className="text-white/70 text-xs">{incomingCallInfo.driverName} {t('is calling')}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <button onClick={async () => {
-              haptic('tap');
-              stopCallVibration();
-              await api.post(`/calls/${incomingCallInfo.callId}/decline`).catch(() => {});
-              setIncomingCallInfo(null);
-              try { (window as any).__zanaRingtone?.pause(); } catch {}
-            }} className="w-12 h-12 rounded-full bg-red-500 flex items-center justify-center">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
-                <path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z"/>
-              </svg>
-            </button>
-            <button onClick={async () => {
-              try { (window as any).__zanaRingtone?.pause(); } catch {}
-              haptic('success');
-              stopCallVibration();
-              try {
-                const res = await api.post<{callId:string;roomName:string;wsUrl:string;token:string}>(
-                  `/calls/${incomingCallInfo.callId}/accept`
-                );
-                setCallData(res);
-                setIncomingCallInfo(null);
-                setShowCall(true);
-              } catch {}
-            }} className="w-12 h-12 rounded-full bg-white flex items-center justify-center">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="#00A082">
-                <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
       {showChat && primaryTrip && (
         <ChatPanel context="trip" contextId={primaryTrip.id} onClose={() => setShowChat(false)} />
       )}

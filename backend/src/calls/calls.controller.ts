@@ -28,6 +28,12 @@ export class CallsController {
     return this.callsService.getActiveCall(user.sub);
   }
 
+  // Status of one call (used when the app is opened from a call notification)
+  @Get(':callId')
+  status(@CurrentUser() user: JwtPayload, @Param('callId') callId: string) {
+    return this.callsService.getCallStatus(callId, user.sub);
+  }
+
   // Get token for an existing call
   @Post(':callId/token')
   token(@CurrentUser() user: JwtPayload, @Param('callId') callId: string) {

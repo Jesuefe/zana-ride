@@ -1503,3 +1503,18 @@ model SurgeSettings {
   updatedBy          String?
   updatedAt          DateTime @updatedAt
 }
+
+// Browser (Web Push / VAPID) subscriptions. Lets the web apps ring for an
+// incoming call even when the tab or installed app is closed.
+model WebPushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+}

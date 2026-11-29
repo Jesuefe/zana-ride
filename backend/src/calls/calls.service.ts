@@ -1,3 +1,4 @@
+import { WebPushService } from '../push/web-push.service';
 import {
   Injectable, ForbiddenException, NotFoundException,
   BadRequestException, ConflictException,
@@ -20,7 +21,14 @@ export class CallsService {
     private config: ConfigService,
     private gateway: ZanaGateway,
     private scheduler: SchedulerRegistry,
+    private webPush: WebPushService,
   ) {}
+
+  async getCallStatus(callId: string, userId: string) {
+    const call = await this.prisma.call.findUnique({ where: { id: callId }, select: { id: true, status: true, callerId: true, receiverId: true, expiresAt: true } });
+    if (!call || (call.callerId !== userId && call.receiverId !== userId)) throw new NotFoundException('Call not found');
+    return { id: call.id, status: call.status, expiresAt: call.expiresAt };
+  }
 
   private get apiKey() { return this.config.get<string>('LIVEKIT_API_KEY') ?? ''; }
   private get apiSecret() { return this.config.get<string>('LIVEKIT_API_SECRET') ?? ''; }
@@ -60,6 +68,7 @@ export class CallsService {
         this.clearRingTimeout(call.id);
         this.gateway.sendToUser(call.callerId, 'call:missed', { callId: call.id });
         this.gateway.sendToUser(call.receiverId, 'call:missed', { callId: call.id });
+        this.webPush.sendToUser(call.receiverId, { type: 'call-ended', callId: call.id }, { ttl: 30, topic: 'call' }).catch(() => undefined);
       }
     }
     const stale = await this.prisma.call.findMany({
@@ -110,6 +119,7 @@ export class CallsService {
         this.gateway.sendToUser(call.callerId, 'call:missed', { callId });
         // Notify receiver — cancel their ringing UI
         this.gateway.sendToUser(call.receiverId, 'call:missed', { callId });
+        this.webPush.sendToUser(call.receiverId, { type: 'call-ended', callId: callId }, { ttl: 30, topic: 'call' }).catch(() => undefined);
         console.log(`[CALL] ${callId} MISSED — no answer in ${RING_TIMEOUT_MS / 1000}s`);
       } catch (err) {
         console.error('[CALL] Ring timeout error:', err);
@@ -240,6 +250,11 @@ export class CallsService {
       expiresAt: expiresAt.toISOString(),
     });
 
+    // Ring the receiver's phone even if the app is closed (browser push).
+    this.webPush
+      .sendToUser(receiverId, { type: 'call', callId, callerName, context, contextId, expiresAt: expiresAt.toISOString() }, { ttl: 30, urgency: 'high', topic: 'call' })
+      .catch(() => undefined);
+
     // Schedule ring timeout
     this.scheduleRingTimeout(callId);
 
@@ -337,6 +352,7 @@ export class CallsService {
 
     console.log(`[CALL] CANCELLED ${callId}`);
     this.gateway.sendToUser(call.receiverId, 'call:cancelled', { callId });
+        this.webPush.sendToUser(call.receiverId, { type: 'call-ended', callId: callId }, { ttl: 30, topic: 'call' }).catch(() => undefined);
 
     return { callId, status: 'CANCELLED' };
   }
