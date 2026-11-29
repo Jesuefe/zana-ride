@@ -5,7 +5,7 @@ import { useLang } from '../../lib/LangContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ChevronRight, Clock, MapPin, Check, Bike, CarFront, Pencil, Search, Loader2, X, Zap } from 'lucide-react';
 import { estimateRide, createRide, ServiceType, fetchWallet, validateRidePromo, type SurgeInfo, type RideEstimateResponse } from '../../lib/api/trips';
-import { ApiError } from '../../lib/api/client';
+import { ApiError, api } from '../../lib/api/client';
 import BrandedMap from '../../components/BrandedMap';
 import { LOCATION_ERROR_MESSAGE } from '../../lib/location';
 import { useLivePickup } from '../../lib/useLivePickup';
@@ -99,7 +99,13 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [selected, setSelected] = useState<ServiceType | null>(preselected && ['BIKE', 'ECONOMY', 'COMFORT'].includes(preselected) ? preselected : null);
   const [step, setStep] = useState<'select' | 'confirm'>('select');
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'WALLET' | 'MOBILE_MONEY'>('WALLET');
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'WALLET' | 'MOBILE_MONEY' | 'BUSINESS'>('WALLET');
+  const [businesses, setBusinesses] = useState<{ businessId: string; name: string; remainingThisMonth: number | null }[]>([]);
+  const [businessId, setBusinessId] = useState<string | null>(null);
+  useEffect(() => {
+    api.get<{ businessId: string; name: string; remainingThisMonth: number | null }[]>('/business/me')
+      .then(r => setBusinesses(Array.isArray(r) ? r : [])).catch(() => {});
+  }, []);
   const [promoCode, setPromoCode] = useState('');
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [promoMessage, setPromoMessage] = useState('');
@@ -197,6 +203,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
         destinationLat: destLat,
         destinationLng: destLng,
         paymentMethod,
+        ...(paymentMethod === 'BUSINESS' && businessId ? { businessId } : {}),
         expectedFare: fares[selected],
         promoCode: promoDiscount > 0 ? promoCode.trim() : undefined,
       });
@@ -208,6 +215,12 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
         setPromoDiscount(0); setPromoMessage('');
         setFareRefresh(n => n + 1);
         setError(t('Prices just changed because demand moved. Check the new fare and confirm again.'));
+      } else if (err instanceof ApiError && err.message.startsWith('BUSINESS_')) {
+        setError(
+          err.message === 'BUSINESS_PERSONAL_LIMIT_REACHED' ? t('This ride is over your monthly company limit. Choose another way to pay.')
+          : err.message === 'BUSINESS_MONTHLY_LIMIT_REACHED' ? t("Your company's monthly ride budget is used up. Choose another way to pay.")
+          : t('This company account cannot be used right now. Choose another way to pay.'),
+        );
       } else {
         setError(err instanceof ApiError ? err.message : t('Could not reach the server.'));
       }
@@ -475,7 +488,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
                 return (
                   <button
                     key={id}
-                    onClick={() => setPaymentMethod(id)}
+                    onClick={() => { setPaymentMethod(id); setBusinessId(null); }}
                     className={`w-full flex items-center gap-3 rounded-2xl px-4 py-3.5 border-2 transition-all ${
                       paymentMethod === id
                         ? insufficient ? 'border-red-400 bg-red-50' : 'border-zana-primary bg-zana-primary-light'
@@ -511,8 +524,37 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
                 );
               })}
             </div>
+            {businesses.map(b => {
+              const on = paymentMethod === 'BUSINESS' && businessId === b.businessId;
+              const over = b.remainingThisMonth !== null && b.remainingThisMonth < selectedFare;
+              return (
+                <button
+                  key={b.businessId}
+                  disabled={over}
+                  onClick={() => { setPaymentMethod('BUSINESS'); setBusinessId(b.businessId); }}
+                  className={`mt-2 w-full flex items-center gap-3 rounded-2xl px-4 py-3.5 border-2 transition-all disabled:opacity-50 ${on ? 'border-zana-primary bg-zana-primary-light' : 'border-gray-100 bg-white'}`}
+                >
+                  <div className={`shrink-0 ${on ? 'text-zana-primary' : 'text-gray-400'}`}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg>
+                  </div>
+                  <div className="flex-1 text-left">
+                    <p className={`text-sm font-semibold ${on ? 'text-zana-primary' : 'text-gray-800'}`}>{b.name}</p>
+                    <p className="text-xs text-gray-400">
+                      {over ? t('Over your company limit for this month')
+                        : b.remainingThisMonth !== null ? `${t('Company account')} · ${b.remainingThisMonth.toLocaleString()} RWF ${t('left this month')}`
+                        : t('Company account · billed to your employer')}
+                    </p>
+                  </div>
+                  {on && (
+                    <div className="w-6 h-6 rounded-full bg-zana-primary flex items-center justify-center shrink-0">
+                      <Check size={13} className="text-white" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
             {/* Nudge toward wallet when they've picked something else */}
-            {paymentMethod !== 'WALLET' && !walletInsufficient && (
+            {paymentMethod !== 'WALLET' && paymentMethod !== 'BUSINESS' && !walletInsufficient && (
               <div className="mt-3 flex items-center gap-2 bg-zana-primary-light rounded-xl px-3 py-2.5">
                 <span className="text-sm shrink-0"><Check size={15} className="text-zana-primary" /></span>
                 <p className="text-[11px] text-gray-700 leading-snug">

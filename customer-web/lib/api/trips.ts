@@ -66,6 +66,7 @@ export async function createRide(data: {
   paymentMethod?: string;
   expectedFare?: number;
   promoCode?: string;
+  businessId?: string;
 }) {
   return api.post<ApiTrip>('/rides', data);
 }

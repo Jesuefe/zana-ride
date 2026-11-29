@@ -56,6 +56,14 @@ export function setStoredLang(lang: Lang, accountToken?: string | null) {
 
 // UI strings for the customer app in all three languages.
 export const UI: Record<string, Record<Lang, string>> = {
+  'This ride is over your monthly company limit. Choose another way to pay.': { en: 'This ride is over your monthly company limit. Choose another way to pay.', fr: 'Cette course dépasse votre limite mensuelle entreprise. Choisissez un autre moyen de paiement.', rw: 'Uru rugendo rurenze amafaranga ikigo cyakugeneye uku kwezi. Hitamo ubundi buryo bwo kwishyura.' },
+  "Your company's monthly ride budget is used up. Choose another way to pay.": { en: "Your company's monthly ride budget is used up. Choose another way to pay.", fr: 'Le budget mensuel de votre entreprise est épuisé. Choisissez un autre moyen de paiement.', rw: "Ingengo y'ingendo y'ikigo cyawe y'uku kwezi yarangiye. Hitamo ubundi buryo bwo kwishyura." },
+  'This company account cannot be used right now. Choose another way to pay.': { en: 'This company account cannot be used right now. Choose another way to pay.', fr: "Ce compte entreprise n'est pas utilisable pour le moment. Choisissez un autre moyen de paiement.", rw: "Iyi konti y'ikigo ntishobora gukoreshwa ubu. Hitamo ubundi buryo bwo kwishyura." },
+  'Over your company limit for this month': { en: 'Over your company limit for this month', fr: 'Au-delà de votre limite mensuelle entreprise', rw: 'Birenze ibyo ikigo cyakugeneye uku kwezi' },
+  'Company account': { en: 'Company account', fr: 'Compte entreprise', rw: "Konti y'ikigo" },
+  'left this month': { en: 'left this month', fr: 'restants ce mois-ci', rw: 'asigaye uku kwezi' },
+  'Company account · billed to your employer': { en: 'Company account · billed to your employer', fr: 'Compte entreprise · facturé à votre employeur', rw: "Konti y'ikigo · bishyurwa n'umukoresha wawe" },
+  'Business account': { en: 'Business account', fr: 'Compte entreprise', rw: "Konti y'ikigo" },
   'Could not save this contact. Check the phone number and email, then try again.': { en: 'Could not save this contact. Check the phone number and email, then try again.', fr: "Impossible d'enregistrer ce contact. Vérifiez le numéro et l'e-mail.", rw: 'Ntibyabitswe. Reba nimero ya telefone na imeyili, wongere ugerageze.' },
   'If you press SOS, they get an email with your live trip, plus an SMS.': { en: 'If you press SOS, they get an email with your live trip, plus an SMS.', fr: 'Si vous appuyez sur SOS, ce contact reçoit un e-mail avec votre trajet en direct et un SMS.', rw: 'Nukanda SOS, bazabona imeyili irimo urugendo rwawe ako kanya, hamwe na SMS.' },
   'Email (gets your live trip link if you press SOS)': { en: 'Email (gets your live trip link if you press SOS)', fr: 'E-mail (reçoit le lien du trajet si vous appuyez sur SOS)', rw: "Imeyili (izahabwa link y'urugendo nukanda SOS)" },
