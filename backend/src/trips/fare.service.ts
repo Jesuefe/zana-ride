@@ -100,7 +100,9 @@ export class FareService implements OnModuleInit {
     return this.cache[serviceType] ?? DEFAULT_RATES[serviceType];
   }
 
-  estimateFare(serviceType: ServiceType, distanceKm: number, _durationMin: number, now = new Date()) {
+  // Surge (rush hour, night, rain, events, live demand) is decided by
+  // SurgeService and passed in; this keeps the rate card itself pure.
+  estimateFare(serviceType: ServiceType, distanceKm: number, _durationMin: number, surgeMultiplier = 1) {
     const rates = this.getRates(serviceType);
     const safeDistanceKm = Math.max(0, Number.isFinite(distanceKm) ? distanceKm : 0);
 
@@ -114,23 +116,8 @@ export class FareService implements OnModuleInit {
         rates.bookingFee,
     );
 
-    // Existing Kigali rush policy is preserved; admin fare controls change
-    // the underlying rate card without changing the platform's time policy.
-    const kigaliHour = Number(
-      new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Africa/Kigali',
-        hour: '2-digit',
-        hourCycle: 'h23',
-      }).format(now),
-    );
-
-    const isRushHour =
-      (kigaliHour >= 7 && kigaliHour < 10) ||
-      (kigaliHour >= 17 && kigaliHour < 19);
-
-    const rushMultiplier = isRushHour ? 1.2 : 1;
-
-    return Math.round(normalFare * rushMultiplier);
+    const multiplier = Number.isFinite(surgeMultiplier) && surgeMultiplier > 1 ? surgeMultiplier : 1;
+    return Math.round(normalFare * multiplier);
   }
 
   /**

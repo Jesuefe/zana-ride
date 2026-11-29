@@ -3,8 +3,8 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useLang } from '../../lib/LangContext';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ChevronRight, Clock, MapPin, Check, Bike, CarFront, Pencil, Search, Loader2, X } from 'lucide-react';
-import { estimateRide, createRide, ServiceType, fetchWallet, validateRidePromo } from '../../lib/api/trips';
+import { ArrowLeft, ChevronRight, Clock, MapPin, Check, Bike, CarFront, Pencil, Search, Loader2, X, Zap } from 'lucide-react';
+import { estimateRide, createRide, ServiceType, fetchWallet, validateRidePromo, type SurgeInfo, type RideEstimateResponse } from '../../lib/api/trips';
 import { ApiError } from '../../lib/api/client';
 import BrandedMap from '../../components/BrandedMap';
 import { LOCATION_ERROR_MESSAGE } from '../../lib/location';
@@ -93,6 +93,8 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
 
   const [fares, setFares] = useState<Record<ServiceType, number>>({ BIKE: 0, ECONOMY: 0, COMFORT: 0 });
   const [fareError, setFareError] = useState<string | null>(null);
+  const [surges, setSurges] = useState<Record<ServiceType, SurgeInfo | null>>({ BIKE: null, ECONOMY: null, COMFORT: null });
+  const [fareRefresh, setFareRefresh] = useState(0);
   const [loadingFares, setLoadingFares] = useState(true);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [selected, setSelected] = useState<ServiceType | null>(preselected && ['BIKE', 'ECONOMY', 'COMFORT'].includes(preselected) ? preselected : null);
@@ -122,6 +124,9 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
           COMFORT: comfort.status === 'fulfilled' ? comfort.value.fare : 0,
         };
         setFares(nextFares);
+        const surgeOf = (r: PromiseSettledResult<RideEstimateResponse>) =>
+          r.status === 'fulfilled' && r.value.surge && r.value.surge.multiplier > 1 ? r.value.surge : null;
+        setSurges({ BIKE: surgeOf(bike), ECONOMY: surgeOf(economy), COMFORT: surgeOf(comfort) });
         if (bike.status === 'fulfilled') {
           setRouteInfo({
             distanceText: `${bike.value.distanceKm.toFixed(1)} km`,
@@ -138,7 +143,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
     })();
     // Also fetch wallet balance to warn if insufficient
     fetchWallet().then((w: any) => setWalletBalance(w.balance)).catch(() => {});
-  }, [pickup.lat, pickup.lng, destLat, destLng, t]);
+  }, [pickup.lat, pickup.lng, destLat, destLng, t, fareRefresh]);
 
   const handlePickupChange = (coords: { lat: number; lng: number }, knownAddress?: string) => {
     setPromoDiscount(0); setPromoMessage('');
@@ -197,7 +202,15 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
       });
       router.push(`/tracking?tripId=${trip.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('Could not reach the server.'));
+      if (err instanceof ApiError && err.message === 'FARE_CHANGED') {
+        // Surge or rate card moved since the quote. Re-price and let the
+        // passenger confirm the new amount rather than failing silently.
+        setPromoDiscount(0); setPromoMessage('');
+        setFareRefresh(n => n + 1);
+        setError(t('Prices just changed because demand moved. Check the new fare and confirm again.'));
+      } else {
+        setError(err instanceof ApiError ? err.message : t('Could not reach the server.'));
+      }
       setBooking(false);
     }
   };
@@ -304,6 +317,12 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
           <div className="px-4 pt-4 pb-6">
             <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">{t('Choose a ride')}</p>
             {fareError && <p className="mb-3 text-xs text-red-600">{fareError}</p>}
+            {!loadingFares && Object.values(surges).some(Boolean) && (
+              <div className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+                <Zap size={14} className="mt-0.5 shrink-0" aria-hidden />
+                <span><strong>{t(Object.values(surges).find(Boolean)!.label ?? 'Busy period')}:</strong> {t('fares are higher than usual right now. The price you see is the price you pay.')}</span>
+              </div>
+            )}
             <div className="space-y-3">
               {OPTIONS.map(opt => (
                 <button
@@ -339,6 +358,11 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
                           {fares[opt.service].toLocaleString()}
                         </p>
                         <p className="text-xs text-gray-400">RWF</p>
+                        {surges[opt.service] && (
+                          <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            <Zap size={10} aria-hidden />×{surges[opt.service]!.multiplier} {t(surges[opt.service]!.label ?? 'Busy period')}
+                          </p>
+                        )}
                       </>
                     )}
                   </div>

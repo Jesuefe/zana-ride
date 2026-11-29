@@ -11,6 +11,8 @@ import { DriversService } from '../drivers/drivers.service';
 import { ServiceType, TripStatus, DriverOnlineStatus } from '@prisma/client';
 import { estimateDurationMinutes } from './fare.util';
 import { FareService } from './fare.service';
+import { SurgeService } from './surge.service';
+import { RedisService } from '../redis/redis.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
 type LatLng = { lat: number; lng: number };
@@ -30,6 +32,8 @@ export class TripsService {
     private cancellationService: CancellationService,
     private gateway: ZanaGateway,
     private promoCodes: PromoCodesService,
+    private surge: SurgeService,
+    private redis: RedisService,
   ) {}
 
   private async roadRoute(pickup: LatLng, destination: LatLng) {
@@ -51,14 +55,44 @@ export class TripsService {
     }
   }
 
-  async estimate(pickup: LatLng, destination: LatLng, serviceType: ServiceType) {
+  // Price lock: a quote shown to a signed-in customer is honoured for three
+  // minutes, so a surge level changing while they choose doesn't bounce the
+  // booking with FARE_CHANGED.
+  private quoteKey(userId: string, serviceType: ServiceType, pickup: LatLng, destination: LatLng) {
+    const r = (n: number) => Number(n).toFixed(4);
+    return `fare-quote:${userId}:${serviceType}:${r(pickup.lat)},${r(pickup.lng)}:${r(destination.lat)},${r(destination.lng)}`;
+  }
+
+  async estimate(pickup: LatLng, destination: LatLng, serviceType: ServiceType, userId?: string) {
     // Fare distance MUST be road distance. Haversine can materially underprice Kigali routes.
     const route = await this.roadRoute(pickup, destination);
-    return {
+    const surge = this.surge.quote(pickup.lat, pickup.lng, serviceType);
+    const baseFare = this.fareService.estimateFare(serviceType, route.distanceKm, route.durationMinutes);
+    const result = {
       distanceKm: Math.round(route.distanceKm * 10) / 10,
       durationMinutes: route.durationMinutes,
-      fare: this.fareService.estimateFare(serviceType, route.distanceKm, route.durationMinutes),
+      fare: this.fareService.estimateFare(serviceType, route.distanceKm, route.durationMinutes, surge.multiplier),
+      baseFare,
+      surge,
     };
+    if (userId) {
+      await this.redis
+        .set(this.quoteKey(userId, serviceType, pickup, destination), JSON.stringify(result), 180)
+        .catch(() => undefined);
+    }
+    return result;
+  }
+
+  private async lockedQuote(userId: string, serviceType: ServiceType, pickup: LatLng, destination: LatLng, expectedFare?: number) {
+    if (expectedFare === undefined) return null;
+    try {
+      const raw = await this.redis.get(this.quoteKey(userId, serviceType, pickup, destination));
+      if (!raw) return null;
+      const q = JSON.parse(raw);
+      return Number(q.fare) === Number(expectedFare) ? q : null;
+    } catch {
+      return null;
+    }
   }
 
   async create(
@@ -140,17 +174,16 @@ export class TripsService {
       throw new BadRequestException('Group size must be between 1 and 8');
     }
 
-    const est = trustedQuote
+    const pickupPoint = { lat: data.pickupLat, lng: data.pickupLng };
+    const destinationPoint = { lat: data.destinationLat, lng: data.destinationLng };
+    const locked = trustedQuote ? null : await this.lockedQuote(customerId, data.serviceType, pickupPoint, destinationPoint, data.expectedFare);
+    const est: { distanceKm: number; durationMinutes: number; fare: number; surge?: { multiplier: number; reason: string | null } } = trustedQuote
       ? {
           distanceKm: trustedQuote.distanceKm,
           durationMinutes: estimateDurationMinutes(trustedQuote.distanceKm),
           fare: trustedQuote.fare,
         }
-      : await this.estimate(
-          { lat: data.pickupLat, lng: data.pickupLng },
-          { lat: data.destinationLat, lng: data.destinationLng },
-          data.serviceType,
-        );
+      : locked ?? await this.estimate(pickupPoint, destinationPoint, data.serviceType, customerId);
 
     if (data.expectedFare !== undefined && !trustedQuote && Number(data.expectedFare) !== Number(est.fare)) {
       throw new BadRequestException('FARE_CHANGED');
@@ -168,6 +201,8 @@ export class TripsService {
       destinationAddress: data.destinationAddress, destinationLat: data.destinationLat,
       destinationLng: data.destinationLng, distanceKm: est.distanceKm,
       estimatedFare: est.fare, promoCode: promo?.promo.code ?? null,
+      surgeMultiplier: est.surge?.multiplier ?? 1,
+      surgeReason: est.surge?.reason ?? null,
       promoDiscount: promo?.discountAmount ?? 0,
       customerPayableFare: promo?.payableAmount ?? est.fare,
       status: TripStatus.SEARCHING_DRIVER, groupId,
@@ -383,6 +418,12 @@ export class TripsService {
    * ride offers. Declined/expired offers are never immediately re-offered
    * to the same driver for the same trip.
    */
+  // New drivers start at rating 0 (no ratings yet) and are not penalised.
+  private dispatchScore(d: { distanceKm: number; rating?: number | null }) {
+    const r = d.rating ?? 0;
+    return d.distanceKm + (r > 0 && r < 4 ? 0.7 : 0);
+  }
+
   private async refreshTripOffers(tripId: string) {
     // Multiple triggers can arrive together (new ride, decline, expiry,
     // scheduler). This in-memory check is a cheap first-line optimization —
@@ -402,23 +443,35 @@ export class TripsService {
         destinationAddress: true,
         estimatedFare: true,
         status: true,
+        requestedAt: true,
+        surgeMultiplier: true,
         customer: { select: { firstName: true, lastName: true, role: true } },
       },
     });
     if (!trip || trip.status !== TripStatus.SEARCHING_DRIVER) return;
 
-    const OFFER_DRIVER_LIMIT = 4;
-    const DRIVER_PENDING_LIMIT = 4;
-    const OFFER_TTL_MS = 20_000;
+    // Wave dispatch. The nearest driver gets an exclusive first look (fewer
+    // wasted pings, fairer to the closest rider, quicker pickups); if nobody
+    // takes it the offer widens to 2 and then 4 drivers at once, and after a
+    // minute the search radius grows. Declines/expiries cascade straight to
+    // the next wave, and the 5-second scheduler moves the waves along.
+    const ageMs = Date.now() - new Date(trip.requestedAt).getTime();
+    const wave = ageMs < 15_000 ? 1 : ageMs < 35_000 ? 2 : 3;
+    const OFFER_DRIVER_LIMIT = wave === 1 ? 1 : wave === 2 ? 2 : 4;
+    const DRIVER_PENDING_LIMIT = 3;
+    const OFFER_TTL_MS = wave === 1 ? 15_000 : 20_000;
+    const radiusKm = ageMs < 60_000 ? 5 : ageMs < 120_000 ? 8 : 12;
 
     // Nearby-driver lookup is read-only and doesn't need to be atomic with
     // the write below, so it stays outside the locked transaction to keep
-    // the lock held as briefly as possible.
-    const nearby = await this.driversService.findNearbyAvailable(
+    // the lock held as briefly as possible. Nearest first, with a small
+    // penalty for drivers rated under 4★ so they aren't always first.
+    const nearby = (await this.driversService.findNearbyAvailable(
       trip.pickupLat,
       trip.pickupLng,
       trip.serviceType,
-    );
+      radiusKm,
+    )).sort((a, b) => this.dispatchScore(a) - this.dispatchScore(b));
     if (nearby.length === 0) return;
 
     // Previously the 4-driver-per-trip and 4-offer-per-driver limits were
@@ -486,6 +539,7 @@ export class TripsService {
           destinationAddress: trip.destinationAddress,
           distanceKm: Math.round(d.distanceKm * 10) / 10,
           fare: trip.estimatedFare,
+          surgeMultiplier: trip.surgeMultiplier ?? 1,
           requesterName: [trip.customer?.firstName, trip.customer?.lastName].filter(Boolean).join(' ') || 'Passenger',
           requesterRole: trip.customer?.role ?? 'CUSTOMER',
           expiresAt,
@@ -822,7 +876,9 @@ export class TripsService {
 
     return this.prisma.rideOffer.findMany({
       where: { driverId, status: 'PENDING', expiresAt: { gte: now } },
-      include: { trip: { include: { customer: true } } },
+      // Never send the whole customer row (password hash, emergency contact)
+      // to a driver who hasn't even accepted the ride.
+      include: { trip: { include: { customer: { select: { id: true, firstName: true, lastName: true, role: true } } } } },
       orderBy: { offeredAt: 'asc' },
       take: 4,
     });

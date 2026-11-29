@@ -1,30 +1,65 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
+import * as nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 
-// Wraps Resend for transactional email. Two concrete uses right now:
-// (1) email verification for customers whose phone number can't
-// reliably receive SMS through Africa's Talking — foreign numbers
-// aren't what AT's African-carrier routing is built for, so a
-// traveller on their home-country SIM needs an alternative path in;
-// (2) the admin Notifications feature, previously a UI shell with
-// nothing behind it.
+// Transactional email for Zana. Primary path is Zana's own mail server
+// (Postfix + OpenDKIM on the VPS, sending as noreply@zanaride.rw with
+// SPF, DKIM and DMARC aligned on zanaride.rw). The API container reaches
+// it over the Docker bridge (SMTP_HOST). Resend stays as an optional
+// fallback only when SMTP isn't configured.
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
   private client: Resend | null = null;
+  private smtp: Transporter | null = null;
 
   constructor(private config: ConfigService) {
-    const apiKey = this.config.get<string>('RESEND_API_KEY');
-    if (apiKey) {
-      this.client = new Resend(apiKey);
+    const host = this.config.get<string>('SMTP_HOST');
+    if (host) {
+      const port = Number(this.config.get<string>('SMTP_PORT') ?? 25);
+      const user = this.config.get<string>('SMTP_USER');
+      const pass = this.config.get<string>('SMTP_PASS');
+      this.smtp = nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        // The relay is on the same machine over the private Docker bridge;
+        // its certificate is issued for mail.zanaride.rw, not the bridge IP.
+        tls: { rejectUnauthorized: false },
+        ...(user && pass ? { auth: { user, pass } } : {}),
+        pool: true,
+        maxConnections: 3,
+        connectionTimeout: 10_000,
+      });
+      this.logger.log(`Email via own SMTP relay ${host}:${port}`);
     } else {
-      this.logger.warn('RESEND_API_KEY not set — emails will be logged, not sent');
+      const apiKey = this.config.get<string>('RESEND_API_KEY');
+      if (apiKey) this.client = new Resend(apiKey);
+      else this.logger.warn('No SMTP_HOST or RESEND_API_KEY — emails will be logged, not sent');
     }
   }
 
   private get fromAddress(): string {
-    return this.config.get<string>('RESEND_FROM') ?? 'Zana Ride <noreply@zanaride.rw>';
+    return this.config.get<string>('MAIL_FROM') ?? this.config.get<string>('RESEND_FROM') ?? 'Zana Ride <noreply@zanaride.rw>';
+  }
+
+  private get defaultReplyTo(): string {
+    return this.config.get<string>('MAIL_REPLY_TO') ?? this.config.get<string>('RESEND_REPLY_TO') ?? 'Zana Ride Support <support@zanaride.rw>';
+  }
+
+  // Plain-text part. Mail with only HTML scores worse with spam filters.
+  private toText(html: string): string {
+    return html
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|h[1-6]|div|li|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&middot;/g, '·').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n\s*\n\s*\n+/g, '\n\n')
+      .trim();
   }
 
   // Shared branded wrapper — a real letterhead (header bar, logo
@@ -49,26 +84,37 @@ export class EmailService {
   }
 
   async send(to: string, subject: string, html: string, replyTo?: string): Promise<boolean> {
+    const finalReplyTo = replyTo || this.defaultReplyTo;
+    if (this.smtp) {
+      try {
+        const info = await this.smtp.sendMail({
+          from: this.fromAddress,
+          to,
+          subject,
+          html,
+          text: this.toText(html),
+          replyTo: finalReplyTo,
+          headers: {
+            'Auto-Submitted': 'auto-generated',
+            'X-Auto-Response-Suppress': 'OOF, AutoReply',
+          },
+        });
+        this.logger.log(`Email queued for ${to.replace(/(^.).*(@.*$)/, '$1***$2')} (${info.messageId})`);
+        return true;
+      } catch (e: any) {
+        this.logger.error(`SMTP send failed: ${e?.message}`);
+        return false;
+      }
+    }
     if (!this.client) {
-      this.logger.log(`[EMAIL DEV] To: ${to} | Subject: ${subject} (set RESEND_API_KEY to actually send)`);
+      this.logger.log(`[EMAIL DEV] To: ${to} | Subject: ${subject} (no mail transport configured)`);
       return false;
     }
     try {
-      // Previously every send used the same "noreply" from address with
-      // no reply-to at all — fine for a one-way OTP code, but a real
-      // problem for anything expecting a reply (partnership outreach,
-      // the admin "To Any Email" composer): the sender would have no
-      // way to know their reply went nowhere. Falls back to a
-      // configured default reply-to so this applies everywhere without
-      // every caller needing to pass one explicitly.
-      const finalReplyTo = replyTo || this.config.get<string>('RESEND_REPLY_TO');
-      const replyToList = finalReplyTo ? finalReplyTo.split(',').map(s => s.trim()).filter(Boolean) : undefined;
+      const replyToList = finalReplyTo.split(',').map(s => s.trim()).filter(Boolean);
       const { error } = await this.client.emails.send({
-        from: this.fromAddress,
-        to,
-        subject,
-        html,
-        ...(replyToList && replyToList.length ? { replyTo: replyToList } : {}),
+        from: this.fromAddress, to, subject, html, text: this.toText(html),
+        ...(replyToList.length ? { replyTo: replyToList } : {}),
       });
       if (error) {
         this.logger.error(`Email to ${to} failed: ${error.message}`);

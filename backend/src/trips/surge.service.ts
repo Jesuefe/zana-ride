@@ -1,0 +1,361 @@
+import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
+import { DriverApprovalStatus, DriverOnlineStatus, ServiceType, TripStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { pointInBoundary } from '../service-areas.controller';
+
+export type SurgeQuote = {
+  multiplier: number;
+  reason: string | null;
+  label: string | null;
+  zoneId: string | null;
+  zoneName: string | null;
+};
+
+type CachedZone = { id: string; name: string; city: string; level: string; parentZoneId: string | null; boundary: any };
+type Rule = {
+  id: string; name: string; reason: string; city: string | null; zoneId: string | null;
+  serviceTypes: string[]; multiplier: number; daysOfWeek: number[];
+  startMinute: number | null; endMinute: number | null; lastWeekOfMonthOnly: boolean;
+  startsAt: Date | null; endsAt: Date | null; active: boolean;
+};
+type Settings = { enabled: boolean; demandEnabled: boolean; maxMultiplier: number; bikeMaxMultiplier: number };
+
+// Kigali-tuned demand ladder. Small steps on purpose: moto passengers in
+// Rwanda are very price sensitive and RURA watches fare spikes, so live
+// demand never adds more than +50% on its own.
+const DEMAND_LEVELS = [1, 1.1, 1.2, 1.35, 1.5];
+
+const REASON_LABELS: Record<string, string> = {
+  RUSH_HOUR: 'Rush hour',
+  NIGHT: 'Late night',
+  RAIN: 'Rain',
+  EVENT: 'Event nearby',
+  UMUGANDA: 'After Umuganda',
+  HOLIDAY: 'Public holiday',
+  DEMAND: 'High demand',
+  MANUAL: 'Busy period',
+};
+
+// Rwanda defaults, seeded once. Rain and events are switched on by ops from
+// the admin Surge page (one tap, time-boxed), because they can't be predicted.
+const DEFAULT_RULES: Array<Omit<Rule, 'id' | 'active' | 'startsAt' | 'endsAt' | 'zoneId'>> = [
+  { name: 'Kigali morning rush', reason: 'RUSH_HOUR', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.2, daysOfWeek: [1, 2, 3, 4, 5], startMinute: 390, endMinute: 540, lastWeekOfMonthOnly: false },
+  { name: 'Kigali evening rush', reason: 'RUSH_HOUR', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.25, daysOfWeek: [1, 2, 3, 4, 5], startMinute: 1020, endMinute: 1170, lastWeekOfMonthOnly: false },
+  { name: 'Late night (fewer riders on the road)', reason: 'NIGHT', city: null, serviceTypes: ['ALL'], multiplier: 1.15, daysOfWeek: [], startMinute: 1320, endMinute: 300, lastWeekOfMonthOnly: false },
+  { name: 'Friday & Saturday night out', reason: 'NIGHT', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.3, daysOfWeek: [5, 6], startMinute: 1260, endMinute: 180, lastWeekOfMonthOnly: false },
+  { name: 'After Umuganda (last Saturday)', reason: 'UMUGANDA', city: null, serviceTypes: ['ALL'], multiplier: 1.2, daysOfWeek: [6], startMinute: 660, endMinute: 840, lastWeekOfMonthOnly: true },
+];
+
+@Injectable()
+export class SurgeService implements OnModuleInit {
+  private readonly logger = new Logger(SurgeService.name);
+  private zones: CachedZone[] = [];
+  private rules: Rule[] = [];
+  private settings: Settings = { enabled: true, demandEnabled: true, maxMultiplier: 1.8, bikeMaxMultiplier: 1.5 };
+  // `${mainZoneId}:${serviceType}` → index into DEMAND_LEVELS
+  private demandLevel = new Map<string, number>();
+  private demandStats = new Map<string, { searching: number; drivers: number }>();
+
+  constructor(private prisma: PrismaService) {}
+
+  async onModuleInit() {
+    try {
+      await this.seedDefaults();
+      await this.reload();
+    } catch (e: any) {
+      this.logger.error(`Surge init failed, surge disabled until next reload: ${e?.message}`);
+      this.settings.enabled = false;
+    }
+  }
+
+  private async seedDefaults() {
+    const existing = await this.prisma.surgeSettings.findUnique({ where: { id: 'default' } });
+    if (existing) return;
+    await this.prisma.surgeSettings.create({ data: { id: 'default' } });
+    if ((await this.prisma.surgeRule.count()) === 0) {
+      await this.prisma.surgeRule.createMany({ data: DEFAULT_RULES.map((r) => ({ ...r, createdBy: 'system' })) });
+    }
+  }
+
+  @Interval(60_000)
+  async reload() {
+    const [zones, rules, settings] = await Promise.all([
+      this.prisma.serviceZone.findMany({ where: { active: true }, select: { id: true, name: true, city: true, zoneLevel: true, parentZoneId: true, boundary: true } }),
+      this.prisma.surgeRule.findMany({ where: { active: true } }),
+      this.prisma.surgeSettings.findUnique({ where: { id: 'default' } }),
+    ]);
+    this.zones = zones.map((z) => ({ id: z.id, name: z.name, city: z.city, level: z.zoneLevel, parentZoneId: z.parentZoneId, boundary: z.boundary }));
+    this.rules = rules as Rule[];
+    if (settings) this.settings = { enabled: settings.enabled, demandEnabled: settings.demandEnabled, maxMultiplier: settings.maxMultiplier, bikeMaxMultiplier: settings.bikeMaxMultiplier };
+    await this.recomputeDemand().catch((e) => this.logger.warn(`Demand pass failed: ${e?.message}`));
+  }
+
+  /** Resolve a point into its MINI zone (if any) and MAIN zone. */
+  locate(lat: number, lng: number): { mini: CachedZone | null; main: CachedZone | null } {
+    const hits = this.zones.filter((z) => pointInBoundary(lng, lat, z.boundary));
+    const mini = hits.find((z) => z.level === 'MINI') ?? null;
+    const main = (mini?.parentZoneId ? this.zones.find((z) => z.id === mini.parentZoneId) : null)
+      ?? hits.find((z) => z.level === 'MAIN') ?? null;
+    return { mini, main };
+  }
+
+  // Live demand: open requests vs. online drivers per MAIN zone and vehicle
+  // type. Moves at most one level per minute in either direction so prices
+  // don't flicker while a passenger is choosing.
+  private async recomputeDemand() {
+    if (!this.settings.demandEnabled) { this.demandLevel.clear(); this.demandStats.clear(); return; }
+    const since = new Date(Date.now() - 15 * 60_000);
+    const [searching, drivers] = await Promise.all([
+      this.prisma.trip.findMany({ where: { status: TripStatus.SEARCHING_DRIVER, requestedAt: { gte: since } }, select: { pickupLat: true, pickupLng: true, serviceType: true } }),
+      this.prisma.driver.findMany({
+        where: { approvalStatus: DriverApprovalStatus.APPROVED, onlineStatus: DriverOnlineStatus.ONLINE, lastLat: { not: null }, lastLng: { not: null } },
+        select: { lastLat: true, lastLng: true, serviceType: true },
+      }),
+    ]);
+    const stats = new Map<string, { searching: number; drivers: number }>();
+    const bump = (lat: number, lng: number, type: string, field: 'searching' | 'drivers') => {
+      const main = this.locate(lat, lng).main;
+      if (!main) return;
+      const key = `${main.id}:${type}`;
+      const s = stats.get(key) ?? { searching: 0, drivers: 0 };
+      s[field] += 1;
+      stats.set(key, s);
+    };
+    searching.forEach((t) => bump(t.pickupLat, t.pickupLng, t.serviceType, 'searching'));
+    drivers.forEach((d) => bump(d.lastLat!, d.lastLng!, d.serviceType, 'drivers'));
+
+    const keys = new Set([...stats.keys(), ...this.demandLevel.keys()]);
+    for (const key of keys) {
+      const s = stats.get(key) ?? { searching: 0, drivers: 0 };
+      const target = this.targetLevel(s.searching, s.drivers);
+      const current = this.demandLevel.get(key) ?? 0;
+      const next = target > current ? current + 1 : target < current ? current - 1 : current;
+      if (next === 0) this.demandLevel.delete(key); else this.demandLevel.set(key, next);
+    }
+    this.demandStats = stats;
+  }
+
+  private targetLevel(searching: number, drivers: number) {
+    if (searching < 2) return 0;
+    const ratio = searching / Math.max(drivers, 0.5);
+    if (ratio >= 3) return 4;
+    if (ratio >= 2) return 3;
+    if (ratio >= 1.3) return 2;
+    if (ratio >= 0.8) return 1;
+    return 0;
+  }
+
+  private kigaliClock(now: Date) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Kigali', weekday: 'short', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric', year: 'numeric', hourCycle: 'h23',
+    }).formatToParts(now);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+    const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
+    const minute = Number(get('hour')) * 60 + Number(get('minute'));
+    const date = Number(get('day')), month = Number(get('month')), year = Number(get('year'));
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return { day, minute, date, daysInMonth };
+  }
+
+  ruleApplies(rule: Rule, serviceType: string, zone: { mini: CachedZone | null; main: CachedZone | null }, now = new Date()) {
+    if (!rule.active) return false;
+    if (rule.startsAt && now < new Date(rule.startsAt)) return false;
+    if (rule.endsAt && now >= new Date(rule.endsAt)) return false;
+    if (!rule.serviceTypes.includes('ALL') && !rule.serviceTypes.includes(serviceType)) return false;
+    if (rule.zoneId && rule.zoneId !== zone.mini?.id && rule.zoneId !== zone.main?.id) return false;
+    const city = zone.main?.city ?? zone.mini?.city;
+    if (rule.city && (!city || city.toLowerCase() !== rule.city.toLowerCase())) return false;
+
+    const clock = this.kigaliClock(now);
+    let day = clock.day;
+    let date = clock.date;
+    if (rule.startMinute != null && rule.endMinute != null) {
+      const wraps = rule.startMinute > rule.endMinute;
+      const inside = wraps
+        ? clock.minute >= rule.startMinute || clock.minute < rule.endMinute
+        : clock.minute >= rule.startMinute && clock.minute < rule.endMinute;
+      if (!inside) return false;
+      // The after-midnight part of an overnight window belongs to the
+      // evening it started on (Saturday 01:00 is still "Friday night").
+      if (wraps && clock.minute < rule.endMinute) { day = (day + 6) % 7; date -= 1; }
+    }
+    if (rule.daysOfWeek.length && !rule.daysOfWeek.includes(day)) return false;
+    if (rule.lastWeekOfMonthOnly && date < 1) return false;
+    if (rule.lastWeekOfMonthOnly && date <= clock.daysInMonth - 7) return false;
+    return true;
+  }
+
+  quote(lat: number, lng: number, serviceType: ServiceType | string, now = new Date()): SurgeQuote {
+    const zone = this.locate(lat, lng);
+    const base: SurgeQuote = { multiplier: 1, reason: null, label: null, zoneId: zone.mini?.id ?? zone.main?.id ?? null, zoneName: zone.mini?.name ?? zone.main?.name ?? null };
+    if (!this.settings.enabled) return base;
+
+    let best = 1;
+    let reason: string | null = null;
+    for (const rule of this.rules) {
+      if (rule.multiplier > best && this.ruleApplies(rule, String(serviceType), zone, now)) {
+        best = rule.multiplier;
+        reason = rule.reason;
+      }
+    }
+    if (this.settings.demandEnabled && zone.main) {
+      const level = this.demandLevel.get(`${zone.main.id}:${serviceType}`) ?? 0;
+      if (DEMAND_LEVELS[level] > best) { best = DEMAND_LEVELS[level]; reason = 'DEMAND'; }
+    }
+    const cap = serviceType === 'BIKE' ? this.settings.bikeMaxMultiplier : this.settings.maxMultiplier;
+    const multiplier = Math.round(Math.min(best, Math.max(1, cap)) * 100) / 100;
+    if (multiplier <= 1) return base;
+    return { ...base, multiplier, reason, label: REASON_LABELS[reason ?? 'MANUAL'] ?? 'Busy period' };
+  }
+
+  // ── Admin ────────────────────────────────────────────────────────────
+  async overview() {
+    const [rules, settings] = await Promise.all([
+      this.prisma.surgeRule.findMany({ orderBy: [{ active: 'desc' }, { createdAt: 'asc' }] }),
+      this.prisma.surgeSettings.findUnique({ where: { id: 'default' } }),
+    ]);
+    const now = new Date();
+    const mains = this.zones.filter((z) => z.level === 'MAIN');
+    const zones = mains.map((z) => {
+      const perType = (['BIKE', 'ECONOMY', 'COMFORT'] as const).map((type) => {
+        const stats = this.demandStats.get(`${z.id}:${type}`) ?? { searching: 0, drivers: 0 };
+        const centre = this.centroid(z.boundary);
+        const q = centre ? this.quote(centre.lat, centre.lng, type, now) : null;
+        return { serviceType: type, ...stats, demandMultiplier: DEMAND_LEVELS[this.demandLevel.get(`${z.id}:${type}`) ?? 0], liveMultiplier: q?.multiplier ?? 1, reason: q?.label ?? null };
+      });
+      return { id: z.id, name: z.name, city: z.city, types: perType };
+    });
+    return {
+      settings,
+      rules: rules.map((r) => ({ ...r, liveNow: this.isRuleLive(r as Rule, now) })),
+      zones,
+      allZones: this.zones.map((z) => ({ id: z.id, name: z.name, level: z.level, city: z.city, parentZoneId: z.parentZoneId })),
+      demandLevels: DEMAND_LEVELS,
+    };
+  }
+
+  private isRuleLive(rule: Rule, now: Date) {
+    // A rule is "live" if it applies anywhere it targets right now (zone
+    // and service type ignored for the badge).
+    return this.ruleApplies({ ...rule, zoneId: null, city: null, serviceTypes: ['ALL'] }, 'ALL', { mini: null, main: null }, now);
+  }
+
+  private centroid(boundary: any): { lat: number; lng: number } | null {
+    const ring: number[][] | undefined = boundary?.type === 'Polygon' ? boundary.coordinates?.[0] : boundary?.type === 'MultiPolygon' ? boundary.coordinates?.[0]?.[0] : undefined;
+    if (!ring?.length) return null;
+    const lng = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+    const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+    return pointInBoundary(lng, lat, boundary) ? { lat, lng } : { lat: ring[0][1], lng: ring[0][0] };
+  }
+
+  private cleanRule(body: any, partial = false) {
+    const data: any = {};
+    const num = (v: any) => (v === null || v === '' || v === undefined ? null : Number(v));
+    if (!partial || body.name !== undefined) {
+      const name = String(body.name ?? '').trim();
+      if (!name) throw new BadRequestException('NAME_REQUIRED');
+      data.name = name.slice(0, 80);
+    }
+    if (body.reason !== undefined) {
+      const reason = String(body.reason).toUpperCase();
+      if (!REASON_LABELS[reason] || reason === 'DEMAND') throw new BadRequestException('INVALID_REASON');
+      data.reason = reason;
+    }
+    if (!partial || body.multiplier !== undefined) {
+      const m = Number(body.multiplier);
+      if (!Number.isFinite(m) || m < 1 || m > 3) throw new BadRequestException('MULTIPLIER_MUST_BE_1_TO_3');
+      data.multiplier = Math.round(m * 100) / 100;
+    }
+    if (body.city !== undefined) data.city = body.city ? String(body.city).trim() : null;
+    if (body.zoneId !== undefined) {
+      if (body.zoneId && !this.zones.some((z) => z.id === body.zoneId)) throw new BadRequestException('UNKNOWN_ZONE');
+      data.zoneId = body.zoneId || null;
+    }
+    if (body.serviceTypes !== undefined) {
+      const types = (Array.isArray(body.serviceTypes) ? body.serviceTypes : [body.serviceTypes]).map((t: any) => String(t).toUpperCase());
+      if (!types.length || types.some((t: string) => !['ALL', 'BIKE', 'ECONOMY', 'COMFORT'].includes(t))) throw new BadRequestException('INVALID_SERVICE_TYPES');
+      data.serviceTypes = types.includes('ALL') ? ['ALL'] : types;
+    }
+    if (body.daysOfWeek !== undefined) {
+      const days = (Array.isArray(body.daysOfWeek) ? body.daysOfWeek : []).map(Number);
+      if (days.some((d: number) => !Number.isInteger(d) || d < 0 || d > 6)) throw new BadRequestException('INVALID_DAYS');
+      data.daysOfWeek = [...new Set(days)].sort();
+    }
+    for (const key of ['startMinute', 'endMinute'] as const) {
+      if (body[key] !== undefined) {
+        const v = num(body[key]);
+        if (v !== null && (!Number.isInteger(v) || v < 0 || v > 1439)) throw new BadRequestException('INVALID_TIME');
+        data[key] = v;
+      }
+    }
+    if ((data.startMinute == null) !== (data.endMinute == null) && (body.startMinute !== undefined || body.endMinute !== undefined) && !partial) {
+      throw new BadRequestException('SET_BOTH_START_AND_END_TIME');
+    }
+    for (const key of ['startsAt', 'endsAt'] as const) {
+      if (body[key] !== undefined) {
+        const v = body[key] ? new Date(body[key]) : null;
+        if (v && Number.isNaN(v.getTime())) throw new BadRequestException('INVALID_DATE');
+        data[key] = v;
+      }
+    }
+    if (body.lastWeekOfMonthOnly !== undefined) data.lastWeekOfMonthOnly = Boolean(body.lastWeekOfMonthOnly);
+    if (body.active !== undefined) data.active = Boolean(body.active);
+    return data;
+  }
+
+  async createRule(body: any, actorId: string) {
+    const rule = await this.prisma.surgeRule.create({ data: { ...this.cleanRule(body), createdBy: actorId } });
+    await this.audit(actorId, 'SURGE_RULE_CREATED', rule.id, rule);
+    await this.reload();
+    return rule;
+  }
+
+  async updateRule(id: string, body: any, actorId: string) {
+    const rule = await this.prisma.surgeRule.update({ where: { id }, data: this.cleanRule(body, true) });
+    await this.audit(actorId, 'SURGE_RULE_UPDATED', id, rule);
+    await this.reload();
+    return rule;
+  }
+
+  async deleteRule(id: string, actorId: string) {
+    await this.prisma.surgeRule.delete({ where: { id } });
+    await this.audit(actorId, 'SURGE_RULE_DELETED', id, {});
+    await this.reload();
+    return { ok: true };
+  }
+
+  /** One-tap, time-boxed surge for rain or an event. */
+  async quickSurge(body: { reason: string; zoneId?: string | null; city?: string | null; multiplier?: number; hours?: number; name?: string }, actorId: string) {
+    const reason = String(body.reason ?? 'RAIN').toUpperCase();
+    const hours = Math.min(Math.max(Number(body.hours ?? 2), 0.5), 12);
+    const multiplier = Number(body.multiplier ?? (reason === 'RAIN' ? 1.3 : reason === 'EVENT' ? 1.4 : 1.2));
+    const zoneName = body.zoneId ? this.zones.find((z) => z.id === body.zoneId)?.name : null;
+    const name = body.name?.trim() || `${REASON_LABELS[reason] ?? 'Surge'} — ${zoneName ?? body.city ?? 'all zones'}`;
+    const now = new Date();
+    return this.createRule({ name, reason, zoneId: body.zoneId ?? null, city: body.city ?? null, multiplier, serviceTypes: ['ALL'], startsAt: now, endsAt: new Date(now.getTime() + hours * 3_600_000) }, actorId);
+  }
+
+  async updateSettings(body: Partial<Settings>, actorId: string) {
+    const data: any = { updatedBy: actorId };
+    if (body.enabled !== undefined) data.enabled = Boolean(body.enabled);
+    if (body.demandEnabled !== undefined) data.demandEnabled = Boolean(body.demandEnabled);
+    for (const key of ['maxMultiplier', 'bikeMaxMultiplier'] as const) {
+      if (body[key] !== undefined) {
+        const v = Number(body[key]);
+        if (!Number.isFinite(v) || v < 1 || v > 3) throw new BadRequestException('CAP_MUST_BE_1_TO_3');
+        data[key] = Math.round(v * 100) / 100;
+      }
+    }
+    const settings = await this.prisma.surgeSettings.upsert({ where: { id: 'default' }, update: data, create: { id: 'default', ...data } });
+    await this.audit(actorId, 'SURGE_SETTINGS_UPDATED', 'default', data);
+    await this.reload();
+    return settings;
+  }
+
+  private async audit(actorId: string, action: string, entityId: string, details: any) {
+    try {
+      await this.prisma.auditLog.create({ data: { actorId, action, entityType: 'SURGE', entityId, afterJson: JSON.stringify(details).slice(0, 4000) } });
+    } catch {}
+  }
+}

@@ -462,6 +462,16 @@ Object.assign(UI, {
 
 
 Object.assign(UI, {
+  'Rush hour': { en: 'Rush hour', fr: 'Heure de pointe', rw: 'Amasaha y’umubyigano' },
+  'Late night': { en: 'Late night', fr: 'Tard le soir', rw: 'Nijoro cyane' },
+  'Rain': { en: 'Rain', fr: 'Pluie', rw: 'Imvura' },
+  'Event nearby': { en: 'Event nearby', fr: 'Événement à proximité', rw: 'Igikorwa hafi aha' },
+  'After Umuganda': { en: 'After Umuganda', fr: 'Après Umuganda', rw: 'Nyuma y’Umuganda' },
+  'Public holiday': { en: 'Public holiday', fr: 'Jour férié', rw: 'Umunsi w’ikiruhuko' },
+  'High demand': { en: 'High demand', fr: 'Forte demande', rw: 'Abakiriya benshi' },
+  'Busy period': { en: 'Busy period', fr: 'Période chargée', rw: 'Igihe cy’umubyigano' },
+  'fares are higher than usual right now. The price you see is the price you pay.': { en: 'fares are higher than usual right now. The price you see is the price you pay.', fr: 'les tarifs sont plus élevés que d’habitude. Le prix affiché est le prix payé.', rw: 'ibiciro biri hejuru y’ibisanzwe ubu. Igiciro ubona ni cyo wishyura.' },
+  'Prices just changed because demand moved. Check the new fare and confirm again.': { en: 'Prices just changed because demand moved. Check the new fare and confirm again.', fr: 'Les prix viennent de changer selon la demande. Vérifiez le nouveau tarif et confirmez à nouveau.', rw: 'Ibiciro bihindutse bitewe n’abakiriya. Reba igiciro gishya wongere wemeze.' },
   'Drag the green pin to adjust pickup': { en: 'Drag the green pin to adjust pickup', fr: 'Déplacez le repère vert pour ajuster le départ', rw: 'Kurura akamenyetso k’icyatsi uhindure aho ufatira' },
   'Search pickup location': { en: 'Search pickup location', fr: 'Rechercher le lieu de prise en charge', rw: 'Shaka aho ufatira' },
   'Set pickup on map': { en: 'Set pickup on map', fr: 'Placer la prise en charge sur la carte', rw: 'Hitamo aho ufatira ku ikarita' },

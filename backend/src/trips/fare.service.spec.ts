@@ -18,7 +18,7 @@ describe('FareService', () => {
   });
 
   it('uses distance only for normal Moto fare', () => {
-    const fares = [10, 20, 40].map(duration => service.estimateFare(ServiceType.BIKE, 8.8, duration, outsideRush()));
+    const fares = [10, 20, 40].map(duration => service.estimateFare(ServiceType.BIKE, 8.8, duration));
     expect(fares[0]).toBe(fares[1]);
     expect(fares[1]).toBe(fares[2]);
     expect(fares[0]).toBeGreaterThanOrEqual(1490);
@@ -26,7 +26,7 @@ describe('FareService', () => {
   });
 
   it('matches the Moto 16.4 km calibration anchor approximately', () => {
-    const fare = service.estimateFare(ServiceType.BIKE, 16.4, 13, outsideRush());
+    const fare = service.estimateFare(ServiceType.BIKE, 16.4, 13);
     expect(fare).toBeGreaterThanOrEqual(2490);
     expect(fare).toBeLessThanOrEqual(2510);
   });
@@ -57,21 +57,16 @@ describe('FareService', () => {
     expect(service.calculateWaitingFee(ServiceType.BIKE, arrived, plusMinutes(arrived, -1))).toBe(0);
   });
 
-  it('applies rush multiplier only inside configured windows', () => {
-    const beforeMorning = new Date('2026-10-01T06:59:00+02:00');
-    const morningRush = new Date('2026-10-01T07:00:00+02:00');
-    const morningEnd = new Date('2026-10-01T10:00:00+02:00');
-    const eveningRush = new Date('2026-10-01T17:00:00+02:00');
-    const eveningEnd = new Date('2026-10-01T19:00:00+02:00');
-    const afterEvening = new Date('2026-10-01T19:00:00+02:00');
-    const normal = service.estimateFare(ServiceType.BIKE, 8.8, 13, beforeMorning);
-    const expectedRush = Math.round((342 + 8.8 * 132) * 1.2);
+  it('applies the surge multiplier on top of the normal fare', () => {
+    const normal = service.estimateFare(ServiceType.BIKE, 8.8, 13);
+    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, 1)).toBe(normal);
+    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, 1.2)).toBe(Math.round((342 + 8.8 * 132) * 1.2));
+  });
 
-    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, morningRush)).toBe(expectedRush);
-    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, morningEnd)).toBe(normal);
-    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, eveningRush)).toBe(expectedRush);
-    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, eveningEnd)).toBe(normal);
-    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, afterEvening)).toBe(normal);
+  it('never applies a multiplier below 1 or invalid', () => {
+    const normal = service.estimateFare(ServiceType.BIKE, 8.8, 13);
+    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, 0.5)).toBe(normal);
+    expect(service.estimateFare(ServiceType.BIKE, 8.8, 13, NaN)).toBe(normal);
   });
 });
 

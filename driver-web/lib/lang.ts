@@ -162,6 +162,7 @@ export const DRIVER_UI: Record<string, Record<Lang, string>> = {
   'No deliveries waiting near you': { en: 'No deliveries waiting near you', fr: 'Nta bicuruzwa bitegereje hafi yawe', rw: 'Nta bicuruzwa bitegereje hafi yawe' },
   'URGENT': { en: 'URGENT', fr: 'BYIHUTIRWA', rw: 'BYIHUTIRWA' },
   'km away': { en: 'km away', fr: 'km uvuye', rw: 'km uvuye' },
+  'Surge fare': { en: 'Surge fare', fr: 'Tarif majoré', rw: 'Igiciro cyazamutse' },
   'waiting': { en: 'waiting', fr: 'byategereje', rw: 'byategereje' },
   'min': { en: 'min', fr: 'iminota', rw: 'iminota' },
   'km detour': { en: 'km detour', fr: 'km y\'inzira indi', rw: 'km y\'inzira indi' },

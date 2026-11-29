@@ -2,7 +2,8 @@ import { api } from './client';
 
 export type ServiceType = 'BIKE' | 'ECONOMY' | 'COMFORT';
 
-export type RideEstimateResponse = { distanceKm: number; durationMinutes: number; fare: number };
+export type SurgeInfo = { multiplier: number; reason: string | null; label: string | null; zoneId: string | null; zoneName: string | null };
+export type RideEstimateResponse = { distanceKm: number; durationMinutes: number; fare: number; baseFare?: number; surge?: SurgeInfo };
 
 export async function estimateRide(
   pickup: { lat: number; lng: number },

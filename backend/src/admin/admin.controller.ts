@@ -917,6 +917,22 @@ export class AdminController {
   }
 
   // ── QA tools: standard test accounts and simulated test locations ──────
+  // Ops check for the self-hosted noreply mail server: sends a branded test
+  // message so deliverability (inbox vs spam) can be checked after DNS or
+  // server changes.
+  @Roles('ADMIN')
+  @Post('email/test')
+  async sendTestEmail(@Body() body: { to?: string }) {
+    const to = String(body?.to ?? '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new BadRequestException('VALID_EMAIL_REQUIRED');
+    const sent = await this.emailService.sendCustom(
+      to,
+      'Zana Ride email check',
+      'This is a test message from Zana Ride.\n\nIf it reached your inbox (not spam), noreply@zanaride.rw is delivering correctly.',
+    );
+    return { sent };
+  }
+
   // The service methods existed but were never exposed; the admin pages
   // called these routes and got 404s.
   @Roles('ADMIN')

@@ -1,3 +1,4 @@
+import { StripSecretsInterceptor } from './common/strip-secrets.interceptor';
 import { NestFactory } from '@nestjs/core';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { ValidationPipe } from '@nestjs/common';
@@ -30,6 +31,7 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 4000;
   app.useGlobalFilters(new PrismaExceptionFilter());
+  app.useGlobalInterceptors(new StripSecretsInterceptor());
   await app.listen(port, '0.0.0.0');
   console.log(`Zana API running on http://0.0.0.0:${port}/api/v1`);
 }

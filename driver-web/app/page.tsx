@@ -1154,6 +1154,11 @@ export default function DriverHome() {
                   <div className="flex items-center justify-between mb-4">
                     <div>
                       <p className="text-2xl font-black text-zana-primary">{(trip.estimatedFare ?? 0).toLocaleString()} RWF</p>
+                      {Number((trip as any).surgeMultiplier ?? 1) > 1 && (
+                        <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          ×{(trip as any).surgeMultiplier} {dt('Surge fare')}
+                        </span>
+                      )}
                       <p className="text-xs text-gray-400">
                         {trip.serviceType} · {dt((trip as any).paymentMethod ?? 'Cash')} · {offer.distanceKm} {dt('km away')}
                       </p>

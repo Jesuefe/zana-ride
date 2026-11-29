@@ -8,6 +8,8 @@ import { ScheduledRideService } from './scheduled.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RatingsService } from './ratings.service';
 import { FareService } from './fare.service';
+import { SurgeService } from './surge.service';
+import { Delete } from '@nestjs/common';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 import { DriversService } from '../drivers/drivers.service';
 import { ServiceType, TripStatus } from '@prisma/client';
@@ -28,6 +30,7 @@ export class TripsController {
 
   @Post('estimate')
   estimate(
+    @CurrentUser() user: JwtPayload,
     @Body()
     body: {
       serviceType: ServiceType;
@@ -35,7 +38,7 @@ export class TripsController {
       destination: { lat: number; lng: number };
     },
   ) {
-    return this.tripsService.estimate(body.pickup, body.destination, body.serviceType);
+    return this.tripsService.estimate(body.pickup, body.destination, body.serviceType, user.sub);
   }
 
   @Post('promo/validate')
@@ -244,6 +247,51 @@ export class FareController {
   ) {
     return this.fareService.update(serviceType, body);
   }
+}
+
+// Surge pricing. Anyone signed in can see the live multiplier for a point
+// (the customer app shows it before booking); only admins change rules.
+@Controller('surge')
+@UseGuards(JwtAuthGuard)
+export class SurgeController {
+  constructor(private surge: SurgeService) {}
+
+  @Get('quote')
+  quote(@Query('lat') lat: string, @Query('lng') lng: string, @Query('serviceType') serviceType = 'BIKE') {
+    const la = Number(lat), ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return { multiplier: 1, reason: null, label: null, zoneId: null, zoneName: null };
+    return this.surge.quote(la, ln, String(serviceType).toUpperCase());
+  }
+
+  @Get('admin')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  overview() { return this.surge.overview(); }
+
+  @Post('admin/rules')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  create(@CurrentUser() user: JwtPayload, @Body() body: any) { return this.surge.createRule(body, user.sub); }
+
+  @Patch('admin/rules/:id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  update(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: any) { return this.surge.updateRule(id, body, user.sub); }
+
+  @Delete('admin/rules/:id')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  remove(@CurrentUser() user: JwtPayload, @Param('id') id: string) { return this.surge.deleteRule(id, user.sub); }
+
+  @Post('admin/quick')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  quick(@CurrentUser() user: JwtPayload, @Body() body: any) { return this.surge.quickSurge(body, user.sub); }
+
+  @Patch('admin/settings')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  settings(@CurrentUser() user: JwtPayload, @Body() body: any) { return this.surge.updateSettings(body, user.sub); }
 }
 
 @Controller('ratings')

@@ -272,6 +272,8 @@ model Trip {
   promoDiscount      Int           @default(0)
   customerPayableFare Int?
   finalFare          Int?
+  surgeMultiplier    Float         @default(1)
+  surgeReason        String?
   status             TripStatus    @default(REQUESTED)
   paymentMethod      String        @default("CASH")
   momoRef            String?
@@ -1460,4 +1462,42 @@ model PromoCodeRedemption {
 
   @@index([promoCodeId, userId, status])
   @@index([userId, createdAt])
+}
+
+// Surge pricing. A rule raises fares by a multiplier inside a zone (or a
+// whole city when zoneId is null) during a Kigali-local time window, on
+// chosen weekdays, or for a fixed period (rain, events). The live price is
+// the highest applicable rule or demand level, never a product, capped by
+// SurgeSettings.
+model SurgeRule {
+  id            String    @id @default(uuid())
+  name          String
+  reason        String    @default("MANUAL") // RUSH_HOUR | NIGHT | RAIN | EVENT | UMUGANDA | HOLIDAY | MANUAL
+  city          String?
+  zoneId        String?
+  serviceTypes  String[]  @default(["ALL"])
+  multiplier    Float
+  daysOfWeek    Int[]     @default([]) // 0=Sun … 6=Sat, empty = every day
+  startMinute   Int?      // minutes after midnight, Africa/Kigali; may wrap past midnight
+  endMinute     Int?
+  lastWeekOfMonthOnly Boolean @default(false)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  active        Boolean   @default(true)
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([active])
+  @@index([zoneId])
+}
+
+model SurgeSettings {
+  id                 String   @id @default("default")
+  enabled            Boolean  @default(true)
+  demandEnabled      Boolean  @default(true)
+  maxMultiplier      Float    @default(1.8)
+  bikeMaxMultiplier  Float    @default(1.5)
+  updatedBy          String?
+  updatedAt          DateTime @updatedAt
 }
