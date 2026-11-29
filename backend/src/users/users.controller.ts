@@ -1,13 +1,42 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { UsersService } from './users.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
 export class UsersController {
-  constructor(private usersService: UsersService) {}
+  constructor(private usersService: UsersService, private prisma: PrismaService) {}
+
+  // Trusted contact that receives an SMS when this user triggers SOS.
+  // Previously the apps only kept it in the browser's localStorage, so the
+  // backend never knew about it and no contact was ever alerted.
+  @Get('me/emergency-contact')
+  async getEmergencyContact(@CurrentUser() user: JwtPayload) {
+    const u = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { emergencyContactName: true, emergencyContactPhone: true } });
+    return { contact: u?.emergencyContactPhone ? { name: u.emergencyContactName ?? '', phone: u.emergencyContactPhone } : null };
+  }
+
+  @Post('me/emergency-contact')
+  async setEmergencyContact(@CurrentUser() user: JwtPayload, @Body() body: { name?: string; phone?: string }) {
+    const name = String(body?.name ?? '').trim().slice(0, 80);
+    const digits = String(body?.phone ?? '').replace(/[^\d+]/g, '');
+    if (!name) throw new BadRequestException('CONTACT_NAME_REQUIRED');
+    const bare = digits.replace(/^\+/, '');
+    if (bare.length < 9 || bare.length > 15) throw new BadRequestException('VALID_CONTACT_PHONE_REQUIRED');
+    // Local Rwandan numbers (07…) are normalised to +2507…
+    const phone = digits.startsWith('+') ? digits : bare.startsWith('250') ? `+${bare}` : bare.startsWith('0') ? `+250${bare.slice(1)}` : `+${bare}`;
+    await this.prisma.user.update({ where: { id: user.sub }, data: { emergencyContactName: name, emergencyContactPhone: phone } });
+    return { name, phone };
+  }
+
+  @Delete('me/emergency-contact')
+  async clearEmergencyContact(@CurrentUser() user: JwtPayload) {
+    await this.prisma.user.update({ where: { id: user.sub }, data: { emergencyContactName: null, emergencyContactPhone: null } });
+    return { removed: true };
+  }
 
   @Get('me')
   me(@CurrentUser() user: JwtPayload) {

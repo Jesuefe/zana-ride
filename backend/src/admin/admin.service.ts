@@ -470,6 +470,81 @@ export class AdminService {
     return this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'SUSPENDED' } });
   }
 
+  // Admin "Reject application" on the merchant review page. The reason is
+  // kept in the audit log (the Merchant model has no reason column) and is
+  // returned by getMerchantRejection for the review screen.
+  async rejectMerchant(merchantId: string, reason: string, actorId: string) {
+    const clean = String(reason ?? '').trim();
+    if (clean.length < 5) throw new BadRequestException('REJECTION_REASON_REQUIRED');
+    if (clean.length > 1000) throw new BadRequestException('REJECTION_REASON_TOO_LONG');
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
+    if (!merchant) throw new NotFoundException('MERCHANT_NOT_FOUND');
+    if (merchant.status === 'APPROVED') throw new BadRequestException('APPROVED_MERCHANT_CANNOT_BE_REJECTED_SUSPEND_INSTEAD');
+    const updated = await this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'REJECTED' } });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId, action: 'MERCHANT_REJECTED', entityType: 'MERCHANT', entityId: merchantId,
+        beforeJson: JSON.stringify({ status: merchant.status }),
+        afterJson: JSON.stringify({ status: 'REJECTED', reason: clean, at: new Date().toISOString() }),
+      },
+    });
+    return updated;
+  }
+
+  // Creates (or resets) the three standard test accounts used for QA:
+  // customer@zanaride.rw, driver@zanaride.rw, merchant@zanaride.rw.
+  // Idempotent: running it again only resets the password and roles.
+  async createTestAccounts(password: string, actorId: string) {
+    const pw = String(password ?? '');
+    if (pw.length < 8) throw new BadRequestException('TEST_PASSWORD_MIN_8_CHARACTERS');
+    const hash = await bcrypt.hash(pw, 10);
+    const specs = [
+      { key: 'customer', email: 'customer@zanaride.rw', phone: '+250700000101', role: UserRole.CUSTOMER, firstName: 'Test', lastName: 'Customer' },
+      { key: 'driver', email: 'driver@zanaride.rw', phone: '+250700000102', role: UserRole.DRIVER, firstName: 'Test', lastName: 'Driver' },
+      { key: 'merchant', email: 'merchant@zanaride.rw', phone: '+250700000103', role: UserRole.MERCHANT, firstName: 'Test', lastName: 'Merchant' },
+    ];
+    const accounts: Record<string, { id: string; email: string; phone: string; role: string; existed: boolean }> = {};
+    for (const spec of specs) {
+      const byEmail = await this.prisma.user.findUnique({ where: { email: spec.email } });
+      const byPhone = await this.prisma.user.findUnique({ where: { phone: spec.phone } });
+      if (byPhone && (!byEmail || byPhone.id !== byEmail.id)) {
+        throw new BadRequestException(`TEST_PHONE_IN_USE_${spec.key.toUpperCase()}`);
+      }
+      if (byEmail && [UserRole.ADMIN, UserRole.STAFF].includes(byEmail.role as any)) {
+        throw new BadRequestException(`TEST_EMAIL_BELONGS_TO_STAFF_${spec.key.toUpperCase()}`);
+      }
+      const user = byEmail
+        ? await this.prisma.user.update({ where: { id: byEmail.id }, data: { password: hash, role: spec.role, status: UserStatus.ACTIVE, phoneVerified: true, mustChangePassword: false } })
+        : await this.prisma.user.create({
+            data: {
+              email: spec.email, phone: spec.phone, password: hash, role: spec.role, firstName: spec.firstName, lastName: spec.lastName,
+              phoneVerified: true, status: UserStatus.ACTIVE, wallet: { create: { balance: 0 } },
+            },
+          });
+      const wallet = await this.prisma.wallet.findUnique({ where: { userId: user.id } });
+      if (!wallet) await this.prisma.wallet.create({ data: { userId: user.id, balance: 0 } });
+      if (spec.role === UserRole.DRIVER) {
+        await this.prisma.driver.upsert({
+          where: { userId: user.id },
+          create: { userId: user.id, vehicle: 'Test motorbike', plate: 'TEST-001', serviceType: 'BIKE', approvalStatus: DriverApprovalStatus.APPROVED },
+          update: { approvalStatus: DriverApprovalStatus.APPROVED },
+        });
+      }
+      if (spec.role === UserRole.MERCHANT) {
+        await this.prisma.merchant.upsert({
+          where: { userId: user.id },
+          create: { userId: user.id, businessName: 'Zana Test Shop', status: MerchantStatus.APPROVED },
+          update: { status: MerchantStatus.APPROVED },
+        });
+      }
+      accounts[spec.key] = { id: user.id, email: spec.email, phone: spec.phone, role: spec.role, existed: Boolean(byEmail) };
+    }
+    await this.prisma.auditLog.create({
+      data: { actorId, action: 'TEST_ACCOUNTS_CREATED', entityType: 'USER', entityId: 'test-accounts', afterJson: JSON.stringify({ emails: specs.map(s => s.email), at: new Date().toISOString() }) },
+    });
+    return { created: true, accounts };
+  }
+
   // ─── PRODUCTS ─────────────────────────────────────────────────────────────
 
   async getMediaLibrary() {

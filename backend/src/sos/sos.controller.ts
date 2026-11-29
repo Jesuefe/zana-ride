@@ -87,6 +87,13 @@ export class SosController {
       for (const admin of admins) this.gateway.sendToUser(admin.id, 'sos:alert', payload);
       const smsText = `ZANA SOS: ${name} (${alert.customer?.phone ?? 'no phone'}) triggered an emergency alert. ${mapUrl ?? 'Location unavailable'}`;
       await Promise.all(admins.filter(a => a.phone).map(a => this.sms.send(a.phone!, smsText).catch(() => undefined)));
+      const owner = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { emergencyContactPhone: true, emergencyContactName: true } });
+      if (owner?.emergencyContactPhone) {
+        const when = alert.createdAt.toLocaleString('en-GB', { timeZone: 'Africa/Kigali', hour12: false });
+        const contactText = `ZANA SOS: ${name} triggered an emergency alert at ${when} (Kigali). ${mapUrl ? 'Location: ' + mapUrl : 'Location unavailable'}. Please call them or local emergency services (112).`;
+        await this.sms.send(owner.emergencyContactPhone, contactText).catch(() => undefined);
+        await this.prisma.auditLog.create({ data: { actorId: user.sub, action: 'SOS_CONTACT_NOTIFIED', entityType: 'SOS_ALERT', entityId: alert.id } }).catch(() => undefined);
+      }
       console.error(`[SOS] ALERT ${alert.id} | ${name} | ${mapUrl ?? 'location unavailable'}`);
     } catch (error: any) {
       // The alert is already durable in PostgreSQL. Fan-out failure must not

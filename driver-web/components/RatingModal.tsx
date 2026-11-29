@@ -21,13 +21,13 @@ export default function RatingModal({
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
-  const QUICK = ['Great driver!', 'Very punctual', 'Safe driving', 'Friendly', 'Clean vehicle'];
+  const QUICK = ['Great passenger!', 'On time at pickup', 'Polite', 'Clear directions', 'Easy to find'];
 
   const handleSubmit = async () => {
     if (score === 0) return;
     setSubmitting(true);
     try {
-      await api.post(`/ratings/trip/${tripId}`, { score, comment, raterRole: 'CUSTOMER' });
+      await api.post(`/ratings/trip/${tripId}`, { score, comment, raterRole: 'DRIVER' });
       setDone(true);
       setTimeout(onClose, 1500);
     } catch {
@@ -41,7 +41,7 @@ export default function RatingModal({
     <div className="fixed inset-0 z-50 flex items-end bg-black/50">
       <div className="w-full bg-white rounded-t-2xl p-6 animate-fade-slide-up">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-lg font-bold text-gray-900">{dt('Rate your ride')}</h2>
+          <h2 className="text-lg font-bold text-gray-900">{dt('Rate your passenger')}</h2>
           <button onClick={onClose} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
             <X size={15} />
           </button>
@@ -54,7 +54,7 @@ export default function RatingModal({
           </div>
         ) : (
           <>
-            <p className="text-sm text-gray-500 mb-4 text-center">{dt('How was your ride with')} <strong>{driverName}</strong>?{dt('?')}</p>
+            <p className="text-sm text-gray-500 mb-4 text-center">{dt('How was your trip with')} <strong>{driverName}</strong>?{dt('?')}</p>
 
             {/* Stars */}
             <div className="flex justify-center gap-3 mb-5">

@@ -59,7 +59,7 @@ export default function TestAccountsPage() {
           <div className="relative">
             <input
               required
-              minLength={6}
+              minLength={8}
               type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={e => setPassword(e.target.value)}
@@ -71,7 +71,7 @@ export default function TestAccountsPage() {
             </button>
           </div>
           {error && <div className="mt-3 rounded-lg bg-red-50 border border-red-100 px-3 py-2 text-xs text-red-700">{error}</div>}
-          <button disabled={loading || password.length < 6} className="w-full mt-4 bg-zana-primary text-white font-semibold py-3 rounded-lg disabled:opacity-40 flex items-center justify-center gap-2">
+          <button disabled={loading || password.length < 8} className="w-full mt-4 bg-zana-primary text-white font-semibold py-3 rounded-lg disabled:opacity-40 flex items-center justify-center gap-2">
             {loading ? <><Loader2 size={16} className="animate-spin" /> Creating accounts…</> : 'Create all 3 test accounts'}
           </button>
         </form>

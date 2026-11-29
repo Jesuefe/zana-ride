@@ -22,6 +22,7 @@ import { ChatModule } from './chat/chat.module';
 import { SosModule } from './sos/sos.module';
 import { CallsModule } from './calls/calls.module';
 import { HealthController } from './health.controller';
+import { ServiceAreasController } from './service-areas.controller';
 import { FinanceModule } from './finance/finance.module';
 import { ZanaAiModule } from './zana-ai/zana-ai.module';
 import { DownloadsModule } from './downloads/downloads.module';
@@ -63,6 +64,6 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     DownloadsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
-  controllers: [HealthController, CustomerSupportController, CustomerSupportChatsController, AdminSupportChatsController, AdminCustomerSummaryController, RiderRegistrationController, MerchantRegistrationController],
+  controllers: [HealthController, ServiceAreasController, CustomerSupportController, CustomerSupportChatsController, AdminSupportChatsController, AdminCustomerSummaryController, RiderRegistrationController, MerchantRegistrationController],
 })
 export class AppModule {}

@@ -29,6 +29,8 @@ model User {
   language             String               @default("en")
   testOverrideLat      Float?
   testOverrideLng      Float?
+  emergencyContactName  String?
+  emergencyContactPhone String?
   agent                Agent?
   callsMade            Call[]               @relation("CallsMade")
   callsReceived        Call[]               @relation("CallsReceived")

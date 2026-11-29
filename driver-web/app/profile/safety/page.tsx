@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { getEmergencyContact, saveEmergencyContact, removeEmergencyContact } from '../../../lib/api/emergencyContact';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Shield, Phone, AlertTriangle, UserRound, Plus, Trash2, CheckCircle2, MapPin, Clock3 } from 'lucide-react';
 import { useLang } from '../../../lib/LangContext';
@@ -16,25 +17,40 @@ export default function DriverSafetyPage() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
 
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as EmergencyContact;
-        setContact(parsed); setName(parsed.name); setPhone(parsed.phone);
-      }
-    } catch {}
+    let cancelled = false;
+    (async () => {
+      try {
+        let server = await getEmergencyContact();
+        const local = localStorage.getItem(STORAGE_KEY);
+        if (!server && local) {
+          try { server = await saveEmergencyContact(JSON.parse(local) as EmergencyContact); } catch {}
+        }
+        if (local) localStorage.removeItem(STORAGE_KEY);
+        if (!cancelled && server) { setContact(server); setName(server.name); setPhone(server.phone); }
+      } catch {}
+    })();
+    return () => { cancelled = true; };
   }, []);
 
-  const save = () => {
+  const save = async () => {
     const next = { name: name.trim(), phone: phone.trim() };
     if (!next.name || !next.phone) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    setContact(next); setEditing(false);
+    setSaving(true); setError('');
+    try {
+      const saved = await saveEmergencyContact(next);
+      setContact(saved); setPhone(saved.phone); setEditing(false);
+    } catch {
+      setError(dt('Could not save this contact. Check the phone number and try again.'));
+    } finally { setSaving(false); }
   };
 
-  const remove = () => {
-    localStorage.removeItem(STORAGE_KEY);
+  const remove = async () => {
+    setError('');
+    try { await removeEmergencyContact(); } catch { setError(dt('Could not remove this contact. Try again.')); return; }
     setContact(null); setName(''); setPhone(''); setEditing(false);
   };
 
@@ -77,7 +93,8 @@ export default function DriverSafetyPage() {
           {editing && <div className="space-y-3">
             <input value={name} onChange={e => setName(e.target.value)} placeholder={dt('Contact name')} className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-zana-primary" />
             <input value={phone} onChange={e => setPhone(e.target.value)} placeholder={dt('Phone number')} inputMode="tel" className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-zana-primary" />
-            <div className="flex gap-3 pt-1"><button onClick={() => setEditing(false)} className="flex-1 rounded-2xl bg-gray-100 py-3 text-sm font-bold">{dt('Cancel')}</button><button onClick={save} disabled={!name.trim() || !phone.trim()} className="flex-1 rounded-2xl bg-zana-primary py-3 text-sm font-bold text-white disabled:opacity-40">{dt('Save contact')}</button></div>
+            {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{error}</p>}
+            <div className="flex gap-3 pt-1"><button onClick={() => setEditing(false)} className="flex-1 rounded-2xl bg-gray-100 py-3 text-sm font-bold">{dt('Cancel')}</button><button onClick={save} disabled={saving || !name.trim() || !phone.trim()} className="flex-1 rounded-2xl bg-zana-primary py-3 text-sm font-bold text-white disabled:opacity-40">{dt('Save contact')}</button></div>
           </div>}
         </div>
 

@@ -881,6 +881,101 @@ export class AdminController {
   @Patch('merchants/:id/suspend')
   suspendMerchant(@Param('id') id: string) { return this.adminService.suspendMerchant(id); }
 
+  @Roles('ADMIN')
+  @Patch('merchants/:id/reject')
+  rejectMerchant(@CurrentUser() admin: JwtPayload, @Param('id') id: string, @Body() body: { reason?: string }) {
+    return this.adminService.rejectMerchant(id, String(body?.reason ?? ''), admin.sub);
+  }
+
+  // ── Rating flags: two-way ratings with automatic low-score flagging ────
+  // A single score of 2★ or less is flagged, and so is anyone whose average
+  // over at least 5 received ratings falls below 3.5★.
+  @Get('rating-flags')
+  async ratingFlags(@Query('days') daysRaw?: string) {
+    const days = Math.min(Math.max(Number(daysRaw) || 30, 1), 365);
+    const since = new Date(Date.now() - days * 86400000);
+    const userSel = { select: { id: true, firstName: true, lastName: true, phone: true, role: true, status: true } };
+    const low = await this.prisma.rating.findMany({
+      where: { rating: { lte: 2 }, createdAt: { gte: since } },
+      include: { fromUser: userSel, toUser: userSel, trip: { select: { id: true, pickupAddress: true, destinationAddress: true, createdAt: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const grouped = await this.prisma.rating.groupBy({
+      by: ['toUserId'],
+      _avg: { rating: true },
+      _count: { rating: true },
+      having: { rating: { _count: { gte: 5 }, _avg: { lt: 3.5 } } },
+    });
+    const users = grouped.length
+      ? await this.prisma.user.findMany({ where: { id: { in: grouped.map(g => g.toUserId) } }, ...userSel })
+      : [];
+    const lowAverage = grouped
+      .map(g => ({ user: users.find(u => u.id === g.toUserId) ?? null, average: Math.round((g._avg.rating ?? 0) * 10) / 10, count: g._count.rating }))
+      .sort((a, b) => a.average - b.average);
+    return { days, lowRatings: low, lowAverage };
+  }
+
+  // ── QA tools: standard test accounts and simulated test locations ──────
+  // The service methods existed but were never exposed; the admin pages
+  // called these routes and got 404s.
+  @Roles('ADMIN')
+  @Post('test-accounts')
+  createTestAccounts(@CurrentUser() admin: JwtPayload, @Body() body: { password?: string }) {
+    return this.adminService.createTestAccounts(String(body?.password ?? ''), admin.sub);
+  }
+
+  private testCoord(value: any, min: number, max: number, field: string): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < min || n > max) throw new BadRequestException(`INVALID_${field}`);
+    return n;
+  }
+
+  @Roles('ADMIN')
+  @Get('drivers/test-locations')
+  driverTestLocations() { return this.adminService.listDriverTestLocations(); }
+
+  @Roles('ADMIN')
+  @Patch('drivers/:id/test-location')
+  setDriverTestLocation(@Param('id') id: string, @Body() body: { lat?: number | null; lng?: number | null }) {
+    const lat = this.testCoord(body?.lat, -90, 90, 'LAT');
+    const lng = this.testCoord(body?.lng, -180, 180, 'LNG');
+    if ((lat === null) !== (lng === null)) throw new BadRequestException('LAT_AND_LNG_BOTH_REQUIRED_OR_BOTH_NULL');
+    return this.adminService.setDriverTestLocation(id, lat, lng);
+  }
+
+  @Roles('ADMIN')
+  @Post('drivers/test-locations/scatter')
+  scatterDriverTestLocations(@Body() body: { centerLat?: number; centerLng?: number; radiusMeters?: number }) {
+    const lat = this.testCoord(body?.centerLat, -90, 90, 'CENTER_LAT');
+    const lng = this.testCoord(body?.centerLng, -180, 180, 'CENTER_LNG');
+    if (lat === null || lng === null) throw new BadRequestException('CENTER_REQUIRED');
+    const radius = Math.min(Math.max(Number(body?.radiusMeters) || 500, 50), 20000);
+    return this.adminService.scatterAllDriverTestLocations(lat, lng, radius);
+  }
+
+  @Roles('ADMIN')
+  @Post('drivers/test-locations/clear-all')
+  clearDriverTestLocations() { return this.adminService.clearAllDriverTestLocations(); }
+
+  @Roles('ADMIN')
+  @Get('customers/test-locations')
+  customerTestLocations() { return this.adminService.listCustomerTestLocations(); }
+
+  @Roles('ADMIN')
+  @Patch('customers/:id/test-location')
+  setCustomerTestLocation(@Param('id') id: string, @Body() body: { lat?: number | null; lng?: number | null }) {
+    const lat = this.testCoord(body?.lat, -90, 90, 'LAT');
+    const lng = this.testCoord(body?.lng, -180, 180, 'LNG');
+    if ((lat === null) !== (lng === null)) throw new BadRequestException('LAT_AND_LNG_BOTH_REQUIRED_OR_BOTH_NULL');
+    return this.adminService.setCustomerTestLocation(id, lat, lng);
+  }
+
+  @Roles('ADMIN')
+  @Post('test-locations/clear-all')
+  clearAllTestLocations() { return this.adminService.clearAllTestLocations(); }
+
   // Media library — all currently referenced images uploaded through Zana storage.
   @Get('media')
   getMediaLibrary() { return this.adminService.getMediaLibrary(); }

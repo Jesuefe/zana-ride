@@ -8,7 +8,8 @@ import {
   LayoutDashboard, Users, Car, Store, Package, MapPin, UserCheck, TrendingUp, UserPlus, Tag,
   LogOut, Truck, ShieldCheck, DollarSign, ShoppingBag, Menu, X, Search, Send,
   Sun, Moon, Smartphone, Settings, Image as ImageIcon, ClipboardList, MessageCircle,
-  ChevronRight, Bell, Command, Activity, HeartHandshake, CreditCard
+  ChevronRight, Bell, Command, Activity, HeartHandshake, CreditCard,
+  Star,
 } from 'lucide-react';
 import { getToken, clearToken, api } from '../lib/api/client';
 import { useTheme } from '../lib/ThemeContext';
@@ -33,6 +34,7 @@ const SENIOR_NAV = [
   { label: 'Tracking', href: '/dashboard/tracking', icon: Search, group: 'Operations' },
   { label: 'Service Zones', href: '/dashboard/service-zones', icon: MapPin, group: 'Operations' },
   { label: 'Support', href: '/dashboard/support', icon: MessageCircle, group: 'Operations' },
+  { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Products', href: '/dashboard/products', icon: Package, group: 'Commerce' },
   { label: 'Promo Codes', href: '/dashboard/promotions', icon: Tag, group: 'Commerce' },
   { label: 'Combo Promotions', href: '/dashboard/merchant-promotions', icon: Tag, group: 'Commerce' },

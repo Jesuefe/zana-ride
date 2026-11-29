@@ -109,6 +109,13 @@ export class AuthController {
     return this.authService.requestPasswordReset(body.identifier);
   }
 
+  // Account check used by the customer app before it sends a code. Returns
+  // only whether a recoverable account exists plus a masked email.
+  @Post('password/lookup')
+  lookupPassword(@Body() body: { identifier: string }) {
+    return this.authService.lookupPasswordReset(String(body?.identifier ?? ''));
+  }
+
   @Post('password/reset')
   resetPassword(@Body() body: { identifier: string; code: string; password: string }) {
     return this.authService.resetPassword(body.identifier, body.code, body.password);
