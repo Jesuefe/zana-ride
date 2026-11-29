@@ -4,3 +4,4 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 */5 * * * * root /usr/local/bin/zana-health.sh >/dev/null 2>&1
 30 0 * * * root /usr/local/bin/zana-backup.sh >> /var/log/zana-backup.log 2>&1
 */2 * * * * root /usr/local/bin/zana-autodeploy.sh >/dev/null 2>&1
+30 1 * * * root /usr/local/bin/zana-smoke.sh >/dev/null 2>&1

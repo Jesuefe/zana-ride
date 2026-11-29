@@ -29,7 +29,7 @@ SUBJECT=$(git log -1 --format=%s)
 log "deploying $NEW: $SUBJECT"
 
 # Host scripts ship with the code.
-install -m 755 ops/zana-health.sh ops/zana-backup.sh ops/zana-autodeploy.sh /usr/local/bin/
+install -m 755 ops/zana-health.sh ops/zana-backup.sh ops/zana-autodeploy.sh ops/zana-smoke.sh /usr/local/bin/
 install -m 644 ops/zana.cron /etc/cron.d/zana
 
 if [ -n "$OLD" ] && git cat-file -e "$OLD" 2>/dev/null && git diff --quiet "$OLD" "$NEW" -- backend; then
