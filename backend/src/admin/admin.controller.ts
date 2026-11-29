@@ -897,7 +897,7 @@ export class AdminController {
     const userSel = { select: { id: true, firstName: true, lastName: true, phone: true, role: true, status: true } };
     const low = await this.prisma.rating.findMany({
       where: { rating: { lte: 2 }, createdAt: { gte: since } },
-      include: { fromUser: userSel, toUser: userSel, trip: { select: { id: true, pickupAddress: true, destinationAddress: true, createdAt: true } } },
+      include: { fromUser: userSel, toUser: userSel, trip: { select: { id: true, pickupAddress: true, destinationAddress: true, requestedAt: true } } },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
