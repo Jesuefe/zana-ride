@@ -49,6 +49,16 @@ export class DriversService {
     if (vehicleCount > 0 && approvedVehicleCount === 0) {
       throw new ForbiddenException('NO_APPROVED_VEHICLE');
     }
+    // Expired required papers (driver's own, or on an approved vehicle).
+    const expired = await this.prisma.driverDocument.findFirst({
+      where: {
+        driverId, supersededAt: null, expiresAt: { lt: new Date() },
+        label: { in: [...DriversService.REQUIRED_DOCUMENTS, ...DriversService.REQUIRED_VEHICLE_DOCUMENTS] },
+        OR: [{ vehicleId: null }, { vehicle: { status: 'APPROVED' } }],
+      },
+      select: { label: true },
+    });
+    if (expired) throw new ForbiddenException(`DOCUMENT_EXPIRED: Your ${expired.label} has expired. Upload a new copy in Documents to go back online.`);
     if (netBalance < MAX_NEGATIVE_BALANCE) {
       throw new ForbiddenException(
         `Outstanding balance of ${Math.round(-netBalance).toLocaleString()} RWF exceeds the limit — pay down your balance to go back online.`,

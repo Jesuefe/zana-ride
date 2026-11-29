@@ -165,8 +165,8 @@ export async function arriveAtPickup(tripId: string) {
   return api.post<DriverTrip>(`/driver/rides/${tripId}/arrive`);
 }
 
-export async function startTrip(tripId: string) {
-  return api.post<DriverTrip>(`/driver/rides/${tripId}/start`);
+export async function startTrip(tripId: string, pin?: string) {
+  return api.post<DriverTrip>(`/driver/rides/${tripId}/start`, pin ? { pin } : {});
 }
 
 export async function completeTrip(tripId: string) {

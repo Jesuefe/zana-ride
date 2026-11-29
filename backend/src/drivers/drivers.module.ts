@@ -3,11 +3,14 @@ import { StorageService } from '../deliveries/storage.service';
 import { GatewayModule } from '../gateway/gateway.module';
 import { DriversController, AdminDriversController, PublicDriversController } from './drivers.controller';
 import { DriversService } from './drivers.service';
+import { DocumentExpiryService } from './document-expiry.service';
+import { DriverStatementsService } from './driver-statements.service';
+import { EmailModule } from '../email/email.module';
 
 @Module({
-  imports: [GatewayModule],
+  imports: [GatewayModule, EmailModule],
   controllers: [DriversController, AdminDriversController, PublicDriversController],
-  providers: [DriversService, StorageService],
-  exports: [DriversService],
+  providers: [DriversService, StorageService, DocumentExpiryService, DriverStatementsService],
+  exports: [DriversService, DocumentExpiryService, DriverStatementsService],
 })
 export class DriversModule {}

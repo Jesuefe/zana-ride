@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Shield, Phone, AlertTriangle, UserRound, Plus, Trash2, CheckCircle2, MapPin, Clock3 } from 'lucide-react';
 import { useLang } from '../../../lib/LangContext';
 
-type EmergencyContact = { name: string; phone: string };
+type EmergencyContact = { name: string; phone: string; email?: string };
 
 const STORAGE_KEY = 'zana_emergency_contact';
 const SAFETY_UI: Record<string, Record<'en'|'fr'|'rw', string>> = {"Stay safer with ZANA":{"en":"Stay safer with ZANA","fr":"Restez plus en sécurité avec ZANA","rw":"Rinda utekanye hamwe na ZANA"},"Add someone you trust. If you trigger SOS, ZANA can send them an emergency alert with your time and location.":{"en":"Add someone you trust. If you trigger SOS, ZANA can send them an emergency alert with your time and location.","fr":"Ajoutez une personne de confiance. Si vous déclenchez le SOS, ZANA peut lui envoyer une alerte d’urgence avec votre heure et votre position.","rw":"Ongeraho uwo wizera. Uramutse ukoresheje SOS, ZANA ashobora kumwoherereza ubutumwa bw’amage burimo igihe n’aho uri."},"Your trusted contact receives the SOS alert when the feature is activated.":{"en":"Your trusted contact receives the SOS alert when the feature is activated.","fr":"Votre contact de confiance reçoit l’alerte SOS lorsque la fonction est activée.","rw":"Uwo wizera ahabwa ubutumwa bwa SOS iyo serivisi ikoreshejwe."},"Trusted contact":{"en":"Trusted contact","fr":"Contact de confiance","rw":"Uwo wizera"},"Ready for SOS alerts":{"en":"Ready for SOS alerts","fr":"Prêt à recevoir les alertes SOS","rw":"Yiteguye kwakira ubutumwa bwa SOS"},"No contact added yet":{"en":"No contact added yet","fr":"Aucun contact ajouté","rw":"Nta wo wongerwaho"},"Edit":{"en":"Edit","fr":"Modifier","rw":"Hindura"},"Add":{"en":"Add","fr":"Ajouter","rw":"Ongeraho"},"Emergency SMS will be sent when SOS is triggered":{"en":"Emergency SMS will be sent when SOS is triggered","fr":"Un SMS d’urgence sera envoyé lorsque le SOS est déclenché","rw":"Ubutumwa bw’amage buzoherezwa SMS iyo SOS ikoreshejwe"},"Remove contact":{"en":"Remove contact","fr":"Supprimer le contact","rw":"Kuraho uwo muntu"},"Add emergency contact":{"en":"Add emergency contact","fr":"Ajouter un contact d’urgence","rw":"Ongeraho uwo guhamagara mu gihe cy’amage"},"Contact name":{"en":"Contact name","fr":"Nom du contact","rw":"Izina ry’uwo muntu"},"Save contact":{"en":"Save contact","fr":"Enregistrer le contact","rw":"Bika uwo muntu"},"What happens when you trigger SOS?":{"en":"What happens when you trigger SOS?","fr":"Que se passe-t-il lorsque vous déclenchez le SOS ?","rw":"Bigenda bite iyo ukoresheje SOS?"},"ZANA captures the exact date and time.":{"en":"ZANA captures the exact date and time.","fr":"ZANA enregistre la date et l’heure exactes.","rw":"ZANA ibika itariki n’isaha nyabyo."},"ZANA captures and sends your current location.":{"en":"ZANA captures and sends your current location.","fr":"ZANA enregistre et envoie votre position actuelle.","rw":"ZANA ibika ikanohereza aho uri ubu."},"Your emergency contact can receive an SMS alert.":{"en":"Your emergency contact can receive an SMS alert.","fr":"Votre contact d’urgence peut recevoir une alerte SMS.","rw":"Uwo wahisemo mu gihe cy’amage ashobora kwakira ubutumwa bwa SMS."}};
@@ -20,6 +20,7 @@ export default function SafetyPage() {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [cEmail, setCEmail] = useState('');
 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -35,14 +36,14 @@ export default function SafetyPage() {
           try { server = await saveEmergencyContact(JSON.parse(local) as EmergencyContact); } catch {}
         }
         if (local) localStorage.removeItem(STORAGE_KEY);
-        if (!cancelled && server) { setContact(server); setName(server.name); setPhone(server.phone); }
+        if (!cancelled && server) { setContact(server); setName(server.name); setPhone(server.phone); setCEmail(server.email ?? ''); }
       } catch {}
     })();
     return () => { cancelled = true; };
   }, []);
 
   const saveContact = async () => {
-    const next = { name: name.trim(), phone: phone.trim() };
+    const next = { name: name.trim(), phone: phone.trim(), email: cEmail.trim() };
     if (!next.name || !next.phone) return;
     setSaving(true); setError('');
     try {
@@ -50,7 +51,7 @@ export default function SafetyPage() {
       setContact(saved); setPhone(saved.phone);
       setEditing(false);
     } catch {
-      setError(t('Could not save this contact. Check the phone number and try again.'));
+      setError(t('Could not save this contact. Check the phone number and email, then try again.'));
     } finally { setSaving(false); }
   };
 
@@ -60,6 +61,7 @@ export default function SafetyPage() {
     setContact(null);
     setName('');
     setPhone('');
+    setCEmail('');
     setEditing(false);
   };
 
@@ -113,9 +115,10 @@ export default function SafetyPage() {
             <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4">
               <p className="font-bold text-gray-900">{contact.name}</p>
               <p className="text-sm text-gray-500 mt-1">{contact.phone}</p>
+              {contact.email && <p className="text-sm text-gray-500">{contact.email}</p>}
               <div className="flex items-center gap-2 mt-4 text-xs text-gray-500">
                 <CheckCircle2 size={14} className="text-zana-primary" />
-                {st('Emergency SMS will be sent when SOS is triggered')}
+                {contact.email ? t('If you press SOS, they get an email with your live trip, plus an SMS.') : st('Emergency SMS will be sent when SOS is triggered')}
               </div>
               <button onClick={removeContact} className="mt-4 flex items-center gap-2 text-xs font-bold text-red-600">
                 <Trash2 size={14} /> {st('Remove contact')}
@@ -134,6 +137,7 @@ export default function SafetyPage() {
             <div className="space-y-3">
               <input value={name} onChange={e => setName(e.target.value)} placeholder={st('Contact name')} className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-zana-primary" />
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder={t('Phone number')} inputMode="tel" className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-zana-primary" />
+              <input value={cEmail} onChange={e => setCEmail(e.target.value)} placeholder={t('Email (gets your live trip link if you press SOS)')} type="email" inputMode="email" className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-zana-primary" />
               {error && <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{error}</p>}
               <div className="flex gap-3 pt-1">
                 <button onClick={() => setEditing(false)} className="flex-1 rounded-2xl bg-gray-100 py-3 text-sm font-bold text-gray-700">{t('Cancel')}</button>

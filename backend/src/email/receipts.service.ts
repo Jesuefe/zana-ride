@@ -23,7 +23,7 @@ const rwf = (n: number) => `${Math.round(n).toLocaleString('en-US')} RWF`;
 const kigali = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Africa/Kigali', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 const payment = (m?: string | null) =>
-  ({ CASH: 'Cash', WALLET: 'Zana Wallet', MOBILE_MONEY: 'Mobile Money', MOMO: 'Mobile Money', CARD: 'Card' } as Record<string, string>)[String(m ?? '').toUpperCase()] ?? (m || 'Cash');
+  ({ CASH: 'Cash', WALLET: 'Zana Wallet', BUSINESS: 'Business account', MOBILE_MONEY: 'Mobile Money', MOMO: 'Mobile Money', CARD: 'Card' } as Record<string, string>)[String(m ?? '').toUpperCase()] ?? (m || 'Cash');
 const service = (s?: string | null) => ({ BIKE: 'Zana Moto', ECONOMY: 'Zana Car', COMFORT: 'Zana Comfort' } as Record<string, string>)[String(s)] ?? 'Zana';
 const ref = (prefix: string, id: string) => `${prefix}-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 

@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { GatewayModule } from '../gateway/gateway.module';
-import { TripsController, RatingsController, DriverTripsController, AdminTripsController, FareController, PointsController, ScheduledRidesController, CustomerReportsController, SurgeController } from './trips.controller';
+import { TripsController, RatingsController, DriverTripsController, AdminTripsController, FareController, PointsController, ScheduledRidesController, CustomerReportsController, SurgeController, TripShareController } from './trips.controller';
 import { SurgeService } from './surge.service';
+import { TripSafetyService } from './trip-safety.service';
 import { TripsService } from './trips.service';
 import { RatingsService } from './ratings.service';
 import { CommissionDebtService } from './commission-debt.service';
@@ -15,9 +16,10 @@ import { PromoCodesService } from '../promotions/promo-codes.service';
 import { DriversModule } from '../drivers/drivers.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { EmailModule } from '../email/email.module';
+import { BusinessModule } from '../business/business.module';
 
 @Module({
-  imports: [DriversModule, PrismaModule, GatewayModule, EmailModule],
+  imports: [DriversModule, PrismaModule, GatewayModule, EmailModule, BusinessModule],
   controllers: [
     TripsController,
     DriverTripsController,
@@ -28,8 +30,9 @@ import { EmailModule } from '../email/email.module';
     ScheduledRidesController,
     CustomerReportsController,
     SurgeController,
+    TripShareController,
   ],
-  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, PaypackPaymentAdapter, PaypackService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService],
-  exports: [TripsService, FareService, SurgeService, CommissionDebtService],
+  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, PaypackPaymentAdapter, PaypackService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService, TripSafetyService],
+  exports: [TripsService, FareService, SurgeService, CommissionDebtService, TripSafetyService],
 })
 export class TripsModule {}

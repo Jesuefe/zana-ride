@@ -15,6 +15,7 @@ import { SurgeService } from './surge.service';
 import { RedisService } from '../redis/redis.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
+import { BusinessService } from '../business/business.service';
 
 type LatLng = { lat: number; lng: number };
 
@@ -36,6 +37,7 @@ export class TripsService {
     private surge: SurgeService,
     private redis: RedisService,
     private receipts: ReceiptsService,
+    private business: BusinessService,
   ) {}
 
   private async roadRoute(pickup: LatLng, destination: LatLng) {
@@ -110,6 +112,7 @@ export class TripsService {
       paymentMethod?: string;
       expectedFare?: number;
       promoCode?: string;
+      businessId?: string;
     },
   ) {
     const trips = await this.createGroup(customerId, data, 1);
@@ -154,6 +157,7 @@ export class TripsService {
       paymentMethod?: string;
       expectedFare?: number;
       promoCode?: string;
+      businessId?: string;
     },
     count: number,
     trustedQuote?: { distanceKm: number; fare: number },
@@ -191,6 +195,11 @@ export class TripsService {
       throw new BadRequestException('FARE_CHANGED');
     }
 
+    const payMethod = String(data.paymentMethod ?? 'CASH').toUpperCase();
+    if (payMethod === 'BUSINESS') {
+      if (data.promoCode) throw new BadRequestException('PROMO_CODES_NOT_AVAILABLE_FOR_BUSINESS_RIDES');
+      await this.business.authorizeRide(customerId, data.businessId, est.fare * count);
+    }
     const groupId = count > 1 ? randomUUID() : null;
     if (data.promoCode && count !== 1) throw new BadRequestException('PROMO_CODES_NOT_AVAILABLE_FOR_GROUP_BOOKINGS');
     const promo = data.promoCode
@@ -209,7 +218,8 @@ export class TripsService {
       customerPayableFare: promo?.payableAmount ?? est.fare,
       status: TripStatus.SEARCHING_DRIVER, groupId,
       groupSeatIndex: count > 1 ? 1 : null,
-      paymentMethod: data.paymentMethod ?? 'CASH',
+      paymentMethod: payMethod === 'BUSINESS' ? 'BUSINESS' : (data.paymentMethod ?? 'CASH'),
+      businessId: payMethod === 'BUSINESS' ? data.businessId! : null,
     };
     const created = promo
       ? [await this.prisma.$transaction(async tx => {
@@ -643,6 +653,11 @@ export class TripsService {
           if ((trip as any).promoDiscount > 0) await this.creditPromoCashSubsidy(trip.driverId, tripId, (trip as any).promoDiscount).catch(() => {});
           this.commissionDebtService.handleTripCompletion(tripId, fare, trip.driverId, paymentMethod).catch(() => {});
         }
+        // Company-billed: Zana collects from the business by invoice, so the
+        // driver is credited their share digitally right away.
+        if (paymentMethod === 'BUSINESS') {
+          this.commissionDebtService.handleTripCompletion(tripId, fare, trip.driverId, paymentMethod).catch(() => {});
+        }
         this.pointsService.earnForRide(trip.customerId, fare, tripId).catch(() => {});
         // MoMo is charged via POST /rides/:id/momo-charge (driver-triggered,
         // so the number can be corrected before the prompt is sent).
@@ -934,7 +949,7 @@ export class TripsService {
   }
 
   private async recordTripTransaction(customerId: string, fare: number, paymentMethod: string, tripId: string) {
-    const description = `Ride — ${paymentMethod === 'CASH' ? 'Cash' : paymentMethod === 'WALLET' ? 'Zana Wallet' : 'Mobile Money'}`;
+    const description = `Ride — ${paymentMethod === 'CASH' ? 'Cash' : paymentMethod === 'WALLET' ? 'Zana Wallet' : paymentMethod === 'BUSINESS' ? 'Business account' : 'Mobile Money'}`;
 
     // NOTE ON BUSINESS BEHAVIOUR (unchanged by this fix, flagged rather than
     // silently altered): if the wallet balance is insufficient for the fare,

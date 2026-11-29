@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RatingsService } from './ratings.service';
 import { FareService } from './fare.service';
 import { SurgeService } from './surge.service';
+import { TripSafetyService } from './trip-safety.service';
 import { Delete } from '@nestjs/common';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 import { DriversService } from '../drivers/drivers.service';
@@ -21,7 +22,19 @@ export class TripsController {
     private tripsService: TripsService,
     private driversService: DriversService,
     private promoCodes: PromoCodesService,
+    private safety: TripSafetyService,
   ) {}
+
+  // Pickup PIN to read to the driver + live share link for this ride.
+  @Get(':id/safety')
+  safetyInfo(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.safety.safetyFor(id, user.sub);
+  }
+
+  @Post(':id/share')
+  share(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { email?: string }) {
+    return this.safety.emailShare(id, user.sub, body?.email);
+  }
 
   @Get('history')
   myRides(@CurrentUser() user: JwtPayload) {
@@ -63,6 +76,7 @@ export class TripsController {
       paymentMethod?: string;
       expectedFare?: number;
       promoCode?: string;
+      businessId?: string;
     },
   ) {
     const { count, ...tripData } = body;
@@ -108,6 +122,7 @@ export class DriverTripsController {
   constructor(
     private tripsService: TripsService,
     private driversService: DriversService,
+    private safety: TripSafetyService,
   ) {}
 
   @Get('searching')
@@ -151,12 +166,13 @@ export class DriverTripsController {
   }
 
   @Post(':id/start')
-  async start(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  async start(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { pin?: string }) {
     const driver = await this.driversService.findByUserId(user.sub);
     const trip = await this.tripsService.findById(id);
     if (trip.driverId !== driver.id) {
       throw new ForbiddenException('This ride is not assigned to you');
     }
+    await this.safety.checkPin(id, body?.pin);
     return this.tripsService.updateStatus(id, TripStatus.RIDE_IN_PROGRESS);
   }
 
@@ -263,10 +279,20 @@ export class SurgeController {
     return this.surge.quote(la, ln, String(serviceType).toUpperCase());
   }
 
+  @Get('map')
+  map(@Query('serviceType') serviceType = 'BIKE') {
+    return this.surge.driverMap(String(serviceType).toUpperCase());
+  }
+
   @Get('admin')
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
   overview() { return this.surge.overview(); }
+
+  @Get('admin/dispatch')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  dispatch(@Query('hours') hours?: string) { return this.surge.dispatchMetrics(Number(hours) || 24); }
 
   @Post('admin/rules')
   @UseGuards(RolesGuard)
@@ -381,5 +407,17 @@ export class CustomerReportsController {
         details: body.details,
       },
     });
+  }
+}
+
+// Public live-trip page data, reached through an unguessable link the
+// passenger chose to share. Read-only and expires with the trip.
+@Controller('public/trip-share')
+export class TripShareController {
+  constructor(private safety: TripSafetyService) {}
+
+  @Get(':token')
+  view(@Param('token') token: string) {
+    return this.safety.publicView(token);
   }
 }

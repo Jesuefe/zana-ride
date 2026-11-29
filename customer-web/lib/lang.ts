@@ -56,6 +56,20 @@ export function setStoredLang(lang: Lang, accountToken?: string | null) {
 
 // UI strings for the customer app in all three languages.
 export const UI: Record<string, Record<Lang, string>> = {
+  'Could not save this contact. Check the phone number and email, then try again.': { en: 'Could not save this contact. Check the phone number and email, then try again.', fr: "Impossible d'enregistrer ce contact. Vérifiez le numéro et l'e-mail.", rw: 'Ntibyabitswe. Reba nimero ya telefone na imeyili, wongere ugerageze.' },
+  'If you press SOS, they get an email with your live trip, plus an SMS.': { en: 'If you press SOS, they get an email with your live trip, plus an SMS.', fr: 'Si vous appuyez sur SOS, ce contact reçoit un e-mail avec votre trajet en direct et un SMS.', rw: 'Nukanda SOS, bazabona imeyili irimo urugendo rwawe ako kanya, hamwe na SMS.' },
+  'Email (gets your live trip link if you press SOS)': { en: 'Email (gets your live trip link if you press SOS)', fr: 'E-mail (reçoit le lien du trajet si vous appuyez sur SOS)', rw: "Imeyili (izahabwa link y'urugendo nukanda SOS)" },
+  'Follow my Zana trip': { en: 'Follow my Zana trip', fr: 'Suivez mon trajet Zana', rw: 'Kurikira urugendo rwanjye rwa Zana' },
+  'Follow my Zana trip live:': { en: 'Follow my Zana trip live:', fr: 'Suivez mon trajet Zana en direct :', rw: 'Kurikira urugendo rwanjye rwa Zana ako kanya:' },
+  'Sent. They can follow your trip until it ends.': { en: 'Sent. They can follow your trip until it ends.', fr: "Envoyé. Votre contact peut suivre le trajet jusqu'à la fin.", rw: 'Byoherejwe. Bazakurikira urugendo kugeza rurangiye.' },
+  'You have shared this trip enough times.': { en: 'You have shared this trip enough times.', fr: 'Vous avez déjà partagé ce trajet plusieurs fois.', rw: 'Wamaze gusangiza uru rugendo inshuro zihagije.' },
+  'Could not send. Check the email address.': { en: 'Could not send. Check the email address.', fr: "Envoi impossible. Vérifiez l'adresse e-mail.", rw: 'Ntibyoherejwe. Reba neza imeyili.' },
+  'Your pickup PIN': { en: 'Your pickup PIN', fr: 'Votre code de prise en charge', rw: 'PIN yawe yo gutwarwa' },
+  'Tell it to your driver when you get in. The ride can only start with it.': { en: 'Tell it to your driver when you get in. The ride can only start with it.', fr: "Donnez-le au chauffeur en montant. La course ne démarre qu'avec ce code.", rw: 'Bwira umushoferi iyi PIN ugeze mu modoka. Urugendo rutangira ari uko ayishyizemo.' },
+  'Link copied': { en: 'Link copied', fr: 'Lien copié', rw: 'Link yakoporowe' },
+  'Share trip': { en: 'Share trip', fr: 'Partager le trajet', rw: 'Sangiza urugendo' },
+  'Email trip link': { en: 'Email trip link', fr: 'Envoyer le lien par e-mail', rw: 'Ohereza link kuri imeyili' },
+  'Their email address': { en: 'Their email address', fr: 'Son adresse e-mail', rw: 'Imeyili ye' },
   'What do you need today?': { en: 'What do you need today?', fr: 'Que voulez-vous aujourd\'hui?', rw: 'Ukeneye iki uyu munsi?' },
   'Send My Location': { en: 'Send My Location', fr: 'Envoyer ma localisation', rw: 'Ohereza aho ndi' },
   'Share a code instead of explaining your address': { en: 'Share a code instead of explaining your address', fr: 'Partagez un code au lieu d\'expliquer votre adresse', rw: 'Ohereza kode aho gusobanura aho uri' },

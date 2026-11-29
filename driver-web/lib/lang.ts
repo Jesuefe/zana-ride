@@ -297,6 +297,14 @@ export const DRIVER_UI: Record<string, Record<Lang, string>> = {
   'Not now': { en: 'Not now', fr: 'Si ubu', rw: 'Si ubu' },
   'You\'ve been logged in on another device, so this one has been taken offline.': { en: 'You\'ve been logged in on another device, so this one has been taken offline.', fr: 'Winjiye kuri indi terefone, kubera iyo mpamvu iyi ntikiri ku murimo.', rw: 'Winjiye kuri indi terefone, kubera iyo mpamvu iyi ntikiri ku murimo.' },
   'Today\'s Overview': { en: 'Today\'s Overview', fr: 'Aperçu du jour', rw: 'Incamake y\'uyu munsi' },
+  'A required document has expired. Upload a new copy in Documents to go back online.': { en: 'A required document has expired. Upload a new copy in Documents to go back online.', fr: 'Un document obligatoire a expiré. Téléversez une nouvelle copie dans Documents.', rw: "Icyangombwa cyawe cyarangiye. Ohereza kopi nshya muri Documents kugira ngo usubire ku murimo." },
+  'BUSINESS': { en: 'Business account', fr: 'Compte entreprise', rw: "Konti y'ikigo" },
+  'Busy areas': { en: 'Busy areas', fr: 'Zones chargées', rw: 'Ahari abagenzi benshi' },
+  'Higher fares here now': { en: 'Higher fares here now', fr: 'Tarifs majorés ici', rw: 'Ibiciro biri hejuru aha ubu' },
+  'Show on map': { en: 'Show on map', fr: 'Afficher sur la carte', rw: 'Erekana ku ikarita' },
+  'Rain': { en: 'Rain', fr: 'Pluie', rw: 'Imvura' },
+  'Rush hour': { en: 'Rush hour', fr: 'Heure de pointe', rw: 'Amasaha y\'umuvundo' },
+  'High demand': { en: 'High demand', fr: 'Forte demande', rw: 'Abagenzi benshi' },
 };
 
 export function dt(key: string, lang: Lang): string {
@@ -310,6 +318,12 @@ export function dt(key: string, lang: Lang): string {
 // original DRIVER_UI set) were already in the codebase before this and
 // are not part of this flag.
 export const TRIP_UI: Record<string, Record<Lang, string>> = {
+  'Back': { en: 'Back', fr: 'Retour', rw: 'Subira inyuma' },
+  'Start ride': { en: 'Start ride', fr: 'Démarrer la course', rw: 'Tangira urugendo' },
+  'Ask the passenger for their PIN': { en: 'Ask the passenger for their PIN', fr: 'Demandez son code PIN au passager', rw: 'Saba umugenzi PIN ye' },
+  'It is shown in their Zana app. This confirms you picked up the right person.': { en: 'It is shown in their Zana app. This confirms you picked up the right person.', fr: "Il s'affiche dans son application Zana. Cela confirme que c'est le bon passager.", rw: "Iri muri porogaramu ye ya Zana. Byemeza ko watwaye umugenzi nyawe." },
+  'Wrong PIN. Ask the passenger again.': { en: 'Wrong PIN. Ask the passenger again.', fr: 'PIN incorrect. Redemandez au passager.', rw: 'PIN si yo. Ongera ubaze umugenzi.' },
+  'Too many wrong tries. Call support.': { en: 'Too many wrong tries. Call support.', fr: "Trop d'essais. Appelez le support.", rw: 'Wagerageje kenshi. Hamagara ubufasha.' },
   'Active ride restored': { en: 'Active ride restored', fr: 'Trajet actif restauré', rw: 'Urugendo rukiriho rwagarutse' },
   'Dismiss': { en: 'Dismiss', fr: 'Fermer', rw: 'Funga' },
   'Back from navigation': { en: 'Back from navigation', fr: 'Retour de la navigation', rw: 'Wagarutse uvuye mu nzira' },

@@ -15,12 +15,12 @@ export class UsersController {
   // backend never knew about it and no contact was ever alerted.
   @Get('me/emergency-contact')
   async getEmergencyContact(@CurrentUser() user: JwtPayload) {
-    const u = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { emergencyContactName: true, emergencyContactPhone: true } });
-    return { contact: u?.emergencyContactPhone ? { name: u.emergencyContactName ?? '', phone: u.emergencyContactPhone } : null };
+    const u = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { emergencyContactName: true, emergencyContactPhone: true, emergencyContactEmail: true } });
+    return { contact: u?.emergencyContactPhone ? { name: u.emergencyContactName ?? '', phone: u.emergencyContactPhone, email: u.emergencyContactEmail ?? '' } : null };
   }
 
   @Post('me/emergency-contact')
-  async setEmergencyContact(@CurrentUser() user: JwtPayload, @Body() body: { name?: string; phone?: string }) {
+  async setEmergencyContact(@CurrentUser() user: JwtPayload, @Body() body: { name?: string; phone?: string; email?: string }) {
     const name = String(body?.name ?? '').trim().slice(0, 80);
     const digits = String(body?.phone ?? '').replace(/[^\d+]/g, '');
     if (!name) throw new BadRequestException('CONTACT_NAME_REQUIRED');
@@ -28,13 +28,15 @@ export class UsersController {
     if (bare.length < 9 || bare.length > 15) throw new BadRequestException('VALID_CONTACT_PHONE_REQUIRED');
     // Local Rwandan numbers (07…) are normalised to +2507…
     const phone = digits.startsWith('+') ? digits : bare.startsWith('250') ? `+${bare}` : bare.startsWith('0') ? `+250${bare.slice(1)}` : `+${bare}`;
-    await this.prisma.user.update({ where: { id: user.sub }, data: { emergencyContactName: name, emergencyContactPhone: phone } });
-    return { name, phone };
+    const email = String(body?.email ?? '').trim().toLowerCase().slice(0, 120);
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new BadRequestException('VALID_CONTACT_EMAIL_REQUIRED');
+    await this.prisma.user.update({ where: { id: user.sub }, data: { emergencyContactName: name, emergencyContactPhone: phone, emergencyContactEmail: email || null } });
+    return { name, phone, email };
   }
 
   @Delete('me/emergency-contact')
   async clearEmergencyContact(@CurrentUser() user: JwtPayload) {
-    await this.prisma.user.update({ where: { id: user.sub }, data: { emergencyContactName: null, emergencyContactPhone: null } });
+    await this.prisma.user.update({ where: { id: user.sub }, data: { emergencyContactName: null, emergencyContactPhone: null, emergencyContactEmail: null } });
     return { removed: true };
   }
 

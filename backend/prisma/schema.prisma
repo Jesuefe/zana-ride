@@ -31,6 +31,7 @@ model User {
   testOverrideLng      Float?
   emergencyContactName  String?
   emergencyContactPhone String?
+  emergencyContactEmail String?
   agent                Agent?
   callsMade            Call[]               @relation("CallsMade")
   callsReceived        Call[]               @relation("CallsReceived")
@@ -57,6 +58,7 @@ model User {
   tripReports          TripReport[]
   wallet               Wallet?
   points               ZanaPoints?          @relation("UserPoints")
+  businessMemberships BusinessMember[]
 }
 
 model Driver {
@@ -274,6 +276,8 @@ model Trip {
   finalFare          Int?
   surgeMultiplier    Float         @default(1)
   surgeReason        String?
+  businessId         String?
+  business           BusinessAccount? @relation(fields: [businessId], references: [id])
   status             TripStatus    @default(REQUESTED)
   paymentMethod      String        @default("CASH")
   momoRef            String?
@@ -1517,4 +1521,50 @@ model WebPushSubscription {
   lastUsedAt DateTime?
 
   @@index([userId])
+}
+
+// Company accounts: staff bill rides to the company, Zana invoices monthly.
+model BusinessAccount {
+  id           String            @id @default(uuid())
+  name         String
+  billingEmail String
+  taxId        String?
+  status       String            @default("ACTIVE") // ACTIVE | SUSPENDED
+  monthlyCap   Int?
+  createdAt    DateTime          @default(now())
+  members      BusinessMember[]
+  trips        Trip[]
+  invoices     BusinessInvoice[]
+}
+
+model BusinessMember {
+  id         String          @id @default(uuid())
+  businessId String
+  userId     String
+  role       String          @default("RIDER") // RIDER | MANAGER
+  monthlyCap Int?
+  active     Boolean         @default(true)
+  createdAt  DateTime        @default(now())
+  business   BusinessAccount @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id])
+
+  @@unique([businessId, userId])
+  @@index([userId])
+}
+
+model BusinessInvoice {
+  id          String          @id @default(uuid())
+  businessId  String
+  number      String          @unique
+  periodStart DateTime
+  periodEnd   DateTime
+  rides       Int
+  total       Int
+  status      String          @default("ISSUED") // ISSUED | PAID | VOID
+  sentAt      DateTime?
+  paidAt      DateTime?
+  createdAt   DateTime        @default(now())
+  business    BusinessAccount @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, periodStart])
 }

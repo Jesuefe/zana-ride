@@ -1,3 +1,4 @@
+import { TripSafetyService } from '../trips/trip-safety.service';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -30,6 +31,7 @@ export class SosController {
     private sms: SmsService,
     private email: EmailService,
     private webPush: WebPushService,
+    private safety: TripSafetyService,
   ) {}
 
   private present<T extends { customer: { role: string } }>(alert: T) {
@@ -94,10 +96,18 @@ export class SosController {
       // passenger's own emergency contact still gets an SMS below.
       await Promise.all(admins.filter(a => a.email).map(a => this.email.sendCustom(a.email!, `SOS: ${name} needs help`, `${smsText}\n\nOpen the admin SOS page now.`).catch(() => false)));
       await Promise.all(admins.map(a => this.webPush.sendToUser(a.id, { type: 'sos', title: 'Zana SOS', body: `${name} triggered an emergency alert`, url: '/dashboard/sos' }, { ttl: 600, urgency: 'high' }).catch(() => undefined)));
-      const owner = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { emergencyContactPhone: true, emergencyContactName: true } });
+      const owner = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { emergencyContactPhone: true, emergencyContactName: true, emergencyContactEmail: true } });
+      // Live trip link (if this SOS is tied to a ride) so the contact can see
+      // where the vehicle is right now, not just where the button was pressed.
+      let liveUrl: string | null = null;
+      if (alert.tripId) liveUrl = this.safety.shareUrl(await this.safety.ensureShareToken(alert.tripId).catch(() => '')) ;
+      if (liveUrl?.endsWith('t=')) liveUrl = null;
+      if (owner?.emergencyContactEmail) {
+        await this.safety.sendShareEmail(owner.emergencyContactEmail, name, liveUrl ?? mapUrl ?? 'https://app.zanaride.rw', true).catch(() => false);
+      }
       if (owner?.emergencyContactPhone) {
         const when = alert.createdAt.toLocaleString('en-GB', { timeZone: 'Africa/Kigali', hour12: false });
-        const contactText = `ZANA SOS: ${name} triggered an emergency alert at ${when} (Kigali). ${mapUrl ? 'Location: ' + mapUrl : 'Location unavailable'}. Please call them or local emergency services (112).`;
+        const contactText = `ZANA SOS: ${name} triggered an emergency alert at ${when} (Kigali). ${liveUrl ? 'Live trip: ' + liveUrl : mapUrl ? 'Location: ' + mapUrl : 'Location unavailable'}. Please call them or local emergency services (112).`;
         await this.sms.send(owner.emergencyContactPhone, contactText).catch(() => undefined);
         await this.prisma.auditLog.create({ data: { actorId: user.sub, action: 'SOS_CONTACT_NOTIFIED', entityType: 'SOS_ALERT', entityId: alert.id } }).catch(() => undefined);
       }

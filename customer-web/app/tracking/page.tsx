@@ -16,6 +16,7 @@ import { useShakeDetector, requestMotionPermission } from '../../lib/shake';
 import { useLang } from '../../lib/LangContext';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
+import TripSafety from '../../components/TripSafety';
 
 const STATUS_COPY: Record<string, string> = {
   SEARCHING_DRIVER: 'Finding your driver…',
@@ -96,6 +97,7 @@ function DriverCard({ trip, seatLabel, onChat, onCall, hasUnreadMessage }: { tri
           </div>
         </div>
       )}
+      <TripSafety tripId={trip.id} status={trip.status} />
     </div>
   );
 }

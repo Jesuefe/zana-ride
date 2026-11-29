@@ -20,6 +20,7 @@ import { startRideAlert, stopRideAlert } from '../lib/rideAlert';
 import { api } from '../lib/api/client';
 import { loadGoogleMaps } from '../lib/mapsLoader';
 import { ZANA_MAP_STYLE } from '../lib/mapStyle';
+import { useSurgeMap, surgeColour } from '../lib/useSurgeMap';
 
 const TIMEOUT = 20;
 
@@ -172,6 +173,10 @@ export default function DriverHome() {
 
   const [profile, setProfile] = useState<DriverProfile | null>(null);
   const [battery, setBattery] = useState<{ level: number; charging: boolean } | null>(null);
+  const [homeMap, setHomeMap] = useState<any>(null);
+  const [showBusy, setShowBusy] = useState(true);
+  const [busyOpen, setBusyOpen] = useState(false);
+  const busyZones = useSurgeMap(homeMap, profile?.serviceType, showBusy);
 
   // The mandatory location-notice redirect that used to live here existed
   // solely to satisfy Google Play's prominent-disclosure requirement for
@@ -354,6 +359,7 @@ export default function DriverHome() {
         gestureHandling: 'greedy',
         zoomControl: false,
       });
+      setHomeMap(googleMapRef.current);
     });
   }, [checkingActiveRide]);
 
@@ -627,9 +633,13 @@ export default function DriverHome() {
       setTopBannerError(
         e?.message === 'DRIVER_NOT_APPROVED'
           ? dt("Your account is still pending approval — you can go online once it's reviewed.")
-          : dt('Could not go online. Check your connection and try again.')
+          : String(e?.message ?? '').startsWith('DOCUMENT_EXPIRED')
+            ? dt('A required document has expired. Upload a new copy in Documents to go back online.')
+            : String(e?.message ?? '').includes('RWF')
+              ? e.message
+              : dt('Could not go online. Check your connection and try again.')
       );
-      setTimeout(() => setTopBannerError(''), 4000);
+      setTimeout(() => setTopBannerError(''), String(e?.message ?? '').startsWith('DOCUMENT_EXPIRED') ? 8000 : 4000);
     } finally {
       setLoading(false);
     }
@@ -790,6 +800,39 @@ export default function DriverHome() {
             </p>
           </div>
         </div>
+
+        {/* Busy areas: where fares are boosted right now */}
+        {busyZones.length > 0 && (
+          <button
+            onClick={() => setBusyOpen(o => !o)}
+            className="absolute top-36 left-3 z-10 bg-white rounded-full shadow px-3 py-1.5 flex items-center gap-1.5 text-xs font-bold text-gray-800"
+          >
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: surgeColour(busyZones[0].multiplier) }} />
+            {dt('Busy areas')} · ×{busyZones[0].multiplier.toFixed(1)}
+          </button>
+        )}
+        {busyOpen && busyZones.length > 0 && (
+          <div className="absolute top-48 left-3 right-3 z-20 bg-white rounded-2xl shadow-lg p-3 max-h-56 overflow-y-auto">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm font-bold text-gray-900">{dt('Higher fares here now')}</p>
+              <button onClick={() => setBusyOpen(false)} aria-label="Close"><X size={16} className="text-gray-400" /></button>
+            </div>
+            {busyZones.slice(0, 8).map(z => (
+              <button
+                key={z.id}
+                onClick={() => { googleMapRef.current?.panTo(z.centre); googleMapRef.current?.setZoom(14); setBusyOpen(false); }}
+                className="w-full flex items-center justify-between py-2 border-t border-gray-100 text-left"
+              >
+                <span className="text-sm text-gray-800">{z.name}{z.raining ? ' ☔' : ''}{z.label ? <span className="text-gray-400"> · {dt(z.label)}</span> : null}</span>
+                <span className="text-sm font-extrabold" style={{ color: surgeColour(z.multiplier) }}>×{z.multiplier.toFixed(1)}</span>
+              </button>
+            ))}
+            <label className="flex items-center gap-2 pt-2 border-t border-gray-100 text-xs text-gray-500">
+              <input type="checkbox" checked={showBusy} onChange={e => setShowBusy(e.target.checked)} />
+              {dt('Show on map')}
+            </label>
+          </div>
+        )}
 
         {/* Map controls */}
         <div className="absolute right-3 bottom-4 flex flex-col gap-2 z-10">

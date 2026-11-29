@@ -7,7 +7,7 @@ import { useLang } from '../lib/LangContext';
 
 const PUBLIC_PATHS = [
   '/login', '/signup', '/verify', '/onboarding',
-  '/login-code', '/forgot-password',
+  '/login-code', '/forgot-password', '/share',
 ];
 
 // Email is required on every Zana account: receipts, sign-in codes and

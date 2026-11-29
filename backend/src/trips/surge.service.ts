@@ -278,6 +278,80 @@ export class SurgeService implements OnModuleInit {
     return { ...base, multiplier, reason, label: REASON_LABELS[reason ?? 'MANUAL'] ?? 'Busy period' };
   }
 
+  // ── Driver map ───────────────────────────────────────────────────────
+  // Where fares are boosted right now, for one vehicle type. Main zones
+  // always; a mini zone only when it's boosted above its main zone.
+  driverMap(serviceType: string) {
+    const now = new Date();
+    const out: Array<{ id: string; name: string; level: string; boundary: any; centre: { lat: number; lng: number }; multiplier: number; label: string | null; raining: boolean }> = [];
+    const mainMult = new Map<string, number>();
+    for (const z of this.zones.filter((z) => z.level === 'MAIN')) {
+      const c = this.centroid(z.boundary);
+      if (!c) continue;
+      const q = this.quote(c.lat, c.lng, serviceType, now);
+      mainMult.set(z.id, q.multiplier);
+      out.push({ id: z.id, name: z.name, level: 'MAIN', boundary: q.multiplier > 1 ? z.boundary : null, centre: c, multiplier: q.multiplier, label: q.label, raining: !!this.weather.get(z.id)?.raining });
+    }
+    for (const z of this.zones.filter((z) => z.level === 'MINI')) {
+      const c = this.centroid(z.boundary);
+      if (!c) continue;
+      const q = this.quote(c.lat, c.lng, serviceType, now);
+      if (q.multiplier > (mainMult.get(z.parentZoneId ?? '') ?? 1)) {
+        out.push({ id: z.id, name: z.name, level: 'MINI', boundary: z.boundary, centre: c, multiplier: q.multiplier, label: q.label, raining: !!this.weather.get(z.parentZoneId ?? '')?.raining });
+      }
+    }
+    return { serviceType, updatedAt: now.toISOString(), zones: out.sort((a, b) => b.multiplier - a.multiplier) };
+  }
+
+  // ── Dispatch metrics ─────────────────────────────────────────────────
+  // Per main zone over the last N hours: how many rides were asked for, how
+  // many got a driver, how long that took, and how many died unmatched.
+  async dispatchMetrics(hours = 24) {
+    const h = Math.min(Math.max(Number(hours) || 24, 1), 24 * 31);
+    const since = new Date(Date.now() - h * 3600_000);
+    const trips = await this.prisma.trip.findMany({
+      where: { requestedAt: { gte: since } },
+      select: { pickupLat: true, pickupLng: true, status: true, requestedAt: true, acceptedAt: true, arrivedAt: true, surgeMultiplier: true, serviceType: true },
+      take: 50_000,
+    });
+    const mains = this.zones.filter((z) => z.level === 'MAIN');
+    type Row = { zoneId: string; zoneName: string; requested: number; matched: number; completed: number; noDriver: number; customerCancelled: number; driverCancelled: number; surged: number; acceptSecs: number[]; pickupMins: number[] };
+    const rows = new Map<string, Row>();
+    const row = (id: string, name: string) => rows.get(id) ?? rows.set(id, { zoneId: id, zoneName: name, requested: 0, matched: 0, completed: 0, noDriver: 0, customerCancelled: 0, driverCancelled: 0, surged: 0, acceptSecs: [], pickupMins: [] }).get(id)!;
+    for (const t of trips) {
+      const z = mains.find((m) => pointInBoundary(t.pickupLng, t.pickupLat, m.boundary));
+      const r = z ? row(z.id, z.name) : row('outside', 'Outside zones');
+      r.requested++;
+      if (t.acceptedAt) {
+        r.matched++;
+        r.acceptSecs.push((t.acceptedAt.getTime() - t.requestedAt.getTime()) / 1000);
+        if (t.arrivedAt) r.pickupMins.push((t.arrivedAt.getTime() - t.acceptedAt.getTime()) / 60000);
+      }
+      if (t.status === TripStatus.RIDE_COMPLETED) r.completed++;
+      if (t.status === TripStatus.NO_DRIVER_FOUND) r.noDriver++;
+      if (t.status === TripStatus.CUSTOMER_CANCELLED) r.customerCancelled++;
+      if (t.status === TripStatus.DRIVER_CANCELLED) r.driverCancelled++;
+      if ((t.surgeMultiplier ?? 1) > 1) r.surged++;
+    }
+    const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+    const p90 = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * 0.9))]; };
+    const round = (v: number | null, d = 0) => (v === null ? null : Math.round(v * 10 ** d) / 10 ** d);
+    const shape = (r: Row) => ({
+      zoneId: r.zoneId, zoneName: r.zoneName, requested: r.requested, matched: r.matched, completed: r.completed,
+      noDriver: r.noDriver, customerCancelled: r.customerCancelled, driverCancelled: r.driverCancelled, surged: r.surged,
+      matchRate: r.requested ? round((r.matched / r.requested) * 100, 1) : null,
+      medianAcceptSecs: round(median(r.acceptSecs)), p90AcceptSecs: round(p90(r.acceptSecs)),
+      medianPickupMins: round(median(r.pickupMins), 1),
+    });
+    const all = [...rows.values()];
+    const total: Row = all.reduce((acc, r) => {
+      (['requested', 'matched', 'completed', 'noDriver', 'customerCancelled', 'driverCancelled', 'surged'] as const).forEach((k) => (acc[k] += r[k]));
+      acc.acceptSecs.push(...r.acceptSecs); acc.pickupMins.push(...r.pickupMins); return acc;
+    }, { zoneId: 'all', zoneName: 'All zones', requested: 0, matched: 0, completed: 0, noDriver: 0, customerCancelled: 0, driverCancelled: 0, surged: 0, acceptSecs: [], pickupMins: [] } as Row);
+    const online = await this.prisma.driver.count({ where: { onlineStatus: { in: [DriverOnlineStatus.ONLINE, DriverOnlineStatus.BUSY] } } }).catch(() => null);
+    return { hours: h, since: since.toISOString(), driversOnlineNow: online, total: shape(total), zones: all.map(shape).sort((a, b) => b.requested - a.requested) };
+  }
+
   // ── Admin ────────────────────────────────────────────────────────────
   async overview() {
     const [rules, settings] = await Promise.all([

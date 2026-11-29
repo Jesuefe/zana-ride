@@ -1,6 +1,6 @@
 import { api } from './client';
 
-export type EmergencyContact = { name: string; phone: string };
+export type EmergencyContact = { name: string; phone: string; email?: string };
 
 // Trusted contact stored on the account so SOS can text them.
 export const getEmergencyContact = () => api.get<{ contact: EmergencyContact | null }>('/users/me/emergency-contact').then(r => r?.contact ?? null);

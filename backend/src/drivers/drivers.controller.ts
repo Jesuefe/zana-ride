@@ -1,3 +1,5 @@
+import { DriverStatementsService } from './driver-statements.service';
+import { DocumentExpiryService } from './document-expiry.service';
 import { Body, Controller, ForbiddenException, BadRequestException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
@@ -152,7 +154,17 @@ export class DriversController {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN', 'STAFF')
 export class AdminDriversController {
-  constructor(private driversService: DriversService) {}
+  constructor(private driversService: DriversService, private statements: DriverStatementsService, private expiry: DocumentExpiryService) {}
+
+  // Send last week's statement for one driver now (optionally to another address, e.g. to preview).
+  @Post(':id/weekly-statement')
+  weeklyStatement(@Param('id') id: string, @Body() body: { to?: string }) { return this.statements.sendOne(id, body?.to); }
+
+  @Post('weekly-statements/run')
+  runStatements() { return this.statements.weekly(); }
+
+  @Post('document-expiry/run')
+  runExpiry() { return this.expiry.run(); }
 
   @Get('operations/overview')
   overview() { return this.driversService.getOperationsOverview(); }

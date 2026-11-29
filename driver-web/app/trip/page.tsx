@@ -67,6 +67,9 @@ function TripContent() {
   const [trip, setTrip] = useState<DriverTrip | null>(null);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [acting, setActing] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
   const [showChat, setShowChat] = useState(false);
   // Previously there was no indication at all that a new message
   // arrived while the panel was closed — it only ever polled while
@@ -219,8 +222,14 @@ function TripContent() {
         const updated = await arriveAtPickup(trip.id);
         setTrip(updated);
       } else if (trip.status === 'DRIVER_ARRIVED') {
-        const updated = await startTrip(trip.id);
-        setTrip(updated);
+        try {
+          const updated = await startTrip(trip.id);
+          setTrip(updated);
+        } catch (e: any) {
+          // Passenger has a 4-digit pickup PIN: ask for it before starting.
+          if (String(e?.message).includes('PIN_REQUIRED')) { setPin(''); setPinError(''); setPinOpen(true); }
+          else throw e;
+        }
       } else if (trip.status === 'RIDE_IN_PROGRESS') {
         await completeTrip(trip.id);
         const pm = (trip as any).paymentMethod ?? 'CASH';
@@ -516,6 +525,42 @@ function TripContent() {
           )}
         </div>
       </div>
+
+      {pinOpen && trip && (
+        <div className="fixed inset-0 z-[80] bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setPinOpen(false)}>
+          <form
+            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-6"
+            onClick={e => e.stopPropagation()}
+            onSubmit={async e => {
+              e.preventDefault();
+              if (pin.length !== 4) return;
+              setActing(true); setPinError('');
+              try {
+                const updated = await startTrip(trip.id, pin);
+                setTrip(updated); setPinOpen(false);
+              } catch (err: any) {
+                const m = String(err?.message ?? '');
+                setPinError(m.includes('PIN_LOCKED') ? tt('Too many wrong tries. Call support.', lang) : tt('Wrong PIN. Ask the passenger again.', lang));
+                setPin('');
+              } finally { setActing(false); }
+            }}
+          >
+            <p className="text-lg font-bold text-gray-900">{tt('Ask the passenger for their PIN', lang)}</p>
+            <p className="text-sm text-zana-muted mt-1 mb-4">{tt('It is shown in their Zana app. This confirms you picked up the right person.', lang)}</p>
+            <input
+              autoFocus inputMode="numeric" pattern="[0-9]*" maxLength={4} value={pin}
+              onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              aria-label="PIN"
+              className="w-full text-center text-4xl tracking-[0.6em] font-extrabold border-2 border-gray-200 focus:border-zana-primary rounded-2xl py-3 outline-none"
+            />
+            {pinError && <p className="text-sm text-zana-error mt-2 text-center">{pinError}</p>}
+            <button type="submit" disabled={pin.length !== 4 || acting} className="w-full mt-4 bg-zana-primary text-white font-semibold py-3.5 rounded-xl disabled:opacity-50">
+              {acting ? '…' : tt('Start ride', lang)}
+            </button>
+            <button type="button" onClick={() => setPinOpen(false)} className="w-full mt-2 text-sm text-zana-muted py-2">{tt('Back', lang)}</button>
+          </form>
+        </div>
+      )}
 
       {showCallOptions && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">

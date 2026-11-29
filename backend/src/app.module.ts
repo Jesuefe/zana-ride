@@ -1,3 +1,4 @@
+import { BusinessModule } from './business/business.module';
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { RedisModule } from './redis/redis.module';
@@ -58,6 +59,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     AdminModule,
     ChatModule,
     SosModule,
+    BusinessModule,
     CallsModule,
     FinanceModule,
     ZanaAiModule,
