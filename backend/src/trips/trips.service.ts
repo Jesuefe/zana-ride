@@ -13,6 +13,7 @@ import { estimateDurationMinutes } from './fare.util';
 import { FareService } from './fare.service';
 import { SurgeService } from './surge.service';
 import { RedisService } from '../redis/redis.service';
+import { ReceiptsService } from '../email/receipts.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
 type LatLng = { lat: number; lng: number };
@@ -34,6 +35,7 @@ export class TripsService {
     private promoCodes: PromoCodesService,
     private surge: SurgeService,
     private redis: RedisService,
+    private receipts: ReceiptsService,
   ) {}
 
   private async roadRoute(pickup: LatLng, destination: LatLng) {
@@ -645,6 +647,7 @@ export class TripsService {
         // MoMo is charged via POST /rides/:id/momo-charge (driver-triggered,
         // so the number can be corrected before the prompt is sent).
       }
+      this.receipts.rideCompleted(tripId);
     }
 
     return updated;

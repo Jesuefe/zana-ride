@@ -1,3 +1,4 @@
+import { ReceiptsService } from '../email/receipts.service';
 import { Injectable, NotFoundException, BadRequestException, BadGatewayException, ForbiddenException, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { DeliveryStatus, PackageWeight } from '@prisma/client';
@@ -64,6 +65,7 @@ export class DeliveriesService {
     private commissionDebt: CommissionDebtService,
     private finance: FinanceService,
     private promos: PromoCodesService,
+    private receipts: ReceiptsService,
   ) {}
 
   quote(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, weight: PackageWeight) {
@@ -351,6 +353,7 @@ export class DeliveriesService {
     });
     if (status === DeliveryStatus.CANCELLED) await this.promos.cancelReservation(undefined, undefined, id).catch(() => {});
     if (status === DeliveryStatus.DELIVERED) await this.promos.completeReservation(undefined, undefined, id).catch(() => {});
+    if (status === DeliveryStatus.DELIVERED) this.receipts.deliveryCompleted(id);
 
     // Genuinely shouldn't happen — this row was just the target of the
     // atomic update above — but TypeScript is right that findUnique's
@@ -458,7 +461,7 @@ export class DeliveriesService {
       await this.prisma.order.update({
         where: { id: (delivery as any).orderId },
         data: { status: 'DELIVERED' },
-      }).catch(() => {});
+      }).then(() => this.receipts.orderCompleted((delivery as any).orderId)).catch(() => {});
     }
 
     // Market-agent markup is released only after the rider has completed the

@@ -1,3 +1,4 @@
+import { EmailModule } from '../email/email.module';
 import { Module } from '@nestjs/common';
 import { GatewayModule } from '../gateway/gateway.module';
 import { PaypackPaymentAdapter } from '../wallet/paypack-payment.adapter';
@@ -15,7 +16,7 @@ import { MarketsModule } from '../markets/markets.module';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
 @Module({
-  imports: [PrismaModule, DeliveriesModule, GatewayModule, WalletModule, FinanceModule, MarketsModule],
+  imports: [EmailModule, PrismaModule, DeliveriesModule, GatewayModule, WalletModule, FinanceModule, MarketsModule],
   controllers: [
     MerchantController,
     PublicProductsController,

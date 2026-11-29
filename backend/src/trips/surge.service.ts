@@ -19,7 +19,15 @@ type Rule = {
   startMinute: number | null; endMinute: number | null; lastWeekOfMonthOnly: boolean;
   startsAt: Date | null; endsAt: Date | null; active: boolean;
 };
-type Settings = { enabled: boolean; demandEnabled: boolean; maxMultiplier: number; bikeMaxMultiplier: number };
+type Settings = { enabled: boolean; demandEnabled: boolean; maxMultiplier: number; bikeMaxMultiplier: number; weatherAutoRain: boolean; rainMultiplier: number };
+export type ZoneWeather = { zoneId: string; zoneName: string; raining: boolean; precipitationMm: number; weatherCode: number; temperatureC: number | null; description: string; checkedAt: string };
+
+// WMO weather codes (Open-Meteo).
+const WMO: Record<number, string> = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 80: 'Rain showers', 81: 'Heavy showers', 82: 'Violent showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with hail' };
+const RAIN_CODES = new Set([61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
+// Keep the rain surge on this long after the last wet reading; Kigali
+// roads stay slick and riders stay sheltered for a while after a shower.
+const RAIN_TAIL_MS = 40 * 60_000;
 
 // Kigali-tuned demand ladder. Small steps on purpose: moto passengers in
 // Rwanda are very price sensitive and RURA watches fare spikes, so live
@@ -52,7 +60,9 @@ export class SurgeService implements OnModuleInit {
   private readonly logger = new Logger(SurgeService.name);
   private zones: CachedZone[] = [];
   private rules: Rule[] = [];
-  private settings: Settings = { enabled: true, demandEnabled: true, maxMultiplier: 1.8, bikeMaxMultiplier: 1.5 };
+  private settings: Settings = { enabled: true, demandEnabled: true, maxMultiplier: 1.8, bikeMaxMultiplier: 1.5, weatherAutoRain: true, rainMultiplier: 1.3 };
+  private weather = new Map<string, ZoneWeather>();
+  private weatherError: string | null = null;
   // `${mainZoneId}:${serviceType}` → index into DEMAND_LEVELS
   private demandLevel = new Map<string, number>();
   private demandStats = new Map<string, { searching: number; drivers: number }>();
@@ -63,6 +73,7 @@ export class SurgeService implements OnModuleInit {
     try {
       await this.seedDefaults();
       await this.reload();
+      setTimeout(() => void this.pollWeather(), 15_000);
     } catch (e: any) {
       this.logger.error(`Surge init failed, surge disabled until next reload: ${e?.message}`);
       this.settings.enabled = false;
@@ -87,8 +98,66 @@ export class SurgeService implements OnModuleInit {
     ]);
     this.zones = zones.map((z) => ({ id: z.id, name: z.name, city: z.city, level: z.zoneLevel, parentZoneId: z.parentZoneId, boundary: z.boundary }));
     this.rules = rules as Rule[];
-    if (settings) this.settings = { enabled: settings.enabled, demandEnabled: settings.demandEnabled, maxMultiplier: settings.maxMultiplier, bikeMaxMultiplier: settings.bikeMaxMultiplier };
+    if (settings) this.settings = { enabled: settings.enabled, demandEnabled: settings.demandEnabled, maxMultiplier: settings.maxMultiplier, bikeMaxMultiplier: settings.bikeMaxMultiplier, weatherAutoRain: settings.weatherAutoRain, rainMultiplier: settings.rainMultiplier };
     await this.recomputeDemand().catch((e) => this.logger.warn(`Demand pass failed: ${e?.message}`));
+  }
+
+  // Live weather per MAIN zone from Open-Meteo (free, no key, ~1-2 km
+  // model grid). Every 10 minutes. When a zone is wet, a time-boxed RAIN
+  // rule is created or extended for that zone; once it's dry the rule
+  // simply runs out RAIN_TAIL_MS later. Ops can switch this off.
+  @Interval(600_000)
+  async pollWeather() {
+    const mains = this.zones.filter((z) => z.level === 'MAIN');
+    if (!mains.length) return;
+    const points = mains.map((z) => ({ zone: z, c: this.centroid(z.boundary) })).filter((p) => p.c) as { zone: CachedZone; c: { lat: number; lng: number } }[];
+    if (!points.length) return;
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?timezone=Africa%2FKigali&current=precipitation,rain,showers,weather_code,temperature_2m'
+        + `&latitude=${points.map((p) => p.c.lat.toFixed(4)).join(',')}&longitude=${points.map((p) => p.c.lng.toFixed(4)).join(',')}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10_000);
+      const res = await fetch(url, { signal: controller.signal }).finally(() => clearTimeout(timer));
+      if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+      const body: any = await res.json();
+      const list: any[] = Array.isArray(body) ? body : [body];
+      const now = new Date();
+      for (let i = 0; i < points.length; i++) {
+        const cur = list[i]?.current;
+        if (!cur) continue;
+        const precipitation = Number(cur.precipitation ?? 0) || 0;
+        const code = Number(cur.weather_code ?? 0) || 0;
+        const raining = precipitation >= 0.3 || RAIN_CODES.has(code);
+        const zone = points[i].zone;
+        this.weather.set(zone.id, {
+          zoneId: zone.id, zoneName: zone.name, raining, precipitationMm: precipitation, weatherCode: code,
+          temperatureC: cur.temperature_2m ?? null, description: WMO[code] ?? 'Unknown', checkedAt: now.toISOString(),
+        });
+        if (raining && this.settings.enabled && this.settings.weatherAutoRain) await this.extendAutoRain(zone, now);
+      }
+      this.weatherError = null;
+      await this.reload();
+    } catch (e: any) {
+      this.weatherError = e?.message ?? 'Weather check failed';
+      this.logger.warn(`Weather poll failed: ${this.weatherError}`);
+    }
+  }
+
+  private async extendAutoRain(zone: CachedZone, now: Date) {
+    const endsAt = new Date(now.getTime() + RAIN_TAIL_MS);
+    const existing = await this.prisma.surgeRule.findFirst({
+      where: { createdBy: 'weather', zoneId: zone.id, active: true, endsAt: { gt: now } },
+      orderBy: { endsAt: 'desc' },
+    });
+    if (existing) {
+      await this.prisma.surgeRule.update({ where: { id: existing.id }, data: { endsAt, multiplier: this.settings.rainMultiplier } });
+      return;
+    }
+    const rule = await this.prisma.surgeRule.create({
+      data: { name: `Rain (auto): ${zone.name}`, reason: 'RAIN', zoneId: zone.id, multiplier: this.settings.rainMultiplier, serviceTypes: ['ALL'], startsAt: now, endsAt, createdBy: 'weather' },
+    });
+    await this.audit('weather', 'SURGE_AUTO_RAIN_STARTED', rule.id, { zone: zone.name });
+    this.logger.log(`Rain detected in ${zone.name}: auto surge ×${this.settings.rainMultiplier} on`);
   }
 
   /** Resolve a point into its MINI zone (if any) and MAIN zone. */
@@ -224,7 +293,7 @@ export class SurgeService implements OnModuleInit {
         const q = centre ? this.quote(centre.lat, centre.lng, type, now) : null;
         return { serviceType: type, ...stats, demandMultiplier: DEMAND_LEVELS[this.demandLevel.get(`${z.id}:${type}`) ?? 0], liveMultiplier: q?.multiplier ?? 1, reason: q?.label ?? null };
       });
-      return { id: z.id, name: z.name, city: z.city, types: perType };
+      return { id: z.id, name: z.name, city: z.city, types: perType, weather: this.weather.get(z.id) ?? null };
     });
     return {
       settings,
@@ -232,6 +301,7 @@ export class SurgeService implements OnModuleInit {
       zones,
       allZones: this.zones.map((z) => ({ id: z.id, name: z.name, level: z.level, city: z.city, parentZoneId: z.parentZoneId })),
       demandLevels: DEMAND_LEVELS,
+      weatherError: this.weatherError,
     };
   }
 
@@ -340,7 +410,8 @@ export class SurgeService implements OnModuleInit {
     const data: any = { updatedBy: actorId };
     if (body.enabled !== undefined) data.enabled = Boolean(body.enabled);
     if (body.demandEnabled !== undefined) data.demandEnabled = Boolean(body.demandEnabled);
-    for (const key of ['maxMultiplier', 'bikeMaxMultiplier'] as const) {
+    if (body.weatherAutoRain !== undefined) data.weatherAutoRain = Boolean(body.weatherAutoRain);
+    for (const key of ['maxMultiplier', 'bikeMaxMultiplier', 'rainMultiplier'] as const) {
       if (body[key] !== undefined) {
         const v = Number(body[key]);
         if (!Number.isFinite(v) || v < 1 || v > 3) throw new BadRequestException('CAP_MUST_BE_1_TO_3');

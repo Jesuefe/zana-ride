@@ -1,18 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CloudRain, Music, Plus, RefreshCw, Trash2, Zap } from 'lucide-react';
+import { Cloud, CloudRain, Music, Plus, RefreshCw, Sun, Trash2, Zap } from 'lucide-react';
 import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
-type Settings = { enabled: boolean; demandEnabled: boolean; maxMultiplier: number; bikeMaxMultiplier: number } | null;
+type Settings = { enabled: boolean; demandEnabled: boolean; maxMultiplier: number; bikeMaxMultiplier: number; weatherAutoRain: boolean; rainMultiplier: number } | null;
+type Weather = { raining: boolean; precipitationMm: number; description: string; temperatureC: number | null; checkedAt: string } | null;
 type Rule = {
   id: string; name: string; reason: string; city: string | null; zoneId: string | null; serviceTypes: string[];
   multiplier: number; daysOfWeek: number[]; startMinute: number | null; endMinute: number | null;
   lastWeekOfMonthOnly: boolean; startsAt: string | null; endsAt: string | null; active: boolean; liveNow: boolean;
 };
-type ZoneRow = { id: string; name: string; city: string; types: { serviceType: string; searching: number; drivers: number; demandMultiplier: number; liveMultiplier: number; reason: string | null }[] };
-type Overview = { settings: Settings; rules: Rule[]; zones: ZoneRow[]; allZones: { id: string; name: string; level: string; city: string; parentZoneId: string | null }[] };
+type ZoneRow = { id: string; name: string; city: string; weather: Weather; types: { serviceType: string; searching: number; drivers: number; demandMultiplier: number; liveMultiplier: number; reason: string | null }[] };
+type Overview = { settings: Settings; rules: Rule[]; zones: ZoneRow[]; allZones: { id: string; name: string; level: string; city: string; parentZoneId: string | null }[]; weatherError: string | null };
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const REASONS = ['RUSH_HOUR', 'NIGHT', 'RAIN', 'EVENT', 'UMUGANDA', 'HOLIDAY', 'MANUAL'];
@@ -112,10 +113,14 @@ export default function SurgePage() {
                     <span><span className="font-semibold">Live demand surge</span><span className="block text-xs text-gray-500">Raises fares in a zone when requests outnumber online drivers. Moves one step per minute, up to ×1.5.</span></span>
                     <input type="checkbox" className="h-5 w-5 accent-[#00A082]" checked={!!settings?.demandEnabled} disabled={busy} onChange={(e) => run(() => api.patch('/surge/admin/settings', { demandEnabled: e.target.checked }), 'Demand surge updated.')} />
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    {(['bikeMaxMultiplier', 'maxMultiplier'] as const).map((key) => (
+                  <label className="flex items-center justify-between gap-3">
+                    <span><span className="font-semibold">Automatic rain surge</span><span className="block text-xs text-gray-500">Live weather is checked for every zone every 10 minutes. When it rains, the rain multiplier switches on in that zone and turns off 40 minutes after it dries.</span></span>
+                    <input type="checkbox" className="h-5 w-5 accent-[#00A082]" checked={!!settings?.weatherAutoRain} disabled={busy} onChange={(e) => run(() => api.patch('/surge/admin/settings', { weatherAutoRain: e.target.checked }), e.target.checked ? 'Automatic rain surge is on.' : 'Automatic rain surge is off.')} />
+                  </label>
+                  <div className="grid grid-cols-3 gap-3">
+                    {(['bikeMaxMultiplier', 'maxMultiplier', 'rainMultiplier'] as const).map((key) => (
                       <label key={key} className="block">
-                        <span className="text-xs font-semibold text-gray-600">{key === 'bikeMaxMultiplier' ? 'Moto cap' : 'Car cap'}</span>
+                        <span className="text-xs font-semibold text-gray-600">{key === 'bikeMaxMultiplier' ? 'Moto cap' : key === 'maxMultiplier' ? 'Car cap' : 'Rain multiplier'}</span>
                         <input type="number" min={1} max={3} step={0.05} defaultValue={settings?.[key] ?? 1.5} disabled={busy}
                           onBlur={(e) => { const v = Number(e.target.value); if (v && v !== settings?.[key]) void run(() => api.patch('/surge/admin/settings', { [key]: v }), 'Cap saved.'); }}
                           className="mt-1 w-full rounded-lg border px-3 py-2" />
@@ -127,7 +132,7 @@ export default function SurgePage() {
 
               <div className="rounded-2xl border bg-white p-5">
                 <h2 className="font-black">Quick surge</h2>
-                <p className="mt-1 text-xs text-gray-500">For things you can't schedule. When heavy rain starts, moto riders park and requests spike. Switch it on for a zone and it turns itself off after the time you pick.</p>
+                <p className="mt-1 text-xs text-gray-500">Rain is detected automatically. Use these when you know better than the weather feed, or for events. They switch themselves off after the time you pick.</p>
                 <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                   <label className="col-span-2 block sm:col-span-1">
                     <span className="text-xs font-semibold text-gray-600">Zone</span>
@@ -206,16 +211,27 @@ export default function SurgePage() {
             </section>
 
             <section className="rounded-2xl border bg-white">
-              <h2 className="border-b px-5 py-4 font-black">Zones right now</h2>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
+                <h2 className="font-black">Zones right now</h2>
+                <p className="text-xs text-gray-500">{data.weatherError ? `Weather check failed: ${data.weatherError}` : 'Weather from Open-Meteo, refreshed every 10 minutes.'}</p>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 text-left text-xs text-gray-500">
-                    <tr><th className="px-5 py-2 font-semibold">Zone</th>{['Moto', 'Car', 'Comfort'].map((t) => <th key={t} className="px-3 py-2 font-semibold">{t}: requests / drivers / fare</th>)}</tr>
+                    <tr><th className="px-5 py-2 font-semibold">Zone</th><th className="px-3 py-2 font-semibold">Weather</th>{['Moto', 'Car', 'Comfort'].map((t) => <th key={t} className="px-3 py-2 font-semibold">{t}: requests / drivers / fare</th>)}</tr>
                   </thead>
                   <tbody className="divide-y">
                     {data.zones.map((z) => (
                       <tr key={z.id}>
                         <td className="px-5 py-3 font-semibold">{z.name}</td>
+                        <td className="px-3 py-3">
+                          {z.weather ? (
+                            <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${z.weather.raining ? 'bg-sky-100 text-sky-800' : 'bg-gray-100 text-gray-700'}`}>
+                              {z.weather.raining ? <CloudRain size={13} /> : /clear/i.test(z.weather.description) ? <Sun size={13} /> : <Cloud size={13} />}
+                              {z.weather.description}{z.weather.raining ? ` · ${z.weather.precipitationMm} mm` : ''}{z.weather.temperatureC != null ? ` · ${Math.round(z.weather.temperatureC)}°C` : ''}
+                            </span>
+                          ) : <span className="text-xs text-gray-400">Checking…</span>}
+                        </td>
                         {z.types.map((t) => (
                           <td key={t.serviceType} className="px-3 py-3">
                             <span className="text-gray-700">{t.searching} / {t.drivers}</span>

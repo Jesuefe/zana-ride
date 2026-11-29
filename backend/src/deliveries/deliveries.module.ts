@@ -14,10 +14,11 @@ import { DeliveriesService } from './deliveries.service';
 import { LocationCodeService } from './location-code.service';
 import { StorageService } from './storage.service';
 import { FinanceModule } from '../finance/finance.module';
+import { EmailModule } from '../email/email.module';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
 @Module({
-  imports: [GatewayModule, TripsModule, FinanceModule],
+  imports: [GatewayModule, TripsModule, FinanceModule, EmailModule],
   controllers: [
     DeliveriesController,
     MerchantDeliveriesController,

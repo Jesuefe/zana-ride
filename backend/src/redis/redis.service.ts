@@ -23,6 +23,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return this.client.set(key, value);
   }
 
+  // True only for the first caller; used to make side effects (receipt
+  // emails etc.) run once even when several code paths trigger them.
+  async setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    const res = await this.client.set(key, value, 'EX', ttlSeconds, 'NX');
+    return res === 'OK';
+  }
+
   async get(key: string) {
     return this.client.get(key);
   }

@@ -1,3 +1,4 @@
+import { ReceiptsService } from '../email/receipts.service';
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -34,6 +35,7 @@ export class OrdersService {
     private gateway: ZanaGateway,
     private finance: FinanceService,
     private promoCodes: PromoCodesService,
+    private receipts: ReceiptsService,
   ) {}
 
   // Shared by both order creation and status updates — a small, direct
@@ -461,6 +463,7 @@ export class OrdersService {
         console.error(`[ORDER] Settlement failed for ${id}:`, e?.message);
         throw e;
       }
+      this.receipts.orderCompleted(id);
     }
 
     // Admin's order screen previously had no live path at all for this —

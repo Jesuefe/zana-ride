@@ -14,9 +14,10 @@ import { FareService } from './fare.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 import { DriversModule } from '../drivers/drivers.module';
 import { PrismaModule } from '../prisma/prisma.module';
+import { EmailModule } from '../email/email.module';
 
 @Module({
-  imports: [DriversModule, PrismaModule, GatewayModule],
+  imports: [DriversModule, PrismaModule, GatewayModule, EmailModule],
   controllers: [
     TripsController,
     DriverTripsController,
