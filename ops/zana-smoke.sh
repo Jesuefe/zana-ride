@@ -14,7 +14,7 @@ import json,sys
 try: d=json.loads(sys.stdin.read())
 except Exception as e: print("Could not parse test output"); sys.exit()
 if "fatal" in d: print("FATAL:", d["fatal"][:500])
-for r in d.get("results",[]): print(("PASS " if r["pass"] else "FAIL ")+r["name"]+(" — "+str(r["detail"]) if r["detail"] else "")+f" ({r[\"ms\"]} ms)")
+for r in d.get("results",[]): print(("PASS " if r["pass"] else "FAIL ")+r["name"]+(" — "+str(r["detail"]) if r["detail"] else "")+" ("+str(r["ms"])+" ms)")
 ')
 FAILS=$(echo "$SUMMARY" | grep -c "^FAIL\|^FATAL" || true)
 # Receipts: the ride and delivery should each have produced an email.

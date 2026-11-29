@@ -81,7 +81,7 @@ async function closeOpen(customerId, driverId) {
 
   let fare;
   await step('Ride estimate', async () => {
-    const r = await call(ct, 'POST', '/rides/estimate', { pickupLat: PICKUP.lat, pickupLng: PICKUP.lng, destinationLat: DEST.lat, destinationLng: DEST.lng, serviceType: 'BIKE' });
+    const r = await call(ct, 'POST', '/rides/estimate', { pickup: { lat: PICKUP.lat, lng: PICKUP.lng }, destination: { lat: DEST.lat, lng: DEST.lng }, serviceType: 'BIKE' });
     must(ok(r), msg(r));
     const e = Array.isArray(r.data) ? r.data.find((x) => x.serviceType === 'BIKE') : r.data.BIKE ?? r.data.estimates?.BIKE ?? r.data;
     fare = e?.fare ?? e?.estimatedFare; must(Number(fare) > 0, 'no BIKE fare in ' + JSON.stringify(r.data).slice(0, 200));
