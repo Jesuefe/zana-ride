@@ -1180,13 +1180,23 @@ export class AdminController {
   }
 
 
-  // Eversend credentials are founder-managed. The production account currently
-  // has a single ADMIN identity; fail closed if another ADMIN is ever added.
+  // Eversend credentials are founder-managed. Access is limited to the admin
+  // accounts listed in FOUNDER_ADMIN_EMAILS (comma-separated). If that variable
+  // is unset, fall back to the original rule: allowed only while exactly one
+  // ADMIN exists. Any other admin is always refused (fail closed).
   private async assertFounderPaymentSettingsAccess(user: JwtPayload) {
-    const adminCount = await this.prisma.user.count({ where: { role: UserRole.ADMIN } });
-    if (user.role !== 'ADMIN' || adminCount !== 1) {
-      throw new ForbiddenException('FOUNDER_ACCESS_REQUIRED');
+    if (user.role !== 'ADMIN') throw new ForbiddenException('FOUNDER_ACCESS_REQUIRED');
+    const allowed = String(process.env.FOUNDER_ADMIN_EMAILS || '')
+      .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    if (allowed.length) {
+      const account = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { email: true, role: true } });
+      if (!account || account.role !== UserRole.ADMIN || !account.email || !allowed.includes(account.email.toLowerCase())) {
+        throw new ForbiddenException('FOUNDER_ACCESS_REQUIRED');
+      }
+      return;
     }
+    const adminCount = await this.prisma.user.count({ where: { role: UserRole.ADMIN } });
+    if (adminCount !== 1) throw new ForbiddenException('FOUNDER_ACCESS_REQUIRED');
   }
 
   private eversendEncryptionKey() {
