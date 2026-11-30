@@ -15,7 +15,8 @@ async function bootstrap() {
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }));
 
   // Base64 images can be large — allow up to 10MB per request.
-  app.use(json({ limit: '10mb' }));
+  // Keep the raw body for webhook signature verification (only for /webhooks/*).
+  app.use(json({ limit: '10mb', verify: (req: any, _res: any, buf: Buffer) => { if (String(req.originalUrl || '').includes('/webhooks/')) req.rawBody = buf; } }));
   app.use(urlencoded({ limit: '10mb', extended: true }));
 
   app.setGlobalPrefix('api/v1');
