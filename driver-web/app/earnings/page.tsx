@@ -267,13 +267,13 @@ export default function EarningsPage() {
                 {withdrawing ? <Loader2 size={16} className="animate-spin" /> : <ArrowDownToLine size={16} />}
                 {withdrawing ? dt('Processing…') : dt('Withdraw')}
               </button>
-              <p className="text-[11px] text-gray-400 text-center mt-2">{dt("Withdrawals are processed via Paypack MoMo")}</p>
+              <p className="text-[11px] text-gray-400 text-center mt-2">{dt("Withdrawals are processed via MoMo")}</p>
             </>
           )}
         </div>
       </div>
 
-      {/* Pay Debt Now — same real, confirmed-through-Paypack flow as
+      {/* Pay Debt Now — same real, confirmed-through-provider flow as
           withdrawal and top-up, never a driver just claiming they paid. */}
       {showSettle && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/50" onClick={closeSettleModal}>

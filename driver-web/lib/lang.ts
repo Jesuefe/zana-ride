@@ -118,7 +118,7 @@ export const DRIVER_UI: Record<string, Record<Lang, string>> = {
   'Withdrawal sent! Check your phone.': { en: 'Withdrawal sent! Check your phone.', fr: 'Retrait envoyé! Vérifiez votre téléphone.', rw: 'Gukura amafaranga byoherejwe! Reba kuri telefoni yawe.' },
   'Amount (RWF)': { en: 'Amount (RWF)', fr: 'Montant (RWF)', rw: 'Amafaranga (RWF)' },
   'MTN / Airtel number': { en: 'MTN / Airtel number', fr: 'Numéro MTN / Airtel', rw: 'Numero ya MTN / Airtel' },
-  'Withdrawals are processed via Paypack MoMo': { en: 'Withdrawals are processed via Paypack MoMo', fr: 'Les retraits sont traités via Paypack MoMo', rw: 'Gukura amafaranga bikorwa binyuze kuri Paypack MoMo' },
+  'Withdrawals are processed via MoMo': { en: 'Withdrawals are processed via MoMo', fr: 'Les retraits sont traités via MoMo', rw: 'Gukura amafaranga bikorwa binyuze kuri MoMo' },
   'Pay Zana': { en: 'Pay Zana', fr: 'Payer Zana', rw: 'Ishyura Zana' },
   'the full amount currently due': { en: 'the full amount currently due', fr: 'le montant total actuellement dû', rw: 'amafaranga yose asigaye ubu' },
   'Pay now': { en: 'Pay now', fr: 'Payer maintenant', rw: 'Ishyura ubu' },
