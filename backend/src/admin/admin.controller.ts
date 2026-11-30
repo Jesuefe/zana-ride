@@ -1317,8 +1317,6 @@ export class AdminController {
           headers: {
             clientId: this.decryptEversendSecret(row.clientIdEncrypted!),
             clientSecret: this.decryptEversendSecret(row.clientSecretEncrypted!),
-            'Content-Type': 'application/json',
-            'Content-Length': '2',
             Accept: 'application/json',
           },
         }, incoming => {
@@ -1329,8 +1327,8 @@ export class AdminController {
         });
         req.setTimeout(15000, () => req.destroy(new Error('EVERSEND_AUTH_TIMEOUT')));
         req.on('error', reject);
-        // Eversend's documented GET authentication request includes an empty JSON object.
-        req.end('{}');
+        // A GET with a body is rejected (400) by Eversend's front end, so send none.
+        req.end();
       });
       let payload: any = {};
       try { payload = response.body ? JSON.parse(response.body) : {}; } catch { payload = {}; }
