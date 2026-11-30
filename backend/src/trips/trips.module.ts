@@ -6,8 +6,8 @@ import { TripSafetyService } from './trip-safety.service';
 import { TripsService } from './trips.service';
 import { RatingsService } from './ratings.service';
 import { CommissionDebtService } from './commission-debt.service';
-import { PaypackPaymentAdapter } from '../wallet/paypack-payment.adapter';
-import { PaypackService } from '../wallet/paypack.service';
+import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
+import { EversendService } from '../wallet/eversend.service';
 import { PointsService } from './points.service';
 import { ScheduledRideService } from './scheduled.service';
 import { CancellationService } from './cancellation.service';
@@ -32,7 +32,7 @@ import { BusinessModule } from '../business/business.module';
     SurgeController,
     TripShareController,
   ],
-  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, PaypackPaymentAdapter, PaypackService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService, TripSafetyService],
+  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, EversendPaymentAdapter, EversendService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService, TripSafetyService],
   exports: [TripsService, FareService, SurgeService, CommissionDebtService, TripSafetyService],
 })
 export class TripsModule {}

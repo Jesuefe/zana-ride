@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
-import { PaypackPaymentAdapter } from './paypack-payment.adapter';
-import { PaypackService } from './paypack.service';
+import { EversendPaymentAdapter } from './eversend-payment.adapter';
+import { EversendService } from './eversend.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 
 /**
@@ -22,8 +22,8 @@ export class ReconcileService {
 
   constructor(
     private prisma: PrismaService,
-    private paypackPayments: PaypackPaymentAdapter,
-    private paypack: PaypackService,
+    private eversendPayments: EversendPaymentAdapter,
+    private eversend: EversendService,
     private gateway: ZanaGateway,
   ) {}
 
@@ -70,7 +70,7 @@ export class ReconcileService {
 
     for (const txn of pending) {
       try {
-        const res = await this.paypack.getTransaction(txn.providerRef!);
+        const res = await this.eversend.getTransaction(txn.providerRef!);
         const status = res.status;
         if (!this.isFinal(status)) continue;
 
@@ -131,7 +131,7 @@ export class ReconcileService {
 
     for (const txn of pending) {
       try {
-        const res = await this.paypack.getTransaction(txn.providerRef!);
+        const res = await this.eversend.getTransaction(txn.providerRef!);
         const status = res.status;
         if (!this.isFinal(status)) continue;
 
@@ -185,7 +185,7 @@ export class ReconcileService {
 
     for (const order of pending) {
       try {
-        const res = await this.paypackPayments.getCollectionStatus((order as any).momoRef);
+        const res = await this.eversendPayments.getCollectionStatus((order as any).momoRef);
         if ((res?.status ?? '').toLowerCase() !== 'successful') continue;
 
         await this.prisma.order.update({
@@ -212,7 +212,7 @@ export class ReconcileService {
 
     for (const d of pending) {
       try {
-        const res = await this.paypackPayments.getCollectionStatus((d as any).momoRef);
+        const res = await this.eversendPayments.getCollectionStatus((d as any).momoRef);
         if ((res?.status ?? '').toLowerCase() !== 'successful') continue;
 
         await this.prisma.delivery.update({

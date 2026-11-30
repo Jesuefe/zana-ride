@@ -51,7 +51,7 @@ JWT-authenticated ADMIN endpoints:
 - `POST /admin/food-delivery-partners/:id/rotate-key` — rotate and return a new key once.
 - `PATCH /admin/food-delivery-partners/:id/status` — set ACTIVE or SUSPENDED.
 
-Partner wallet top-ups in this first version are credited by an authorized Zana administrator after the payment is reconciled. Automated Paypack/Eversend top-up webhooks and outbound delivery-status webhooks are a separate integration phase; partners can poll the authenticated status endpoint meanwhile.
+Partner wallet top-ups in this first version are credited by an authorized Zana administrator after the payment is reconciled. Automated Eversend top-up webhooks and outbound delivery-status webhooks are a separate integration phase; partners can poll the authenticated status endpoint meanwhile.
 
 
 ## Zana Business portal

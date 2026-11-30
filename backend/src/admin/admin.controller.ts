@@ -13,7 +13,6 @@ import { request as httpsRequest } from 'https';
 import * as bcrypt from 'bcryptjs';
 import { EmailService } from '../email/email.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { PaypackService } from '../wallet/paypack.service';
 import { ZanaAiService } from '../zana-ai/zana-ai.service';
 import { UserRole, UserStatus, DriverApprovalStatus, MerchantStatus, ProductStatus } from '@prisma/client';
 
@@ -29,7 +28,6 @@ export class AdminController {
     private impactFundDisbursements: ImpactFundDisbursementService,
     private financeExtensions: FinanceExtensionsService,
     private prisma: PrismaService,
-    private paypackService: PaypackService,
     private zanaAiService: ZanaAiService,
     private emailService: EmailService,
   ) {}
@@ -1165,19 +1163,6 @@ export class AdminController {
   }
 
 
-  @Roles('ADMIN')
-  @Get('settings/payments/paypack')
-  async getPaypackSettings() {
-    try { return await this.paypackService.getPublicSettings(); }
-    catch { return { enabled: false, configured: false, provider: 'PAYPACK', environment: 'production', baseUrl: 'https://payments.paypack.rw/api', mobileMoney: ['mtn', 'airtel'], cashin: true, cashout: true, webhookConfigured: false }; }
-  }
-
-  @Post('settings/payments/paypack/test')
-  async testPaypack(@CurrentUser() user: JwtPayload) {
-    const result = await this.paypackService.testConnection();
-    await this.prisma.auditLog.create({ data: { actorId: user.sub, action: 'PAYPACK_CONNECTION_TESTED', entityType: 'PAYMENT_SETTINGS', entityId: 'PAYPACK', afterJson: JSON.stringify({ ok: true, at: new Date().toISOString(), environment: result.environment }) } });
-    return result;
-  }
 
 
   // Eversend credentials are founder-managed. Access is limited to the admin
@@ -1231,10 +1216,8 @@ export class AdminController {
       clientIdHint: row?.clientIdHint || null,
       lastTestedAt: row?.lastTestedAt || null,
       lastTestStatus: row?.lastTestStatus || 'NOT_TESTED',
-      // Credential setup does not change live payment routing. Paypack remains
-      // active until the Eversend collections, payouts and reconciliation adapter is released.
-      paymentsActive: false,
-      activeProvider: 'PAYPACK',
+      paymentsActive: true,
+      activeProvider: 'EVERSEND',
     };
   }
 

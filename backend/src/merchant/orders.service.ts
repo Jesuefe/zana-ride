@@ -19,7 +19,7 @@ function calcMarketDeliveryFee(distKm: number): number {
 
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { PaypackPaymentAdapter } from '../wallet/paypack-payment.adapter';
+import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { OrderStatus } from '@prisma/client';
 import { DeliveriesService } from '../deliveries/deliveries.service';
@@ -31,7 +31,7 @@ export class OrdersService {
   constructor(
     private prisma: PrismaService,
     private deliveriesService: DeliveriesService,
-    private paypackPayments: PaypackPaymentAdapter,
+    private eversendPayments: EversendPaymentAdapter,
     private gateway: ZanaGateway,
     private finance: FinanceService,
     private promoCodes: PromoCodesService,
@@ -268,7 +268,7 @@ export class OrdersService {
       });
       if (customer?.phone) {
         try {
-          const res = await this.paypackPayments.collectMobileMoney(customer.phone, grandTotal, `ZANA-ORDER-${order.id}`);
+          const res = await this.eversendPayments.collectMobileMoney(customer.phone, grandTotal, `ZANA-ORDER-${order.id}`);
           await this.prisma.order.update({
             where: { id: order.id }, data: { momoRef: res.ref } as any,
           });
@@ -359,7 +359,7 @@ export class OrdersService {
     if (!ref) return { paid: false, status: 'NOT_STARTED' };
 
     try {
-      const res = await this.paypackPayments.getCollectionStatus(ref);
+      const res = await this.eversendPayments.getCollectionStatus(ref);
       if (res.status === 'successful') {
         await this.prisma.order.update({
           where: { id: orderId }, data: { paid: true } as any,

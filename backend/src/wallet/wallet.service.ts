@@ -3,16 +3,16 @@ import { ConfigService } from '@nestjs/config';
 import { randomInt } from 'crypto';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { PaypackService } from './paypack.service';
+import { EversendService } from './eversend.service';
 import { WalletTransactionStatus } from '@prisma/client';
 
 @Injectable()
 export class WalletService {
-  static readonly PAYPACK_MIN_WITHDRAWAL = 1000;
+  static readonly MIN_WITHDRAWAL = 1000;
 
   constructor(
     private prisma: PrismaService,
-    private paypack: PaypackService,
+    private eversend: EversendService,
     private redis: RedisService,
     private config: ConfigService,
   ) {}
@@ -170,7 +170,7 @@ export class WalletService {
       throw new BadRequestException('INVALID_MOBILE_MONEY_NUMBER');
     }
 
-    const cashin = await this.paypack.cashin(phone, amountRwf, `ZANA-TOPUP-${userId}-${Date.now()}`);
+    const cashin = await this.eversend.cashin(phone, amountRwf, `ZANA-TOPUP-${userId}-${Date.now()}`);
 
     await this.prisma.walletTransaction.create({
       data: {
@@ -195,7 +195,7 @@ export class WalletService {
       return { status: pending.status.toLowerCase() };
     }
 
-    const remote = await this.paypack.getTransaction(ref);
+    const remote = await this.eversend.getTransaction(ref);
     const remoteStatus = remote.status?.toLowerCase();
 
     const isFailed = remoteStatus === 'failed' || remoteStatus === 'cancelled' || remoteStatus === 'canceled';
@@ -263,7 +263,7 @@ export class WalletService {
     const amount = unpaidDebts.reduce((s, d) => s + d.amount, 0);
     if (amount <= 0) throw new BadRequestException('No outstanding balance to settle');
 
-    const cashin = await this.paypack.cashin(phoneNumber, amount, `ZANA-DEBT-${driver.id}-${Date.now()}`);
+    const cashin = await this.eversend.cashin(phoneNumber, amount, `ZANA-DEBT-${driver.id}-${Date.now()}`);
 
     await this.prisma.debtSettlement.create({
       data: { driverId: driver.id, amount, providerRef: cashin.ref, status: 'PENDING' },
@@ -283,7 +283,7 @@ export class WalletService {
       return { status: pending.status.toLowerCase() };
     }
 
-    const remote = await this.paypack.getTransaction(ref);
+    const remote = await this.eversend.getTransaction(ref);
     const remoteStatus = remote.status?.toLowerCase();
     const isFailed = remoteStatus === 'failed' || remoteStatus === 'cancelled' || remoteStatus === 'canceled';
     const isStillPending = remoteStatus === 'pending';
@@ -344,8 +344,8 @@ export class WalletService {
     if (!Number.isInteger(amount) || amount <= 0) {
       throw new BadRequestException('INVALID_WITHDRAWAL_AMOUNT');
     }
-    if (amount < WalletService.PAYPACK_MIN_WITHDRAWAL) {
-      throw new BadRequestException(`MIN_WITHDRAWAL:${WalletService.PAYPACK_MIN_WITHDRAWAL}`);
+    if (amount < WalletService.MIN_WITHDRAWAL) {
+      throw new BadRequestException(`MIN_WITHDRAWAL:${WalletService.MIN_WITHDRAWAL}`);
     }
 
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
@@ -365,7 +365,7 @@ export class WalletService {
       orderBy: { createdAt: 'desc' },
     });
     if (recent) {
-      return { success: true, ref: recent.providerRef, status: 'PENDING', rail: 'PAYPACK', duplicate: true };
+      return { success: true, ref: recent.providerRef, status: 'PENDING', rail: 'EVERSEND', duplicate: true };
     }
 
     // Always the account's own registered number — this is what
@@ -410,7 +410,7 @@ export class WalletService {
     const balanceAfter = afterWallet!.balance;
 
     try {
-      const result = await this.paypack.cashout(phone, amount, `ZANA-WITHDRAW-${userId}-${Date.now()}`);
+      const result = await this.eversend.cashout(phone, amount, `ZANA-WITHDRAW-${userId}-${Date.now()}`);
 
       // Both rails settle asynchronously — the reconciler confirms it.
       await this.prisma.walletTransaction.create({
@@ -422,18 +422,18 @@ export class WalletService {
           status: WalletTransactionStatus.PENDING,
           reference: `Withdrawal to ${phone}`,
           providerRef: result?.ref ?? undefined,
-          description: `Withdrawal to ${phone} (Paypack)`,
+          description: `Withdrawal to ${phone} (Eversend)`,
         } as any,
       });
 
       console.log(
-        `[WITHDRAW] ${amount} RWF to ${phone} via Paypack | ref ${result?.ref}`,
+        `[WITHDRAW] ${amount} RWF to ${phone} via Eversend | ref ${result?.ref}`,
       );
       return {
         success: true,
         ref: result?.ref,
         status: 'PENDING',
-        rail: 'PAYPACK',
+        rail: 'EVERSEND',
       };
     } catch (err: any) {
       // Nothing left Zana — put it back. Adding the exact amount back atomically

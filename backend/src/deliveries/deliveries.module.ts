@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { PaypackPaymentAdapter } from '../wallet/paypack-payment.adapter';
-import { PaypackService } from '../wallet/paypack.service';
+import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
+import { EversendService } from '../wallet/eversend.service';
 import { GatewayModule } from '../gateway/gateway.module';
 import { TripsModule } from '../trips/trips.module';
 import {
@@ -26,7 +26,7 @@ import { PromoCodesService } from '../promotions/promo-codes.service';
     LocationCodesController,
     DriverDeliveriesController,
   ],
-  providers: [PaypackPaymentAdapter, PaypackService, DeliveriesService, LocationCodeService, StorageService, PromoCodesService],
+  providers: [EversendPaymentAdapter, EversendService, DeliveriesService, LocationCodeService, StorageService, PromoCodesService],
   exports: [DeliveriesService, LocationCodeService],
 })
 export class DeliveriesModule {}

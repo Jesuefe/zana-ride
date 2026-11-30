@@ -14,8 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 // webhook secret, sent in the X-Eversend-Signature header.
 //
 // IMPORTANT: this endpoint only RECORDS events (audit log). It never credits a
-// wallet or changes an order. Zana's live payments still run on Paypack until
-// the Eversend collections/payout adapter is released.
+// wallet or changes an order. Payment status is settled by the reconciliation job that polls Eversend.
 //
 // Eversend generates the secret only after the URL is registered, so until
 // EVERSEND_WEBHOOK_SECRET is set the endpoint accepts and logs events as

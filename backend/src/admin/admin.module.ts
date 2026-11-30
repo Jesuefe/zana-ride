@@ -10,13 +10,12 @@ import { StorageService } from '../deliveries/storage.service';
 import { EmailModule } from '../email/email.module';
 import { SmsModule } from '../sms/sms.module';
 import { DriversModule } from '../drivers/drivers.module';
-import { PaypackService } from '../wallet/paypack.service';
 import { ZanaAiModule } from '../zana-ai/zana-ai.module';
 
 @Module({
   imports: [EmailModule, SmsModule, DriversModule, ZanaAiModule],
   controllers: [AdminController],
-  providers: [AdminService, CommissionService, FinancialService, ImpactFundDisbursementService, FinanceExtensionsService, AdminAuditInterceptor, StorageService, PaypackService],
+  providers: [AdminService, CommissionService, FinancialService, ImpactFundDisbursementService, FinanceExtensionsService, AdminAuditInterceptor, StorageService],
   exports: [CommissionService],
 })
 export class AdminModule {}
