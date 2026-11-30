@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
+import { ZANA_LOGO_PNG_BASE64 } from './logo';
 
 // Transactional email for Zana. Primary path is Zana's own mail server
 // (Postfix + OpenDKIM on the VPS, sending as noreply@zanaride.rw with
@@ -68,7 +69,8 @@ export class EmailService {
   private letterhead(bodyHtml: string): string {
     return `
       <div style="font-family: -apple-system, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background: #ffffff;">
-        <div style="background: #00A082; padding: 28px 32px; text-align: center;">
+        <div style="background: #00A082; padding: 24px 32px; text-align: center;">
+          <img src="cid:zana-logo" width="64" height="64" alt="Zana" style="display: block; margin: 0 auto 10px; border-radius: 14px; background: #ffffff;" />
           <span style="color: #ffffff; font-size: 22px; font-weight: 800; letter-spacing: 0.5px;">ZANA RIDE</span>
         </div>
         <div style="padding: 32px; color: #1F2937; font-size: 15px; line-height: 1.6;">
@@ -94,6 +96,9 @@ export class EmailService {
           html,
           text: this.toText(html),
           replyTo: finalReplyTo,
+          attachments: html.includes('cid:zana-logo')
+            ? [{ filename: 'zana-logo.png', content: Buffer.from(ZANA_LOGO_PNG_BASE64, 'base64'), cid: 'zana-logo', contentType: 'image/png', contentDisposition: 'inline' as const }]
+            : [],
           headers: {
             'Auto-Submitted': 'auto-generated',
             'X-Auto-Response-Suppress': 'OOF, AutoReply',
@@ -110,6 +115,8 @@ export class EmailService {
       this.logger.log(`[EMAIL DEV] To: ${to} | Subject: ${subject} (no mail transport configured)`);
       return false;
     }
+    // The Resend fallback has no inline-image support here; drop the logo tag.
+    html = html.replace(/<img[^>]*cid:zana-logo[^>]*>/g, '');
     try {
       const replyToList = finalReplyTo.split(',').map(s => s.trim()).filter(Boolean);
       const { error } = await this.client.emails.send({
