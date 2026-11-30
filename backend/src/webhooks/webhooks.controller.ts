@@ -1,9 +1,14 @@
-import { Controller, HttpCode, Headers, Logger, Post, Req, UnauthorizedException } from '@nestjs/common';
+import { Controller, HttpCode, Headers, Logger, NotFoundException, Param, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
 // Receives Eversend transaction-status webhooks.
+//
+// The URL contains a long random token (EVERSEND_WEBHOOK_TOKEN):
+//   POST /api/v1/webhooks/eversend/<token>
+// A wrong token, or no token configured, returns 404 so the endpoint is
+// invisible to anyone who doesn't have the exact link.
 //
 // Eversend signs each request with HMAC-SHA512 (hex) of the raw body using the
 // webhook secret, sent in the X-Eversend-Signature header.
@@ -22,9 +27,14 @@ export class WebhooksController {
 
   constructor(private config: ConfigService, private prisma: PrismaService) {}
 
-  @Post('eversend')
+  @Post('eversend/:token')
   @HttpCode(200)
-  async eversend(@Req() req: any, @Headers('x-eversend-signature') signature?: string) {
+  async eversend(@Param('token') token: string, @Req() req: any, @Headers('x-eversend-signature') signature?: string) {
+    const expectedToken = this.config.get<string>('EVERSEND_WEBHOOK_TOKEN');
+    const tokenOk = !!expectedToken && expectedToken.length >= 32 && token.length === expectedToken.length &&
+      timingSafeEqual(Buffer.from(token, 'utf8'), Buffer.from(expectedToken, 'utf8'));
+    if (!tokenOk) throw new NotFoundException();
+
     const raw: Buffer | undefined = req.rawBody;
     const secret = this.config.get<string>('EVERSEND_WEBHOOK_SECRET');
     let verified = false;
