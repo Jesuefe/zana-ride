@@ -233,7 +233,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
   // ─── STEP 1: Select ride type ───────────────────────────────────────
   if (step === 'select') {
     return (
-      <div className="zana-page-enter zana-ride-options flex min-h-[100dvh] flex-col overflow-hidden bg-gray-50">
+      <div className="zana-page-enter zana-ride-options flex h-[100dvh] flex-col overflow-hidden bg-gray-50">
         {/* Map */}
         <div className="relative flex-shrink-0" style={{ height: 'clamp(220px, 38dvh, 420px)' }}>
           <BrandedMap
@@ -257,7 +257,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
         </div>
 
         {/* Bottom sheet */}
-        <div className="zana-glass-sheet flex-1 bg-white rounded-t-3xl -mt-5 overflow-y-auto shadow-2xl">
+        <div className="zana-glass-sheet min-h-0 flex-1 overscroll-contain bg-white rounded-t-3xl -mt-5 overflow-y-auto pb-[calc(var(--zana-bottom-nav-reserve,4.85rem)+env(safe-area-inset-bottom,0px))] shadow-2xl [-webkit-overflow-scrolling:touch] [touch-action:pan-y]">
           <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-3" />
 
           {/* Route summary */}
@@ -417,7 +417,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
 
   // ─── STEP 2: Confirm fare + payment ────────────────────────────────
   return (
-    <div className="flex min-h-[100dvh] flex-col overflow-hidden bg-gray-50">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-gray-50">
       {/* Map */}
       <div className="relative flex-shrink-0" style={{ height: 'clamp(220px, 38dvh, 420px)' }}>
         <BrandedMap
@@ -436,7 +436,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
       </div>
 
       {/* Bottom sheet */}
-      <div className="flex-1 bg-white rounded-t-3xl -mt-5 overflow-y-auto shadow-2xl">
+      <div className="min-h-0 flex-1 overscroll-contain bg-white rounded-t-3xl -mt-5 overflow-y-auto pb-[calc(var(--zana-bottom-nav-reserve,4.85rem)+env(safe-area-inset-bottom,0px))] shadow-2xl [-webkit-overflow-scrolling:touch] [touch-action:pan-y]">
         <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-3" />
 
         <div className="px-4 pt-4 pb-6 space-y-4">
