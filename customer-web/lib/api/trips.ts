@@ -137,8 +137,10 @@ export async function fetchWallet() {
   );
 }
 
-export async function initiateMomoTopUp(phone: string, amount: number) {
-  return api.post<{ ref: string; status: string }>('/wallet/top-up/momo', { phone, amount });
+export async function initiateMomoTopUp(phone: string, amount: number, otp?: { pinId: string; pin: string }) {
+  return api.post<{ ref?: string; status: string; otpRequired?: boolean; pinId?: string }>('/wallet/top-up/momo', {
+    phone, amount, ...(otp ? { otpPinId: otp.pinId, otpPin: otp.pin } : {}),
+  });
 }
 
 export async function checkMomoTopUpStatus(ref: string) {

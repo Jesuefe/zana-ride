@@ -12,7 +12,7 @@ type WalletData = {
   transactions: { id: string; amount: number; reference: string | null; description?: string; balanceBefore?: number; balanceAfter?: number; createdAt: string; status: string }[];
 };
 
-type TopUpStage = 'form' | 'waiting' | 'success' | 'failed';
+type TopUpStage = 'form' | 'otp' | 'waiting' | 'success' | 'failed';
 
 export default function WalletPage() {
   const { t } = useLang();
@@ -24,6 +24,9 @@ export default function WalletPage() {
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [registeredPhone, setRegisteredPhone] = useState('');
+  const [otpPinId, setOtpPinId] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const loadWallet = () => fetchWallet().then(setWallet).catch(() => {}).finally(() => setWalletLoading(false));
 
@@ -32,17 +35,10 @@ export default function WalletPage() {
     fetchMe().then((u: any) => setRegisteredPhone(u.phone ?? '')).catch(() => {});
   }, []);
 
-  const handleStartTopUp = async () => {
-    setError(null);
-    if (!phone.trim() || !/^\+?[0-9]{9,15}$/.test(phone.trim())) {
-      setError(t('Enter a valid mobile money number.'));
-      return;
-    }
-    try {
-      const { ref } = await initiateMomoTopUp(phone.trim(), Number(amount));
-      setStage('waiting');
-
-      const interval = setInterval(async () => {
+  const watchTopUp = (ref: string) => {
+    setStage('waiting');
+    const interval = setInterval(async () => {
+      try {
         const status = await checkMomoTopUpStatus(ref);
         if (status.status === 'completed') {
           clearInterval(interval);
@@ -52,9 +48,38 @@ export default function WalletPage() {
           clearInterval(interval);
           setStage('failed');
         }
-      }, 3000);
+      } catch {
+        // keep polling
+      }
+    }, 3000);
+  };
+
+  // Step 1 asks to charge the number. If the payment provider needs to confirm
+  // the number first, it texts a code and we move to the code screen (step 2).
+  const handleStartTopUp = async (withCode = false) => {
+    setError(null);
+    if (!phone.trim() || !/^\+?[0-9]{9,15}$/.test(phone.trim())) {
+      setError(t('Enter a valid mobile money number.'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await initiateMomoTopUp(
+        phone.trim(),
+        Number(amount),
+        withCode ? { pinId: otpPinId, pin: otpCode.trim() } : undefined,
+      );
+      if (res.otpRequired && res.pinId) {
+        setOtpPinId(res.pinId);
+        setOtpCode('');
+        setStage('otp');
+        return;
+      }
+      if (res.ref) watchTopUp(res.ref);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('Could not reach the payment provider.'));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -63,6 +88,8 @@ export default function WalletPage() {
     setStage('form');
     setPhone('');
     setAmount('');
+    setOtpPinId('');
+    setOtpCode('');
     setError(null);
   };
 
@@ -127,7 +154,7 @@ export default function WalletPage() {
 
       {showTopUp && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          <div className="absolute inset-0 bg-black/50 animate-fade-in" onClick={stage === 'waiting' ? undefined : closeModal} />
+          <div className="absolute inset-0 bg-black/50 animate-fade-in" onClick={stage === 'waiting' || stage === 'otp' ? undefined : closeModal} />
           <div className="zana-topup-modal zana-wallet-modal relative w-full rounded-t-[28px] bg-white p-6 sm:max-w-sm sm:rounded-[28px] animate-fade-slide-up">
             {stage === 'form' && (
               <>
@@ -162,11 +189,44 @@ export default function WalletPage() {
                 </div>
                 {error && <p className="text-xs text-zana-error mt-3">{error}</p>}
                 <button
-                  onClick={handleStartTopUp}
-                  disabled={!phone.trim() || !amount || Number(amount) < 980}
+                  onClick={() => handleStartTopUp(false)}
+                  disabled={busy || !phone.trim() || !amount || Number(amount) < 980}
                   className="w-full mt-5 bg-zana-primary text-white font-semibold py-3 rounded-xl disabled:opacity-40 transition-transform active:scale-[0.98]"
                 >
                   {t('Request payment')}
+                </button>
+              </>
+            )}
+
+            {stage === 'otp' && (
+              <>
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="font-semibold text-lg text-gray-900">{t('Enter the code')}</h2>
+                  <button onClick={closeModal} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
+                    <X size={16} />
+                  </button>
+                </div>
+                <p className="text-sm text-zana-muted">
+                  {t('We sent a code by SMS to')} {phone}. {t('Type it here to continue.')}
+                </p>
+                <input
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="------"
+                  className="w-full mt-4 border border-zana-border rounded-lg px-3 py-3 text-center text-xl tracking-[0.4em] focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
+                />
+                {error && <p className="text-xs text-zana-error mt-3">{error}</p>}
+                <button
+                  onClick={() => handleStartTopUp(true)}
+                  disabled={busy || otpCode.trim().length < 4}
+                  className="w-full mt-5 bg-zana-primary text-white font-semibold py-3 rounded-xl disabled:opacity-40 transition-transform active:scale-[0.98]"
+                >
+                  {busy ? t('Please wait…') : t('Confirm and pay')}
+                </button>
+                <button onClick={() => handleStartTopUp(false)} disabled={busy} className="w-full mt-3 text-sm font-semibold text-zana-primary disabled:opacity-40">
+                  {t('Send a new code')}
                 </button>
               </>
             )}

@@ -157,7 +157,7 @@ export class WalletService {
   // confirmTopUp() sees a successful status (the frontend polls for this,
   // same pattern as ride tracking, since we don't have a stable public URL
   // for Eversend's webhook yet).
-  async initiateTopUp(userId: string, phoneNumber: string, amountRwf: number) {
+  async initiateTopUp(userId: string, phoneNumber: string, amountRwf: number, otp?: { pinId?: string; pin?: string }) {
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
     if (!wallet) throw new NotFoundException('Wallet not found');
 
@@ -170,7 +170,17 @@ export class WalletService {
       throw new BadRequestException('INVALID_MOBILE_MONEY_NUMBER');
     }
 
-    const cashin = await this.eversend.cashin(phone, amountRwf, `ZANA-TOPUP-${userId}-${Date.now()}`);
+    let cashin;
+    try {
+      cashin = await this.eversend.cashin(phone, amountRwf, `ZANA-TOPUP-${userId}-${Date.now()}`, otp?.pinId && otp?.pin ? { pinId: otp.pinId, pin: otp.pin } : undefined);
+    } catch (err) {
+      // Eversend wants the customer to confirm a one-time code first: send it, then ask the app to collect it.
+      if (!otp?.pin && this.eversend.isOtpRequired(err)) {
+        const sent = await this.eversend.requestCollectionOtp(phone);
+        return { otpRequired: true, pinId: sent.pinId, status: 'otp_required' };
+      }
+      throw err;
+    }
 
     await this.prisma.walletTransaction.create({
       data: {
@@ -253,7 +263,7 @@ export class WalletService {
   // against double-crediting there. The amount is computed here from the
   // driver's actual unpaid debt, never taken from the client, so there's
   // no way to request settling more or less than what's genuinely owed.
-  async initiateDebtSettlement(userId: string, phoneNumber: string) {
+  async initiateDebtSettlement(userId: string, phoneNumber: string, otp?: { pinId?: string; pin?: string }) {
     const driver = await this.prisma.driver.findUnique({ where: { userId } });
     if (!driver) throw new NotFoundException('Driver not found');
 
@@ -263,7 +273,16 @@ export class WalletService {
     const amount = unpaidDebts.reduce((s, d) => s + d.amount, 0);
     if (amount <= 0) throw new BadRequestException('No outstanding balance to settle');
 
-    const cashin = await this.eversend.cashin(phoneNumber, amount, `ZANA-DEBT-${driver.id}-${Date.now()}`);
+    let cashin;
+    try {
+      cashin = await this.eversend.cashin(phoneNumber, amount, `ZANA-DEBT-${driver.id}-${Date.now()}`, otp?.pinId && otp?.pin ? { pinId: otp.pinId, pin: otp.pin } : undefined);
+    } catch (err) {
+      if (!otp?.pin && this.eversend.isOtpRequired(err)) {
+        const sent = await this.eversend.requestCollectionOtp(phoneNumber);
+        return { otpRequired: true, pinId: sent.pinId, status: 'otp_required', amount };
+      }
+      throw err;
+    }
 
     await this.prisma.debtSettlement.create({
       data: { driverId: driver.id, amount, providerRef: cashin.ref, status: 'PENDING' },

@@ -115,8 +115,23 @@ export class EversendService {
     return this.normalizeStatus(d?.transaction?.status ?? d?.status);
   }
 
-  /** Customer pays Zana (mobile-money collection). */
-  async cashin(phone: string, amountRwf: number, reference: string) {
+  /** True when Eversend refused a collection because the customer must confirm a one-time code first. */
+  isOtpRequired(err: any) {
+    return /otp|pinid/i.test(String(err?.message ?? ''));
+  }
+
+  /** Eversend texts a one-time code to the customer and returns a pinId to pair with it. */
+  async requestCollectionOtp(phone: string) {
+    const data = await this.request('POST', '/collections/otp', { phone: this.normalizeRwandaPhone(phone) });
+    const d = data?.data ?? data;
+    const pinId = d?.pinId ?? d?.pin_id ?? d?.id ?? d?.otp?.pinId ?? d?.otp?.id;
+    this.logger.log(`Eversend OTP requested keys=${Object.keys(d || {}).join(',')} hasPinId=${Boolean(pinId)}`);
+    if (!pinId) throw new BadGatewayException('EVERSEND_OTP_REQUEST_FAILED');
+    return { pinId: String(pinId) };
+  }
+
+  /** Customer pays Zana (mobile-money collection). Pass otp when Eversend asked for a code. */
+  async cashin(phone: string, amountRwf: number, reference: string, otp?: { pinId: string; pin: string }) {
     if (!Number.isInteger(amountRwf) || amountRwf <= 0) throw new BadGatewayException('INVALID_AMOUNT');
     const transactionRef = reference.replace(/[^A-Za-z0-9]/g, '').slice(0, 60);
     const data = await this.request('POST', '/collections/momo', {
@@ -125,6 +140,7 @@ export class EversendService {
       country: 'RW',
       currency: 'RWF',
       transactionRef,
+      ...(otp?.pinId && otp?.pin ? { otp: { pinId: otp.pinId, pin: String(otp.pin) } } : {}),
     });
     this.logger.log(`Eversend collection created ref=${transactionRef} keys=${Object.keys(data?.data ?? data).join(',')}`);
     return { ref: this.extractRef(data, transactionRef), status: this.extractStatus(data), amount: amountRwf, raw: data };

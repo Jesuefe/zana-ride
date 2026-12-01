@@ -16,10 +16,10 @@ export class WalletController {
 
   // Real mobile money top-up via WooshPay.
   @Post('top-up/momo')
-  initiateMomoTopUp(@CurrentUser() user: JwtPayload, @Body() body: { amount: number; phone: string }) {
+  initiateMomoTopUp(@CurrentUser() user: JwtPayload, @Body() body: { amount: number; phone: string; otpPinId?: string; otpPin?: string }) {
     // Customers may top up from any supported mobile-money number.
     // Payouts remain restricted to the account's registered number.
-    return this.walletService.initiateTopUp(user.sub, body.phone, body.amount);
+    return this.walletService.initiateTopUp(user.sub, body.phone, body.amount, { pinId: body.otpPinId, pin: body.otpPin });
   }
 
   @Get('top-up/momo/:ref/status')
@@ -33,8 +33,8 @@ export class WalletController {
   // from the client, so there's no way to request settling an arbitrary
   // amount.
   @Post('settle-debt')
-  initiateDebtSettlement(@CurrentUser() user: JwtPayload, @Body() body: { phone: string }) {
-    return this.walletService.initiateDebtSettlement(user.sub, body.phone);
+  initiateDebtSettlement(@CurrentUser() user: JwtPayload, @Body() body: { phone: string; otpPinId?: string; otpPin?: string }) {
+    return this.walletService.initiateDebtSettlement(user.sub, body.phone, { pinId: body.otpPinId, pin: body.otpPin });
   }
 
   @Get('settle-debt/:ref/status')
