@@ -80,6 +80,9 @@ model Driver {
   activeSessionId  String?
   testOverrideLat  Float?
   testOverrideLng  Float?
+  cashExposureLimit  Int?
+  cashRestricted     Boolean            @default(false)
+  cashRestrictedReason String?
   createdAt        DateTime             @default(now())
   commissionDebts  CommissionDebt[]     @relation("DriverDebts")
   debtSettlements  DebtSettlement[]     @relation("DriverSettlements")
@@ -1567,4 +1570,36 @@ model BusinessInvoice {
   business    BusinessAccount @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@unique([businessId, periodStart])
+}
+
+
+model FinanceSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+model FinancialAuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+model WithdrawalPin {
+  userId         String    @id
+  pinHash        String
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  cooldownUntil  DateTime?
+  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime  @default(now())
 }
