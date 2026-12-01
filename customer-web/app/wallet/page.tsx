@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, ArrowDownLeft, ArrowUpRight, X, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { fetchWallet, initiateMomoTopUp, checkMomoTopUpStatus } from '../../lib/api/trips';
 import { fetchMe } from '../../lib/api/auth';
@@ -27,6 +27,10 @@ export default function WalletPage() {
   const [otpPinId, setOtpPinId] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [slow, setSlow] = useState(false);
+  const timers = useRef<ReturnType<typeof setInterval>[]>([]);
+  useEffect(() => () => { timers.current.forEach(clearInterval); }, []);
 
   const loadWallet = () => fetchWallet().then(setWallet).catch(() => {}).finally(() => setWalletLoading(false));
 
@@ -36,22 +40,20 @@ export default function WalletPage() {
   }, []);
 
   const watchTopUp = (ref: string) => {
-    setStage('waiting');
+    setStage('waiting'); setElapsed(0); setSlow(false);
+    timers.current.forEach(clearInterval); timers.current = [];
+    const tick = setInterval(() => setElapsed(e => e + 1), 1000);
+    const stop = () => { clearInterval(interval); clearInterval(tick); };
     const interval = setInterval(async () => {
       try {
         const status = await checkMomoTopUpStatus(ref);
-        if (status.status === 'completed') {
-          clearInterval(interval);
-          setStage('success');
-          loadWallet();
-        } else if (status.status === 'failed') {
-          clearInterval(interval);
-          setStage('failed');
-        }
-      } catch {
-        // keep polling
-      }
-    }, 8000);
+        if (status.status === 'completed') { stop(); setStage('success'); loadWallet(); }
+        else if (status.status === 'failed') { stop(); setStage('failed'); }
+      } catch { /* keep polling */ }
+    }, 3000);
+    timers.current.push(interval, tick);
+    // After 3 minutes stop watching. The server keeps checking and credits the wallet on its own.
+    setTimeout(() => { stop(); setSlow(true); }, 180000);
   };
 
   // Step 1 asks to charge the number. If the payment provider needs to confirm
@@ -103,7 +105,7 @@ export default function WalletPage() {
         <p className="zana-wallet-card-note">{t('Pay with your Zana Wallet')}</p>
         <div className="zana-wallet-actions">
           <button
-            onClick={() => setShowTopUp(true)}
+            onClick={() => { setStage('form'); setShowTopUp(true); }}
             className="zana-wallet-primary-action flex items-center justify-center gap-2 text-sm font-extrabold transition-transform active:scale-[0.98]"
           >
             <Plus size={16} /> {t('Top Up')}
@@ -234,11 +236,21 @@ export default function WalletPage() {
 
             {stage === 'waiting' && (
               <div className="text-center py-6">
-                <Loader2 size={32} className="animate-spin text-zana-primary mx-auto mb-4" />
-                <p className="font-semibold text-gray-900">{t('Check your phone')}</p>
+                {!slow ? <Loader2 size={32} className="animate-spin text-zana-primary mx-auto mb-4" /> : <CheckCircle2 size={32} className="text-zana-primary mx-auto mb-4" />}
+                <p className="font-semibold text-gray-900">{slow ? t('Still confirming your payment') : t('Check your phone')}</p>
                 <p className="text-sm text-zana-muted mt-1">
-                  {t('Approve the')} {Number(amount).toLocaleString()} RWF {t('mobile money request sent to')} {phone}.
+                  {slow
+                    ? t('This is taking longer than usual. If you approved it, your wallet will be credited automatically.')
+                    : <>{t('Approve the')} {Number(amount).toLocaleString()} RWF {t('mobile money request sent to')} {phone}.</>}
                 </p>
+                {!slow && (
+                  <div className="mt-4">
+                    <div className="mx-auto h-1.5 w-48 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-zana-primary transition-all" style={{ width: `${Math.min(100, (elapsed / 90) * 100)}%` }} /></div>
+                    <p className="mt-2 text-xs text-zana-muted">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')} · {t('Usually under a minute after you approve')}</p>
+                  </div>
+                )}
+                <p className="mt-4 text-xs text-zana-muted">{t('You can close this. Your wallet updates by itself once the payment is confirmed.')}</p>
+                <button onClick={() => { closeModal(); loadWallet(); }} className="mt-3 text-sm font-semibold text-zana-primary">{t('Close')}</button>
               </div>
             )}
 
