@@ -178,3 +178,20 @@ body:has([data-bottom-nav]) {
 .min-h-screen { min-height: 100vh; min-height: 100dvh; }
 /* Full-screen map/sheet pages: the border-box keeps the sheet above the nav */
 .app-page > .h-screen:last-child { height: 100vh; height: 100dvh; }
+
+/* ── Scroll safety ───────────────────────────────────────────────────────
+   1. 100vh is taller than the visible area on mobile browsers/webviews, so
+      bottom buttons ended up unreachable. Use the dynamic viewport height.
+   2. Bottom sheets and modal cards never grow past the screen: they scroll
+      inside themselves instead of being cut off.
+   3. Full-screen centred messages scroll when their content is taller than
+      the screen (`safe center` keeps the top reachable).                  */
+.h-screen { height: 100vh; height: 100dvh; }
+.min-h-screen { min-height: 100vh; min-height: 100dvh; }
+.fixed.inset-0.flex.items-end > *,
+.fixed.inset-0.flex.items-center:not(.flex-col) > * {
+  max-height: 92vh; max-height: 92dvh;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+.fixed.inset-0.flex.flex-col.justify-center { justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; }
+.fixed.inset-0.flex.flex-col.justify-center > * { flex-shrink: 0; }
