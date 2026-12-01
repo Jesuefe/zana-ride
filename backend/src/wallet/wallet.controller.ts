@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
@@ -68,6 +68,31 @@ export class WalletController {
       orderBy: { createdAt: 'desc' }, take: Math.min(Number(limit) || 50, 100),
       select: { id: true, amount: true, fee: true, balanceAfter: true, reference: true, description: true, status: true, createdAt: true },
     });
+  }
+
+  // ── Saved mobile-money numbers for top-ups (max 2) ──
+  @Get('saved-numbers')
+  savedNumbers(@CurrentUser() user: JwtPayload) {
+    return this.prisma.savedMomoNumber.findMany({ where: { userId: user.sub }, orderBy: { createdAt: 'asc' }, select: { id: true, phone: true } });
+  }
+
+  @Post('saved-numbers')
+  async addSavedNumber(@CurrentUser() user: JwtPayload, @Body() body: { phone: string }) {
+    let digits = String(body?.phone ?? '').replace(/\D/g, '');
+    if (digits.startsWith('0') && digits.length === 10) digits = '250' + digits.slice(1);
+    else if (digits.length === 9 && digits.startsWith('7')) digits = '250' + digits;
+    if (digits.length < 9 || digits.length > 15) throw new BadRequestException('INVALID_MOBILE_MONEY_NUMBER');
+    const phone = '+' + digits;
+    const existing = await this.prisma.savedMomoNumber.findMany({ where: { userId: user.sub } });
+    if (existing.some(n => n.phone === phone)) return existing.find(n => n.phone === phone);
+    if (existing.length >= 2) throw new BadRequestException('SAVED_NUMBER_LIMIT_REACHED');
+    return this.prisma.savedMomoNumber.create({ data: { userId: user.sub, phone }, select: { id: true, phone: true } });
+  }
+
+  @Delete('saved-numbers/:id')
+  async removeSavedNumber(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    await this.prisma.savedMomoNumber.deleteMany({ where: { id, userId: user.sub } });
+    return { ok: true };
   }
 
   // ── Top-up refunds ──

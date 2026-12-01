@@ -1680,3 +1680,14 @@ model TopUpRefund {
   @@index([status, createdAt])
   @@index([userId, createdAt])
 }
+
+/// A customer's saved mobile-money numbers for wallet top-ups (max 2 per user, enforced in the API).
+model SavedMomoNumber {
+  id        String   @id @default(uuid())
+  userId    String
+  phone     String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, phone])
+  @@index([userId])
+}

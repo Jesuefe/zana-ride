@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Plus, ArrowDownLeft, ArrowUpRight, X, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { fetchWallet, initiateMomoTopUp, checkMomoTopUpStatus } from '../../lib/api/trips';
 import { fetchMe } from '../../lib/api/auth';
-import { ApiError } from '../../lib/api/client';
+import { ApiError, api } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
 
 type WalletData = {
@@ -27,12 +27,17 @@ export default function WalletPage() {
   const [otpPinId, setOtpPinId] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<{ id: string; phone: string }[]>([]);
+  const [adding, setAdding] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [slow, setSlow] = useState(false);
   const timers = useRef<ReturnType<typeof setInterval>[]>([]);
   useEffect(() => () => { timers.current.forEach(clearInterval); }, []);
 
   const loadWallet = () => fetchWallet().then(setWallet).catch(() => {}).finally(() => setWalletLoading(false));
+
+  const loadSaved = () => api.get<{ id: string; phone: string }[]>('/wallet/saved-numbers').then(r => { setSaved(r); if (r.length === 0) setAdding(true); else setPhone(p => p || r[0].phone); }).catch(() => {});
+  useEffect(() => { loadSaved(); }, []);
 
   useEffect(() => {
     loadWallet();
@@ -169,15 +174,37 @@ export default function WalletPage() {
                 </div>
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs font-medium text-zana-muted block mb-1.5">{t('Mobile money number')}</label>
-                    <input
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value.replace(/[^0-9+]/g, ''))}
-                      inputMode="tel"
-                      placeholder={t('Mobile money number')}
-                      className="w-full border border-zana-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
-                    />
-                    <p className="text-[10px] text-zana-muted mt-1.5">{t('You can top up from any supported mobile money number.')}</p>
+                    <label className="text-xs font-medium text-zana-muted block mb-1.5">{t('Pay from')}</label>
+                    <div className="space-y-2">
+                      {saved.map(n => (
+                        <div key={n.id} className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 ${phone === n.phone ? 'border-zana-primary bg-zana-primary/5' : 'border-zana-border'}`}>
+                          <button type="button" onClick={() => { setPhone(n.phone); setAdding(false); }} className="flex flex-1 items-center gap-2 text-left">
+                            <span className={`h-4 w-4 rounded-full border-2 ${phone === n.phone ? 'border-zana-primary bg-zana-primary' : 'border-gray-300'}`} />
+                            <span className="text-sm font-semibold text-gray-900">{n.phone}</span>
+                          </button>
+                          <button type="button" aria-label={t('Remove number')} onClick={async () => { await api.delete(`/wallet/saved-numbers/${n.id}`).catch(() => {}); if (phone === n.phone) setPhone(''); loadSaved(); }} className="rounded-full p-1.5 text-gray-400"><X size={14} /></button>
+                        </div>
+                      ))}
+                      {saved.length < 2 && !adding && (
+                        <button type="button" onClick={() => { setAdding(true); setPhone(''); }} className="w-full rounded-xl border border-dashed border-zana-border py-2.5 text-sm font-semibold text-zana-primary">+ {t('Add a number')}</button>
+                      )}
+                      {adding && (
+                        <div className="rounded-xl border border-zana-border p-3">
+                          <input
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value.replace(/[^0-9+]/g, ''))}
+                            inputMode="tel"
+                            placeholder={t('Mobile money number')}
+                            className="w-full border border-zana-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
+                          />
+                          <button type="button" disabled={!/^\+?[0-9]{9,15}$/.test(phone.trim())} onClick={async () => {
+                            try { const r = await api.post<{ phone: string }>('/wallet/saved-numbers', { phone: phone.trim() }); await loadSaved(); setPhone(r.phone); setAdding(false); setError(null); }
+                            catch (e) { setError(e instanceof ApiError && String(e.message).includes('LIMIT') ? t('You can save up to 2 numbers. Remove one first.') : t('Could not save this number.')); }
+                          }} className="mt-2 w-full rounded-lg bg-zana-primary/10 py-2 text-sm font-semibold text-zana-primary disabled:opacity-40">{t('Save this number')}</button>
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-zana-muted mt-1.5">{t('Save up to 2 numbers. Tap one to pay from it.')}</p>
                   </div>
                   <div>
                     <label className="text-xs font-medium text-zana-muted block mb-1.5">{t('Amount (RWF)')}</label>
