@@ -44,7 +44,7 @@ export default function PaymentRequestHost() {
   }, []);
 
   const check = useCallback(async () => {
-    try { const r = await api.get<Req | null>('/rides/payment-request'); if (r) open(r); } catch { /* ignore */ }
+    try { const r = await api.get<Req | null>('/rides/payment-request'); if (r && r.tripId && Number(r.amount) > 0) open(r); } catch { /* ignore */ }
   }, [open]);
 
   useEffect(() => {
