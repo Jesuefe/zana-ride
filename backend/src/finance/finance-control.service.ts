@@ -16,6 +16,28 @@ export const FINANCE_DEFAULTS = {
 };
 export type FinanceConfig = typeof FINANCE_DEFAULTS;
 
+/** Eversend payout cost for a market run (float + earnings), folded into product prices. */
+export async function getMarketPayoutCost(prisma: any): Promise<number> {
+  const row = await prisma.financeSetting.findUnique({ where: { key: 'marketPayoutCostPerOrder' } }).catch(() => null);
+  const v = Number(row?.value);
+  return Number.isFinite(v) && v >= 0 ? v : FINANCE_DEFAULTS.marketPayoutCostPerOrder;
+}
+
+/**
+ * Spread a flat cost across order lines as a whole-franc per-unit uplift, rounding up so Zana never
+ * under-recovers. Heavier lines carry more of it. Returns productId -> extra RWF per unit.
+ */
+export function spreadCostAcrossLines(lines: { productId: string; unitPrice: number; quantity: number }[], cost: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const total = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+  if (cost <= 0 || total <= 0) return out;
+  for (const l of lines) {
+    const share = (cost * l.unitPrice * l.quantity) / total;
+    out.set(l.productId, Math.ceil(share / l.quantity));
+  }
+  return out;
+}
+
 @Injectable()
 export class FinanceControlService {
   constructor(private prisma: PrismaService) {}

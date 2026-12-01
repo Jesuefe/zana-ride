@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { EversendService } from '../wallet/eversend.service';
-import { FinanceControlService } from '../finance/finance-control.service';
+import { FinanceControlService, getMarketPayoutCost } from '../finance/finance-control.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { PushService } from '../push/push.service';
 import { EmailService } from '../email/email.service';
@@ -240,7 +240,8 @@ export class DriverMarketService {
       const u = Number((i as any).referenceCostAtOrder ?? (i as any).product?.referenceCost ?? 0);
       underlying += u * i.quantity; customer += i.price * i.quantity;
     }
-    const markup = Math.max(0, customer - underlying);
+    const payoutCost = await getMarketPayoutCost(this.prisma);
+    const markup = Math.max(0, customer - underlying - payoutCost); // the folded payout cost pays Eversend, it is not markup
     const cfg = await this.prisma.marketPriceConfig.findFirst();
     const share = cfg?.agentMarkupShare ?? 40;
     const driverShare = Math.round((markup * share) / 100);

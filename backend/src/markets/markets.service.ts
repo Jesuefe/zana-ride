@@ -1,3 +1,4 @@
+import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../deliveries/storage.service';
@@ -71,16 +72,21 @@ export class MarketsService {
     });
     if (products.length !== items.length) throw new BadRequestException('One or more products are unavailable');
 
+    const uplift = spreadCostAcrossLines(
+      items.map(i => ({ productId: i.productId, unitPrice: products.find(p => p.id === i.productId)!.price, quantity: Number(i.quantity) })),
+      await getMarketPayoutCost(this.prisma),
+    );
     const quotedItems = items.map(item => {
       const product = products.find(p => p.id === item.productId)!;
       const quantity = Number(item.quantity);
       if (!Number.isInteger(quantity) || quantity <= 0) throw new BadRequestException('INVALID_MARKET_ITEM_QUANTITY');
+      const unitPrice = product.price + (uplift.get(product.id) ?? 0);
       return {
         productId: product.id,
         name: product.name,
         quantity,
-        unitPrice: product.price,
-        lineTotal: product.price * quantity,
+        unitPrice,
+        lineTotal: unitPrice * quantity,
       };
     });
     const itemsSubtotal = quotedItems.reduce((sum, item) => sum + item.lineTotal, 0);

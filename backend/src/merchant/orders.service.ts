@@ -1,3 +1,4 @@
+import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -143,6 +144,14 @@ export class OrdersService {
         itemPriceOverrides.set(item.productId, adjusted);
         allocated += adjusted;
       });
+    }
+    // Market orders: the Eversend payout cost (float + earnings payouts) is folded into product prices.
+    if (data.marketId) {
+      const uplift = spreadCostAcrossLines(
+        data.items.map(i => ({ productId: i.productId, unitPrice: products.find(p => p.id === i.productId)!.price, quantity: i.quantity })),
+        await getMarketPayoutCost(this.prisma),
+      );
+      for (const [pid, extra] of uplift) itemPriceOverrides.set(pid, products.find(p => p.id === pid)!.price + extra);
     }
     const total = data.items.reduce((sum, item) => {
       const product = products.find(p => p.id === item.productId)!;
