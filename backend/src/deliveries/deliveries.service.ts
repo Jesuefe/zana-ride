@@ -224,6 +224,11 @@ export class DeliveriesService {
             });
             this.logger.log(`[DELIVERY] MoMo prompt sent to ${chargePhone} | ${payableFee} RWF`);
           } catch (e: any) {
+            if (this.eversendPayments.isOtpRequired(e)) {
+              // Eversend needs the customer's one-time code. Keep the delivery unpaid; the customer's app opens the payment screen.
+              this.logger.log(`[DELIVERY] ${(delivery as any).trackingCode} waiting for the customer to confirm payment (code needed)`);
+              return delivery;
+            }
             this.logger.error(`[DELIVERY] MoMo charge failed: ${e?.message}`);
             await this.prisma.delivery.update({ where: { id: delivery.id }, data: { status: DeliveryStatus.CANCELLED } as any }).catch(() => {});
             await this.promos.cancelReservation(undefined, undefined, delivery.id).catch(() => {});
@@ -293,6 +298,38 @@ export class DeliveriesService {
     }
 
     return { status: 'pending' };
+  }
+
+  /** The customer's unpaid MoMo delivery waiting for them to confirm the payment (if any). */
+  async pendingPaymentFor(customerId: string) {
+    const d: any = await this.prisma.delivery.findFirst({
+      where: { customerId, paymentMethod: 'MOBILE_MONEY', paid: false, momoRef: null, status: { not: DeliveryStatus.CANCELLED }, createdAt: { gte: new Date(Date.now() - 60 * 60_000) } } as any,
+      orderBy: { createdAt: 'desc' },
+      include: { customer: { select: { phone: true } } },
+    });
+    if (!d) return null;
+    return { kind: 'delivery', id: d.id, amount: Math.max(0, d.fee - (d.promoDiscount ?? 0)), phone: d.customer?.phone ?? '' };
+  }
+
+  async payDeliveryMomo(deliveryId: string, customerId: string, phone?: string, otp?: { pinId: string; pin: string }) {
+    const d: any = await this.prisma.delivery.findUnique({ where: { id: deliveryId }, include: { customer: { select: { phone: true } } } });
+    if (!d) throw new NotFoundException('Delivery not found');
+    if (d.customerId !== customerId) throw new ForbiddenException('Not your delivery');
+    if (d.paid) return { ref: d.momoRef, status: 'already_paid' };
+    const chargePhone = phone?.trim() || d.customer?.phone;
+    if (!chargePhone) throw new BadRequestException('NO_PHONE_NUMBER');
+    const amount = Math.max(0, d.fee - (d.promoDiscount ?? 0));
+    try {
+      const res = await this.eversendPayments.collectMobileMoney(chargePhone, amount, `ZANA-DELIVERY-${d.id}${otp ? '-' + Date.now() % 100000 : ''}`, otp);
+      await this.prisma.delivery.update({ where: { id: d.id }, data: { momoRef: res.ref } as any });
+      return { ref: res.ref, status: 'pending' };
+    } catch (e: any) {
+      if (!otp && this.eversendPayments.isOtpRequired(e)) {
+        const sent = await this.eversendPayments.requestCollectionOtp(chargePhone);
+        return { otpRequired: true, pinId: sent.pinId, status: 'otp_required' };
+      }
+      throw new BadRequestException(`MOMO_CHARGE_FAILED: ${e?.message ?? 'unknown'}`);
+    }
   }
 
   async findById(id: string) {

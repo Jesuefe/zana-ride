@@ -10,7 +10,9 @@ import { useLang } from '../lib/LangContext';
 // Opens anywhere in the app when a driver asks to be paid at the end of a ride.
 // The customer picks their own number, confirms the one-time code and approves on their phone.
 
-type Req = { tripId: string; amount: number; phone?: string; driverName?: string | null; momoRef?: string | null };
+type Kind = 'ride' | 'order' | 'delivery';
+type Req = { kind: Kind; id: string; amount: number; phone?: string; driverName?: string | null };
+const BASE_PATH: Record<Kind, string> = { ride: '/rides', order: '/orders', delivery: '/deliveries' };
 type Stage = 'form' | 'otp' | 'waiting' | 'paid' | 'failed';
 const PUBLIC = ['/login', '/signup', '/verify', '/onboarding', '/login-code', '/forgot-password'];
 
@@ -35,7 +37,7 @@ export default function PaymentRequestHost() {
 
   const open = useCallback((r: Req) => {
     setReq(prev => {
-      if (prev?.tripId === r.tripId) return prev;
+      if (prev?.id === r.id && prev?.kind === r.kind) return prev;
       setStage('form'); setError(''); setOtpId(''); setCode('');
       setPhone(r.phone ?? '');
       return r;
@@ -44,8 +46,16 @@ export default function PaymentRequestHost() {
   }, []);
 
   const check = useCallback(async () => {
-    try { const r = await api.get<Req | null>('/rides/payment-request'); if (r && r.tripId && Number(r.amount) > 0) open(r); } catch { /* ignore */ }
-  }, [open]);
+    if (req) return;
+    for (const kind of ['ride', 'order', 'delivery'] as Kind[]) {
+      try {
+        const r: any = await api.get<any>(`${BASE_PATH[kind]}/payment-request`);
+        if (r && Number(r.amount) > 0 && (r.tripId || r.id)) { open({ kind, id: r.tripId ?? r.id, amount: Number(r.amount), phone: r.phone, driverName: r.driverName }); return; }
+      } catch { /* ignore */ }
+    }
+  }, [open, req]);
+  const checkRef = useRef(check);
+  checkRef.current = check;
 
   useEffect(() => {
     const token = getToken();
@@ -53,21 +63,24 @@ export default function PaymentRequestHost() {
     const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'https://zana.ajumalink.com';
     const socket = io(BASE, { auth: { token }, transports: ['websocket'] });
     socketRef.current = socket;
-    socket.on('payment:requested', (d: Req) => open({ tripId: d.tripId, amount: d.amount, driverName: d.driverName }));
+    socket.on('payment:requested', (d: any) => open({ kind: 'ride', id: d.tripId, amount: d.amount, driverName: d.driverName }));
     socket.on('payment:confirmed', () => { if (stageRef.current !== 'form' || true) { stopPoll(); setStage('paid'); } });
-    check();
-    const again = setInterval(() => { if (!document.hidden) check(); }, 30000);
-    return () => { clearInterval(again); socket.disconnect(); socketRef.current = null; stopPoll(); };
-  }, [pathname, open, check]);
+    checkRef.current();
+    const again = setInterval(() => { if (!document.hidden) checkRef.current(); }, 30000);
+    const onCheck = () => { setTimeout(() => checkRef.current(), 400); };
+    window.addEventListener('zana:check-payment', onCheck);
+    return () => { window.removeEventListener('zana:check-payment', onCheck); clearInterval(again); socket.disconnect(); socketRef.current = null; stopPoll(); };
+  }, [pathname, open]);
 
-  const watch = (tripId: string) => {
+  const watch = (kind: Kind, id: string) => {
     setStage('waiting'); setElapsed(0); stopPoll();
     let n = 0;
     pollRef.current = setInterval(async () => {
       n++; setElapsed(n * 3);
       try {
-        const r = await api.get<{ paid?: boolean; status?: string }>(`/rides/${tripId}/momo-status`);
-        if (r.paid) { stopPoll(); setStage('paid'); }
+        const url = kind === 'ride' ? `/rides/${id}/momo-status` : `${BASE_PATH[kind]}/${id}/payment-status`;
+        const r = await api.get<{ paid?: boolean; status?: string }>(url);
+        if (r.paid || r.status === 'confirmed') { stopPoll(); setStage('paid'); }
         else if (r.status === 'failed') { stopPoll(); setStage('failed'); }
       } catch { /* keep polling */ }
       if (n > 60) { stopPoll(); setStage('failed'); setError(t('We could not confirm the payment. If you approved it, it will still be recorded.')); }
@@ -78,9 +91,9 @@ export default function PaymentRequestHost() {
     if (!req) return;
     setBusy(true); setError('');
     try {
-      const res = await api.post<any>(`/rides/${req.tripId}/pay-momo`, { phone: phone.trim(), ...(withCode ? { otpPinId: otpId, otpPin: code.trim() } : {}) });
+      const res = await api.post<any>(`${BASE_PATH[req.kind]}/${req.id}/pay-momo`, { phone: phone.trim(), ...(withCode ? { otpPinId: otpId, otpPin: code.trim() } : {}) });
       if (res?.otpRequired) { setOtpId(res.pinId); setCode(''); setStage('otp'); return; }
-      watch(req.tripId);
+      watch(req.kind, req.id);
     } catch (e: any) {
       setError(String(e?.message ?? '').replace('MOMO_CHARGE_FAILED:', '').trim() || t('Could not start the payment. Try again.'));
     } finally { setBusy(false); }
@@ -96,8 +109,8 @@ export default function PaymentRequestHost() {
         {stage === 'form' && (<>
           <div className="mb-1 flex items-start justify-between">
             <div>
-              <p className="text-xl font-black text-gray-900">{t('Pay for your ride')}</p>
-              <p className="mt-1 text-sm text-gray-500">{req.driverName ? `${req.driverName} ${t('is asking for')}` : t('Your driver is asking for')} <b className="text-zana-primary">{req.amount.toLocaleString()} RWF</b></p>
+              <p className="text-xl font-black text-gray-900">{req.kind === 'ride' ? t('Pay for your ride') : req.kind === 'order' ? t('Pay for your order') : t('Pay for your delivery')}</p>
+              <p className="mt-1 text-sm text-gray-500">{req.kind !== 'ride' ? t('Amount to pay') + ':' : req.driverName ? `${req.driverName} ${t('is asking for')}` : t('Your driver is asking for')} <b className="text-zana-primary">{req.amount.toLocaleString()} RWF</b></p>
             </div>
             <button onClick={close} aria-label={t('Close')} className="rounded-full bg-gray-100 p-2"><X size={16} /></button>
           </div>
@@ -140,7 +153,7 @@ export default function PaymentRequestHost() {
           <div className="py-4 text-center">
             <CheckCircle2 size={44} className="mx-auto mb-3 text-zana-success" />
             <p className="text-lg font-black text-gray-900">{t('Payment received')}</p>
-            <p className="mt-1 text-sm text-gray-500">{t('Thank you for riding with Zana.')}</p>
+            <p className="mt-1 text-sm text-gray-500">{req.kind === 'ride' ? t('Thank you for riding with Zana.') : t('Thank you! Your order is confirmed.')}</p>
             <button onClick={close} className="mt-5 w-full rounded-2xl bg-zana-primary py-3.5 font-black text-white">{t('Done')}</button>
           </div>
         )}

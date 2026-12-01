@@ -157,6 +157,7 @@ function StoreContent() {
         receiverPhone: recipient.forSomeoneElse ? recipient.phone.trim() : undefined,
         note: recipient.note.trim() || undefined,
       });
+      if (paymentMethod === 'MOBILE_MONEY') { try { window.dispatchEvent(new Event('zana:check-payment')); } catch {} }
       router.push(`/orders?highlight=${order.id}`);
     } catch (e: any) {
       const msg = e?.message ?? '';

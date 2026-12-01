@@ -18,7 +18,7 @@ function calcMarketDeliveryFee(distKm: number): number {
   return Math.min(6000, Math.max(1500, Math.round(raw / 500) * 500));
 }
 
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
 import { ZanaGateway } from '../gateway/zana.gateway';
@@ -265,6 +265,7 @@ export class OrdersService {
     }, { isolationLevel: 'Serializable' });
 
     // ── Take the money ─────────────────────────────────────────────────────
+    let paymentPending = false;
     if (paymentMethod === 'WALLET') {
       await this.debitWallet(customerId, grandTotal, order.id, sellerName);
       await this.prisma.order.update({
@@ -283,46 +284,23 @@ export class OrdersService {
           });
           console.log(`[ORDER] ${trackingCode} MoMo prompt sent to ${customer.phone} | ${grandTotal} RWF`);
         } catch (e: any) {
-          console.error('[ORDER] MoMo charge failed:', e?.message);
-          throw new BadRequestException('MOMO_CHARGE_FAILED');
+          if (this.eversendPayments.isOtpRequired(e)) {
+            // Eversend needs the customer's one-time code first. The order stays unpaid and the
+            // customer's app opens the payment screen to take the code and finish paying.
+            paymentPending = true;
+            console.log(`[ORDER] ${trackingCode} waiting for the customer to confirm payment (code needed)`);
+          } else {
+            console.error('[ORDER] MoMo charge failed:', e?.message);
+            throw new BadRequestException('MOMO_CHARGE_FAILED');
+          }
         }
       }
     }
 
-    // Ring recipients only after wallet payment is confirmed.
-    if (paymentMethod === 'WALLET') try {
-      const payload = {
-        orderId: order.id,
-        trackingCode,
-        total: grandTotal,
-        itemCount: data.items.length,
-      };
+    // Ring recipients only after payment is confirmed (wallet now, MoMo once Eversend confirms).
+    if (paymentMethod === 'WALLET') await this.notifyOrderPlaced(order.id);
 
-      if (data.marketId) {
-        // Every agent staffing that market should hear it.
-        const agents = await this.prisma.agent.findMany({
-          where: { marketId: data.marketId, active: true },
-          select: { userId: true },
-        });
-        for (const a of agents) this.gateway.sendToUser(a.userId, 'order:new', payload);
-      } else {
-        const merchant = await this.prisma.merchant.findUnique({
-          where: { id: data.merchantId! }, select: { userId: true },
-        });
-        if (merchant?.userId) this.gateway.sendToUser(merchant.userId, 'order:new', payload);
-      }
-
-      // No admin notification mechanism existed for anything at all
-      // before this — admin's order screen only ever updated on a manual
-      // browser refresh. Reusing the exact same sendToUser/room
-      // mechanism already proven for merchants and agents, just aimed at
-      // a different set of recipients, rather than building anything new.
-      await this.notifyAdmins('order:new', payload);
-    } catch (e: any) {
-      console.error('[ORDER] Merchant notify failed:', e?.message);
-    }
-
-    return { ...order, trackingCode };
+    return { ...order, trackingCode, paymentPending };
   }
 
   // Debit the customer's wallet, guarded by an atomic conditional decrement
@@ -359,6 +337,58 @@ export class OrdersService {
     console.log(`[WALLET] Order ${orderId} | -${amount} RWF | ${before} → ${after}`);
   }
 
+  /** Tell the seller (or market agents) and admins a paid order has arrived. */
+  private async notifyOrderPlaced(orderId: string) {
+    try {
+      const o = await this.prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
+      if (!o) return;
+      const payload = { orderId: o.id, trackingCode: (o as any).trackingCode, total: o.total, itemCount: o.items.length };
+      if (o.marketId) {
+        const agents = await this.prisma.agent.findMany({ where: { marketId: o.marketId, active: true }, select: { userId: true } });
+        for (const a of agents) this.gateway.sendToUser(a.userId, 'order:new', payload);
+      } else if (o.merchantId) {
+        const merchant = await this.prisma.merchant.findUnique({ where: { id: o.merchantId }, select: { userId: true } });
+        if (merchant?.userId) this.gateway.sendToUser(merchant.userId, 'order:new', payload);
+      }
+      await this.notifyAdmins('order:new', payload);
+    } catch (e: any) {
+      console.error('[ORDER] Merchant notify failed:', e?.message);
+    }
+  }
+
+  /** The customer's unpaid MoMo order waiting for them to confirm the payment (if any). */
+  async pendingPaymentFor(customerId: string) {
+    const o: any = await this.prisma.order.findFirst({
+      where: { customerId, paymentMethod: 'MOBILE_MONEY', paid: false, momoRef: null, status: OrderStatus.PENDING, createdAt: { gte: new Date(Date.now() - 60 * 60_000) } } as any,
+      orderBy: { createdAt: 'desc' },
+      include: { customer: { select: { phone: true } } },
+    });
+    if (!o) return null;
+    return { kind: 'order', id: o.id, amount: o.total, phone: o.customer?.phone ?? '' };
+  }
+
+  /** Customer pays a MoMo order from their own app: starts the charge, asking for Eversend's code first if needed. */
+  async payOrderMomo(orderId: string, customerId: string, phone?: string, otp?: { pinId: string; pin: string }) {
+    const o: any = await this.prisma.order.findUnique({ where: { id: orderId }, include: { customer: { select: { phone: true } } } });
+    if (!o) throw new NotFoundException('Order not found');
+    if (o.customerId !== customerId) throw new ForbiddenException('Not your order');
+    if (o.paid) return { ref: o.momoRef, status: 'already_paid' };
+    const chargePhone = phone?.trim() || o.customer?.phone;
+    if (!chargePhone) throw new BadRequestException('NO_PHONE_NUMBER');
+    try {
+      const res = await this.eversendPayments.collectMobileMoney(chargePhone, o.total, `ZANA-ORDER-${o.id}${otp ? '-' + Date.now() % 100000 : ''}`, otp);
+      await this.prisma.order.update({ where: { id: o.id }, data: { momoRef: res.ref } as any });
+      return { ref: res.ref, status: 'pending' };
+    } catch (e: any) {
+      if (!otp && this.eversendPayments.isOtpRequired(e)) {
+        const sent = await this.eversendPayments.requestCollectionOtp(chargePhone);
+        return { otpRequired: true, pinId: sent.pinId, status: 'otp_required' };
+      }
+      console.error('[ORDER] MoMo charge failed:', e?.message);
+      throw new BadRequestException(`MOMO_CHARGE_FAILED: ${e?.message ?? 'unknown'}`);
+    }
+  }
+
   // Poll Eversend for a MoMo order and mark it paid once it settles.
   async checkOrderPayment(orderId: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
@@ -370,9 +400,10 @@ export class OrdersService {
     try {
       const res = await this.eversendPayments.getCollectionStatus(ref);
       if (res.status === 'successful') {
-        await this.prisma.order.update({
-          where: { id: orderId }, data: { paid: true } as any,
+        const claimed = await this.prisma.order.updateMany({
+          where: { id: orderId, paid: false } as any, data: { paid: true } as any,
         });
+        if (claimed.count === 1) await this.notifyOrderPlaced(orderId);
         return { paid: true, status: res.status };
       }
       return { paid: false, status: res.status };

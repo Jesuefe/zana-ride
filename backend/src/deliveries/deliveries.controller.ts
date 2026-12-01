@@ -52,6 +52,14 @@ export class DeliveriesController {
     return this.deliveriesService.findForCustomer(user.sub);
   }
 
+  @Get('payment-request')
+  paymentRequest(@CurrentUser() user: JwtPayload) { return this.deliveriesService.pendingPaymentFor(user.sub); }
+
+  @Post(':id/pay-momo')
+  payMomo(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { phone?: string; otpPinId?: string; otpPin?: string }) {
+    return this.deliveriesService.payDeliveryMomo(id, user.sub, body?.phone, body?.otpPinId && body?.otpPin ? { pinId: body.otpPinId, pin: body.otpPin } : undefined);
+  }
+
   @Get(':id')
   async findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     const delivery = await this.deliveriesService.findById(id);

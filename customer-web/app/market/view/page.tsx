@@ -122,6 +122,7 @@ function MarketContent() {
         paymentMethod,
         promoCode: promoDiscount > 0 ? promoCode.trim() : undefined,
       } as any);
+      if (paymentMethod === 'MOBILE_MONEY') { try { window.dispatchEvent(new Event('zana:check-payment')); } catch {} }
       router.push(`/orders?highlight=${order.id}`);
     } catch (e: any) {
       const msg = e?.message ?? '';

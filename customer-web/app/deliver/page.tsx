@@ -251,6 +251,7 @@ export default function DeliverPage() {
       });
 
       if (paymentMethod === 'MOBILE_MONEY') {
+        try { window.dispatchEvent(new Event('zana:check-payment')); } catch {}
         setAwaitingMomo(true);
         const confirmed = await new Promise<boolean>((resolve) => {
           const interval = setInterval(async () => {
@@ -260,7 +261,7 @@ export default function DeliverPage() {
               if (status === 'failed') { clearInterval(interval); resolve(false); }
             } catch { /* keep polling */ }
           }, 3000);
-          setTimeout(() => { clearInterval(interval); resolve(false); }, 90_000);
+          setTimeout(() => { clearInterval(interval); resolve(false); }, 240_000);
         });
         setAwaitingMomo(false);
         if (!confirmed) {
