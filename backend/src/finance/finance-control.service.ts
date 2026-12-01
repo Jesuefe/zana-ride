@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export const FINANCE_DEFAULTS = {
@@ -36,6 +36,28 @@ export function spreadCostAcrossLines(lines: { productId: string; unitPrice: num
     out.set(l.productId, Math.ceil(share / l.quantity));
   }
   return out;
+}
+
+/**
+ * Server-side cash guard. A driver whose outstanding obligation to Zana (unsettled commission debt)
+ * has reached his limit cannot take more cash jobs; card/mobile-money jobs stay open. Eligibility
+ * returns by itself the moment the debt is paid, because it is computed live from the debt records.
+ */
+export async function assertCashAllowed(prisma: any, driverId: string, paymentMethod: string | null | undefined, amount = 0) {
+  if (String(paymentMethod ?? '').toUpperCase() !== 'CASH') return;
+  const [rows, driver, debts] = await Promise.all([
+    prisma.financeSetting.findMany(),
+    prisma.driver.findUnique({ where: { id: driverId }, select: { cashExposureLimit: true, cashRestricted: true } }),
+    prisma.commissionDebt.findMany({ where: { driverId, paidAt: null }, select: { amount: true, settledAmount: true } }),
+  ]);
+  const cfg: any = { ...FINANCE_DEFAULTS };
+  for (const r of rows) if (r.key in FINANCE_DEFAULTS) cfg[r.key] = r.value;
+  if (driver?.cashRestricted) throw new BadRequestException('CASH_RESTRICTED');
+  const outstanding = debts.reduce((s: number, d: any) => s + Math.max(0, d.amount - (d.settledAmount ?? 0)), 0);
+  const limit = driver?.cashExposureLimit ?? cfg.cashExposureLimit;
+  if (limit > 0 && outstanding >= limit) throw new BadRequestException(`CASH_LIMIT_REACHED:${outstanding}:${limit}`);
+  if (cfg.maxCashPerRide > 0 && amount > cfg.maxCashPerRide) throw new BadRequestException(`CASH_RIDE_TOO_LARGE:${cfg.maxCashPerRide}`);
+  if (cfg.maxOutstandingCashRides > 0 && debts.length >= cfg.maxOutstandingCashRides) throw new BadRequestException(`CASH_LIMIT_REACHED:${outstanding}:${limit}`);
 }
 
 @Injectable()

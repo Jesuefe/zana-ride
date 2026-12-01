@@ -20,6 +20,7 @@ import { startRideAlert, stopRideAlert } from '../lib/rideAlert';
 import { api } from '../lib/api/client';
 import { loadGoogleMaps } from '../lib/mapsLoader';
 import { ZANA_MAP_STYLE } from '../lib/mapStyle';
+import CashLimitBanner from '../components/CashLimitBanner';
 import { useSurgeMap, surgeColour } from '../lib/useSurgeMap';
 
 const TIMEOUT = 20;
@@ -879,6 +880,7 @@ export default function DriverHome() {
         <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-3 mb-4" />
 
         <div className="px-4 space-y-4 pb-24">
+          <CashLimitBanner />
           {/* Vehicle info */}
           <div className="flex items-center gap-3 bg-gray-50 rounded-2xl px-4 py-3">
             <div className="w-12 h-12 rounded-xl bg-zana-primary-light flex items-center justify-center">

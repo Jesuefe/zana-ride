@@ -1,3 +1,4 @@
+import { assertCashAllowed } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { Injectable, NotFoundException, BadRequestException, BadGatewayException, ForbiddenException, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -713,6 +714,8 @@ export class DeliveriesService {
     if (acceptingDriver?.onlineStatus !== 'ONLINE') {
       throw new BadRequestException('You must be online to accept a delivery');
     }
+
+    await assertCashAllowed(this.prisma, driverId, (delivery as any).paymentMethod, Number(delivery.fee ?? 0));
 
     // What is this rider already carrying?
     const held = await this.prisma.delivery.findMany({

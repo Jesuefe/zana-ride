@@ -1,3 +1,4 @@
+import { assertCashAllowed } from '../finance/finance-control.service';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
@@ -304,6 +305,11 @@ export class TripsService {
     if (driver?.onlineStatus !== DriverOnlineStatus.ONLINE) {
       throw new BadRequestException('You must be online to accept a ride');
     }
+
+    // Cash jobs are closed to a driver who already owes Zana up to his limit. Enforced here on the
+    // server so no app version can bypass it.
+    const cashTrip = await this.prisma.trip.findUnique({ where: { id: tripId }, select: { paymentMethod: true, estimatedFare: true } });
+    await assertCashAllowed(this.prisma, driverId, (cashTrip as any)?.paymentMethod, (cashTrip as any)?.estimatedFare ?? 0);
 
     const result = await this.prisma.$transaction(async (tx) => {
       // Acceptance must come from a real, still-live offer. This prevents a

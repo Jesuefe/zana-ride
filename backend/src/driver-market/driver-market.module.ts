@@ -6,10 +6,11 @@ import { GatewayModule } from '../gateway/gateway.module';
 import { EmailModule } from '../email/email.module';
 import { DriverMarketService } from './driver-market.service';
 import { DriverMarketController } from './driver-market.controller';
+import { DriverCashController, AdminCashController } from './cash-controls.controller';
 
 @Module({
   imports: [PrismaModule, WalletModule, FinanceModule, GatewayModule, EmailModule],
-  controllers: [DriverMarketController],
+  controllers: [DriverMarketController, DriverCashController, AdminCashController],
   providers: [DriverMarketService],
   exports: [DriverMarketService],
 })

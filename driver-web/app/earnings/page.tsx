@@ -6,6 +6,7 @@ import { ArrowLeft, TrendingUp, Truck, Car, Wallet, ArrowDownToLine, Loader2, Ch
 import { api } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
 import WithdrawPin, { pinMessage } from '../../components/WithdrawPin';
+import CashLimitBanner from '../../components/CashLimitBanner';
 
 const WITHDRAW_FEE_FALLBACK = 300;
 
@@ -146,6 +147,7 @@ export default function EarningsPage() {
       </div>
 
       <div className="p-4 space-y-4">
+        <CashLimitBanner />
         {/* Available to withdraw is the actual wallet balance. Commission
             and debt settlement are already reflected by the financial
             ledger, so the debt must never be subtracted a second time here. */}
