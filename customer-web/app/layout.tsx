@@ -7,6 +7,7 @@ import BottomNav from "../components/BottomNav";
 import RealtimeNotificationAlert from "../components/RealtimeNotificationAlert";
 import AuthGuard from "../components/AuthGuard";
 import IncomingCallHost from "../components/IncomingCallHost";
+import PaymentRequestHost from "../components/PaymentRequestHost";
 
 export const metadata: Metadata = {
   title: "Zana",
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <BottomNav />
               <RealtimeNotificationAlert />
               <IncomingCallHost />
+              <PaymentRequestHost />
             </AuthGuard>
           </ThemeProvider>
         </LangProvider>

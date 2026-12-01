@@ -26,6 +26,18 @@ export class TripsController {
   ) {}
 
   // Pickup PIN to read to the driver + live share link for this ride.
+  // Customer side of "driver requests payment"
+  @Get('payment-request')
+  paymentRequest(@CurrentUser() user: JwtPayload) { return this.tripsService.pendingPaymentFor(user.sub); }
+
+  @Post(':id/pay-momo')
+  payMomo(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { phone?: string; otpPinId?: string; otpPin?: string }) {
+    return this.tripsService.chargeMomo(id, user.sub, body?.phone, body?.otpPinId && body?.otpPin ? { pinId: body.otpPinId, pin: body.otpPin } : undefined, true);
+  }
+
+  @Get(':id/momo-status')
+  customerMomoStatus(@Param('id') id: string) { return this.tripsService.checkMomoStatus(id); }
+
   @Get(':id/safety')
   safetyInfo(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.safety.safetyFor(id, user.sub);
@@ -184,6 +196,12 @@ export class DriverTripsController {
       throw new ForbiddenException('This ride is not assigned to you');
     }
     return this.tripsService.updateStatus(id, TripStatus.RIDE_COMPLETED);
+  }
+
+  // Driver asks the customer to pay: opens a payment screen in the customer's app
+  @Post(':id/request-payment')
+  requestPayment(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.tripsService.requestPayment(id, user.sub);
   }
 
   // Driver triggers the MoMo prompt — phone can be corrected before sending

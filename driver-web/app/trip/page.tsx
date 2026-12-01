@@ -281,43 +281,31 @@ function TripContent() {
     router.replace('/');
   };
 
+  // The driver only asks. The customer pays inside their own Zana app (own number, own code, own MoMo approval).
   const sendMomoPrompt = async () => {
     if (!trip) return;
     setMomoState('sending');
     setMomoError('');
     try {
-      const res = await api.post<any>(`/driver/rides/${trip.id}/momo-charge`, {
-        phone: momoPhone,
-        ...(momoOtpId && momoCode ? { otpPinId: momoOtpId, otpPin: momoCode } : {}),
-      });
-      if (res?.otpRequired) {
-        // The customer was texted a code. They read it out and the driver types it in.
-        setMomoOtpId(res.pinId); setMomoCode('');
-        setMomoState('prompt');
-        setMomoError('');
-        return;
-      }
-      setMomoOtpId(''); setMomoCode('');
+      await api.post(`/driver/rides/${trip.id}/request-payment`);
       setMomoState('waiting');
-      // Poll for payment confirmation every 4s, give up after 2 minutes
+      // Check every 4s. The customer may take a few minutes, so wait up to 10.
       let ticks = 0;
       clearInterval(momoPollRef.current);
       momoPollRef.current = setInterval(async () => {
         ticks++;
         try {
-          const res = await api.get<{ status: string; paid: boolean }>(
-            `/driver/rides/${trip.id}/momo-status`
-          );
+          const res = await api.get<{ status: string; paid: boolean }>(`/driver/rides/${trip.id}/momo-status`);
           if (res.paid) {
             clearInterval(momoPollRef.current);
             setMomoState('paid');
             setTimeout(() => router.replace('/'), 2000);
           }
         } catch {}
-        if (ticks > 30) {
+        if (ticks > 150) {
           clearInterval(momoPollRef.current);
           setMomoState('failed');
-          setMomoError(tt('Payment not confirmed. Ask the customer to check their phone.', lang));
+          setMomoError(tt('Payment not confirmed. Ask the customer to check their Zana app, or collect cash.', lang));
         }
       }, 4000);
     } catch (e: any) {
@@ -711,24 +699,9 @@ function TripContent() {
                   </span>
                 </p>
 
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-                  {tt("Customer's MoMo number", lang)}
-                </label>
-                <input
-                  value={momoPhone}
-                  onChange={e => setMomoPhone(e.target.value)}
-                  placeholder="0788123456"
-                  inputMode="tel"
-                  className="w-full mt-2 mb-4 px-4 py-3.5 rounded-2xl border-2 border-gray-100 bg-gray-50 text-base font-semibold focus:border-zana-primary focus:outline-none"
-                />
-
-                {momoOtpId && (
-                  <div className="mb-4">
-                    <p className="text-sm text-gray-600 mb-2">{tt('A code was texted to the customer. Ask them to read it out and type it here.', lang)}</p>
-                    <input value={momoCode} onChange={e => setMomoCode(e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="Code" inputMode="numeric"
-                      className="w-full px-4 py-3.5 rounded-2xl border-2 border-gray-100 bg-gray-50 text-lg font-black tracking-[0.3em] focus:border-zana-primary focus:outline-none" />
-                  </div>
-                )}
+                <div className="mb-4 rounded-2xl bg-gray-50 p-4 text-sm text-gray-600">
+                  {tt('The customer will get a payment screen in their Zana app. They choose their number, enter the code and approve on their phone.', lang)}
+                </div>
 
                 {momoError && (
                   <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">
@@ -736,9 +709,9 @@ function TripContent() {
                   </div>
                 )}
 
-                <button onClick={sendMomoPrompt} disabled={!momoPhone.trim() || (!!momoOtpId && momoCode.length < 4)}
+                <button onClick={sendMomoPrompt}
                   className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl disabled:opacity-40">
-                  {momoOtpId ? tt('Confirm code and charge', lang) : momoState === 'failed' ? tt('Send prompt again', lang) : tt('Send payment request', lang)}
+                  {momoState === 'failed' ? tt('Ask again', lang) : tt('Request payment', lang)}
                 </button>
                 <button onClick={handleCollectCash} disabled={collectingCash}
                   className="w-full text-center text-sm text-gray-400 mt-3 py-1 disabled:opacity-50">
@@ -756,22 +729,18 @@ function TripContent() {
                   <span className="text-3xl">📱</span>
                 </div>
                 <p className="font-black text-lg text-gray-900 mb-1">{tt('Waiting for payment', lang)}</p>
-                <p className="text-sm text-gray-500 text-center mb-1">
-                  {tt('A prompt was sent to', lang)} {momoPhone}
-                </p>
-                <p className="text-xs text-gray-400 text-center mb-5">
-                  {tt('Ask the customer to enter their PIN', lang)}
-                </p>
+                <p className="text-sm text-gray-500 text-center mb-1">{tt('The customer is paying in their Zana app', lang)}</p>
+                <p className="text-xs text-gray-400 text-center mb-5">{tt('This closes by itself when the payment is confirmed', lang)}</p>
                 <div className="w-8 h-8 border-2 border-zana-primary/20 border-t-zana-primary rounded-full animate-spin mb-6" />
 
                 <div className="w-full space-y-2">
                   <button onClick={sendMomoPrompt}
                     className="w-full border-2 border-zana-primary text-zana-primary font-bold py-3 rounded-2xl">
-                    {tt('Send prompt again', lang)}
+                    {tt('Remind customer', lang)}
                   </button>
-                  <button onClick={() => { clearInterval(momoPollRef.current); setMomoState('prompt'); }}
-                    className="w-full text-center text-sm text-gray-400 py-2">
-                    {tt('Use a different number', lang)}
+                  <button onClick={handleCollectCash} disabled={collectingCash}
+                    className="w-full text-center text-sm text-gray-400 py-2 disabled:opacity-50">
+                    {tt('Collect cash instead', lang)}
                   </button>
                 </div>
               </div>

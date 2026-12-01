@@ -284,6 +284,7 @@ model Trip {
   status             TripStatus    @default(REQUESTED)
   paymentMethod      String        @default("CASH")
   momoRef            String?
+  paymentRequestedAt DateTime?
   commissionDebt     Int           @default(0)
   cancelReason       String?
   requestedAt        DateTime      @default(now())

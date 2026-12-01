@@ -1015,7 +1015,31 @@ export class TripsService {
 
 
   // ── MoMo charge — driver triggers on ride complete ────────────────────────
-  async chargeMomo(tripId: string, driverUserId: string, overridePhone?: string, otp?: { pinId: string; pin: string }) {
+  /** The driver asks the customer to pay. The customer's own app opens a payment screen; nothing is charged yet. */
+  async requestPayment(tripId: string, driverUserId: string) {
+    const trip = await this.prisma.trip.findUnique({ where: { id: tripId }, include: { driver: { include: { user: { select: { id: true, firstName: true } } } } } });
+    if (!trip) throw new NotFoundException('Trip not found');
+    if (trip.driver?.user?.id !== driverUserId) throw new ForbiddenException('Not your trip');
+    const fare = (trip as any).customerPayableFare ?? Math.max(0, (trip.finalFare ?? trip.estimatedFare) - ((trip as any).promoDiscount ?? 0));
+    await this.prisma.trip.update({ where: { id: tripId }, data: { paymentRequestedAt: new Date() } as any });
+    this.gateway.sendToUser(trip.customerId, 'payment:requested', { tripId, amount: fare, driverName: trip.driver?.user?.firstName ?? null });
+    return { ok: true, amount: fare };
+  }
+
+  /** The customer's open payment request, if any (so the app can show it even if the live message was missed). */
+  async pendingPaymentFor(customerId: string) {
+    const since = new Date(Date.now() - 60 * 60_000);
+    const trip: any = await this.prisma.trip.findFirst({
+      where: { customerId, paymentRequestedAt: { gte: since } } as any,
+      orderBy: { paymentRequestedAt: 'desc' } as any,
+      include: { customer: { select: { phone: true } }, driver: { include: { user: { select: { firstName: true } } } } },
+    });
+    if (!trip) return null;
+    const fare = trip.customerPayableFare ?? Math.max(0, (trip.finalFare ?? trip.estimatedFare) - (trip.promoDiscount ?? 0));
+    return { tripId: trip.id, amount: fare, phone: trip.customer?.phone ?? '', driverName: trip.driver?.user?.firstName ?? null, momoRef: trip.momoRef ?? null };
+  }
+
+  async chargeMomo(tripId: string, driverUserId: string, overridePhone?: string, otp?: { pinId: string; pin: string }, asCustomer = false) {
     const trip = await this.prisma.trip.findUnique({
       where: { id: tripId },
       include: {
@@ -1024,7 +1048,7 @@ export class TripsService {
       },
     });
     if (!trip) throw new NotFoundException('Trip not found');
-    if (trip.driver?.user?.id !== driverUserId) throw new ForbiddenException('Not your trip');
+    if (asCustomer ? trip.customer?.id !== driverUserId : trip.driver?.user?.id !== driverUserId) throw new ForbiddenException('Not your trip');
 
     const fare = (trip as any).customerPayableFare ?? Math.max(0, (trip.finalFare ?? trip.estimatedFare) - ((trip as any).promoDiscount ?? 0));
     const phone = overridePhone?.trim() || trip.customer?.phone;
@@ -1126,6 +1150,7 @@ export class TripsService {
             .handleTripCompletion(tripId, trip.finalFare ?? trip.estimatedFare, trip.driverId, 'MOBILE_MONEY')
             .catch((e) => console.error('[MOMO] Commission settlement failed:', e?.message));
         }
+        await this.prisma.trip.update({ where: { id: tripId }, data: { paymentRequestedAt: null } as any }).catch(() => {});
         this.gateway.sendToUser(trip.customerId, 'payment:confirmed', { tripId });
         if (trip.driverId) {
           const d = await this.prisma.driver.findUnique({
