@@ -83,6 +83,7 @@ export class PurchaseFloatService implements OnModuleInit {
 
   /** Accept an order and atomically create its one-and-only purchasing allocation. */
   async acceptOrder(userId: string, orderId: string) {
+    throw new ForbiddenException('AGENT_ROLE_RETIRED');
     const { agent, order } = await this.getOrderForAgent(userId, orderId);
     if (!(order as any).paid) throw new BadRequestException('ORDER_NOT_PAID');
     if (!['PENDING', 'CONFIRMED'].includes(order.status)) {

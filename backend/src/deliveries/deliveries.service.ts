@@ -11,6 +11,7 @@ import { haversineKm, estimateDurationMinutes } from '../trips/fare.util';
 import { CommissionDebtService } from '../trips/commission-debt.service';
 import { assertValidDeliveryTransition } from './delivery-state-machine';
 import { FinanceService } from '../finance/finance.service';
+import { DriverMarketService } from '../driver-market/driver-market.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
 // Deliveries are priced on distance like rides, with a multiplier for heavier
@@ -66,6 +67,7 @@ export class DeliveriesService {
     private finance: FinanceService,
     private promos: PromoCodesService,
     private receipts: ReceiptsService,
+    private driverMarket: DriverMarketService,
   ) {}
 
   quote(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, weight: PackageWeight) {
@@ -411,6 +413,9 @@ export class DeliveriesService {
       throw new ForbiddenException('This delivery is not assigned to you');
     }
 
+    // Market runs: the shopping money must be reconciled before the driver leaves the market.
+    await this.driverMarket.assertReadyForPickup(deliveryId);
+
     return this.updateStatus(deliveryId, DeliveryStatus.PICKED_UP);
   }
 
@@ -440,9 +445,18 @@ export class DeliveriesService {
         const driver = await this.prisma.driver.findUnique({ where: { id: delivery.driverId }, include: { user: { include: { wallet: true } } } });
         if (driver?.user?.wallet) await this.prisma.wallet.update({ where: { id: driver.user.wallet.id }, data: { balance: { increment: Number((delivery as any).promoDiscount) } } });
       }
-      await this.commissionDebt
-        .handleDeliveryCompletion(deliveryId, delivery.fee, delivery.driverId, delivery.paymentMethod)
-        .catch((e) => console.error('[DELIVERY] Commission settlement failed:', e?.message));
+      const marketOrder = (delivery as any).orderId
+        ? await this.prisma.order.findUnique({ where: { id: (delivery as any).orderId }, select: { marketId: true, agentId: true } })
+        : null;
+      if (this.driverMarket.isDirectMarketOrder(marketOrder)) {
+        // Market run: delivery pay + markup share go straight to the driver's MoMo, never his wallet.
+        await this.driverMarket.settleRun(deliveryId)
+          .catch((e) => console.error('[DELIVERY] Market run settlement failed:', e?.message));
+      } else {
+        await this.commissionDebt
+          .handleDeliveryCompletion(deliveryId, delivery.fee, delivery.driverId, delivery.paymentMethod)
+          .catch((e) => console.error('[DELIVERY] Commission settlement failed:', e?.message));
+      }
     }
 
     // The old force-set-paid-at-completion fallback that lived here is

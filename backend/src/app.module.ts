@@ -5,6 +5,7 @@ import { RedisModule } from './redis/redis.module';
 import { CommonModule } from './common/common.module';
 import { PushModule } from './push/push.module';
 import { MarketsModule } from './markets/markets.module';
+import { DriverMarketModule } from './driver-market/driver-market.module';
 import { PurchaseFloatModule } from './markets/purchase-float.module';
 import { GatewayModule } from './gateway/gateway.module';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -41,6 +42,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     CommonModule,
     PushModule,
     MarketsModule,
+    DriverMarketModule,
     PurchaseFloatModule,
     GatewayModule,
     ThrottlerModule.forRoot([

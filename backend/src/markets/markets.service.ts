@@ -214,6 +214,7 @@ export class MarketsService {
   }
 
   async markItemUnavailable(userId: string, orderId: string, itemId: string) {
+    throw new ForbiddenException('AGENT_ROLE_RETIRED');
     const agent = await this.requireAgent(userId);
     const order = await this.prisma.order.findFirst({ where: { id: orderId, marketId: agent.marketId! }, include: { customer: { select: { id: true } }, items: true } });
     if (!order) throw new NotFoundException('Order not found in your market');
@@ -367,6 +368,7 @@ export class MarketsService {
     status: string,
     actualPrices?: Record<string, number>,
   ) {
+    throw new ForbiddenException('AGENT_ROLE_RETIRED');
     const agent = await this.requireAgent(userId);
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, marketId: agent.marketId! },

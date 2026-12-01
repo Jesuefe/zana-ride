@@ -96,6 +96,7 @@ export class FinanceService {
         }
         return settlement;
       }
+      if (order.marketId && !order.agentId) return null as any; // direct driver market run: settled to the driver's MoMo
       throw new BadRequestException('ORDER_HAS_NO_SETTLEMENT_OWNER');
     }, { isolationLevel: 'Serializable' });
   }

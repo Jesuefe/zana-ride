@@ -1603,3 +1603,52 @@ model WithdrawalPin {
   updatedAt      DateTime  @updatedAt
   createdAt      DateTime  @default(now())
 }
+
+model DriverPurchaseFund {
+  id               String    @id @default(uuid())
+  orderId          String    @unique
+  deliveryId       String    @unique
+  driverId         String
+  driverUserId     String
+  authorizedAmount Int
+  withdrawnAmount  Int       @default(0)
+  actualSpend      Int?
+  remainingAmount  Int?
+  destinationPhone String
+  payoutRef        String?
+  payoutStatus     String?
+  status           String    @default("AVAILABLE")
+  lastError        String?
+  createdAt        DateTime  @default(now())
+  withdrawnAt      DateTime?
+  reconciledAt     DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([driverId, status])
+}
+
+model DriverMarketSettlement {
+  id                 String    @id @default(uuid())
+  orderId            String    @unique
+  deliveryId         String    @unique
+  driverId           String
+  driverUserId       String
+  markupAmount       Int       @default(0)
+  driverMarkupShare  Int       @default(0)
+  zanaMarkupShare    Int       @default(0)
+  deliveryFee        Int       @default(0)
+  deliveryCommission Int       @default(0)
+  debtsNetted        Int       @default(0)
+  payoutAmount       Int       @default(0)
+  payoutPhone        String?
+  payoutRef          String?
+  status             String    @default("PENDING")
+  attempts           Int       @default(0)
+  lastError          String?
+  createdAt          DateTime  @default(now())
+  paidAt             DateTime?
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([driverId, createdAt])
+}
