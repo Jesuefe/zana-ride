@@ -1015,7 +1015,7 @@ export class TripsService {
 
 
   // ── MoMo charge — driver triggers on ride complete ────────────────────────
-  async chargeMomo(tripId: string, driverUserId: string, overridePhone?: string) {
+  async chargeMomo(tripId: string, driverUserId: string, overridePhone?: string, otp?: { pinId: string; pin: string }) {
     const trip = await this.prisma.trip.findUnique({
       where: { id: tripId },
       include: {
@@ -1031,7 +1031,7 @@ export class TripsService {
     if (!phone) throw new BadRequestException('NO_PHONE_NUMBER');
 
     try {
-      const res = await this.eversendPayments.collectMobileMoney(phone, fare, `ZANA-RIDE-${tripId}`);
+      const res = await this.eversendPayments.collectMobileMoney(phone, fare, `ZANA-RIDE-${tripId}`, otp);
       console.log(`[MOMO] Prompt sent to ${phone} | ${fare} RWF | ref: ${res.ref}`);
 
       // Store ref on trip so we can poll status
@@ -1047,6 +1047,11 @@ export class TripsService {
 
       return { ref: res.ref, status: res.status, amount: fare, phone };
     } catch (e: any) {
+      // Eversend wants the customer to confirm a one-time code first: text it, and let the driver collect it from the customer.
+      if (!otp && this.eversendPayments.isOtpRequired(e)) {
+        const sent = await this.eversendPayments.requestCollectionOtp(phone);
+        return { otpRequired: true, pinId: sent.pinId, status: 'otp_required', amount: fare, phone };
+      }
       console.error('[MOMO] Charge failed:', e?.message);
       throw new BadRequestException(`MOMO_CHARGE_FAILED: ${e?.message ?? 'unknown'}`);
     }

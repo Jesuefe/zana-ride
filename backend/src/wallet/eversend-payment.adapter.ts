@@ -10,9 +10,11 @@ export class EversendPaymentAdapter {
   async getPublicSettings() { return this.eversend.getPublicSettings(); }
   async testConnection() { return this.eversend.testConnection(); }
 
-  async collectMobileMoney(phone: string, amountRwf: number, transactionRef: string) {
-    return this.eversend.cashin(phone, amountRwf, transactionRef);
+  async collectMobileMoney(phone: string, amountRwf: number, transactionRef: string, otp?: { pinId: string; pin: string }) {
+    return this.eversend.cashin(phone, amountRwf, transactionRef, otp);
   }
+  isOtpRequired(err: any) { return this.eversend.isOtpRequired(err); }
+  requestCollectionOtp(phone: string) { return this.eversend.requestCollectionOtp(phone); }
   async getCollectionStatus(ref: string) {
     const txn = await this.eversend.getTransaction(ref);
     return { ref: txn.ref, status: txn.status, raw: txn.raw };

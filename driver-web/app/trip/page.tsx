@@ -92,6 +92,8 @@ function TripContent() {
   useEffect(() => { cancelledNoticeRef.current = cancelledNotice; }, [cancelledNotice]);
   const [momoState, setMomoState] = useState<'idle'|'prompt'|'sending'|'waiting'|'paid'|'failed'>('idle');
   const [momoPhone, setMomoPhone] = useState('');
+  const [momoOtpId, setMomoOtpId] = useState('');
+  const [momoCode, setMomoCode] = useState('');
   const [momoError, setMomoError] = useState('');
   const momoPollRef = useRef<any>(null);
   const [outgoingCallId, setOutgoingCallId] = useState<string | null>(null);
@@ -284,7 +286,18 @@ function TripContent() {
     setMomoState('sending');
     setMomoError('');
     try {
-      await api.post(`/driver/rides/${trip.id}/momo-charge`, { phone: momoPhone });
+      const res = await api.post<any>(`/driver/rides/${trip.id}/momo-charge`, {
+        phone: momoPhone,
+        ...(momoOtpId && momoCode ? { otpPinId: momoOtpId, otpPin: momoCode } : {}),
+      });
+      if (res?.otpRequired) {
+        // The customer was texted a code. They read it out and the driver types it in.
+        setMomoOtpId(res.pinId); setMomoCode('');
+        setMomoState('prompt');
+        setMomoError('');
+        return;
+      }
+      setMomoOtpId(''); setMomoCode('');
       setMomoState('waiting');
       // Poll for payment confirmation every 4s, give up after 2 minutes
       let ticks = 0;
@@ -709,15 +722,23 @@ function TripContent() {
                   className="w-full mt-2 mb-4 px-4 py-3.5 rounded-2xl border-2 border-gray-100 bg-gray-50 text-base font-semibold focus:border-zana-primary focus:outline-none"
                 />
 
+                {momoOtpId && (
+                  <div className="mb-4">
+                    <p className="text-sm text-gray-600 mb-2">{tt('A code was texted to the customer. Ask them to read it out and type it here.', lang)}</p>
+                    <input value={momoCode} onChange={e => setMomoCode(e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="Code" inputMode="numeric"
+                      className="w-full px-4 py-3.5 rounded-2xl border-2 border-gray-100 bg-gray-50 text-lg font-black tracking-[0.3em] focus:border-zana-primary focus:outline-none" />
+                  </div>
+                )}
+
                 {momoError && (
                   <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">
                     <p className="text-xs text-red-700">{momoError}</p>
                   </div>
                 )}
 
-                <button onClick={sendMomoPrompt} disabled={!momoPhone.trim()}
+                <button onClick={sendMomoPrompt} disabled={!momoPhone.trim() || (!!momoOtpId && momoCode.length < 4)}
                   className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl disabled:opacity-40">
-                  {momoState === 'failed' ? tt('Send prompt again', lang) : tt('Send payment request', lang)}
+                  {momoOtpId ? tt('Confirm code and charge', lang) : momoState === 'failed' ? tt('Send prompt again', lang) : tt('Send payment request', lang)}
                 </button>
                 <button onClick={handleCollectCash} disabled={collectingCash}
                   className="w-full text-center text-sm text-gray-400 mt-3 py-1 disabled:opacity-50">

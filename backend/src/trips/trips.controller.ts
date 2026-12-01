@@ -191,9 +191,9 @@ export class DriverTripsController {
   momoCharge(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
-    @Body() body: { phone?: string },
+    @Body() body: { phone?: string; otpPinId?: string; otpPin?: string },
   ) {
-    return this.tripsService.chargeMomo(id, user.sub, body?.phone);
+    return this.tripsService.chargeMomo(id, user.sub, body?.phone, body?.otpPinId && body?.otpPin ? { pinId: body.otpPinId, pin: body.otpPin } : undefined);
   }
 
   @Get(':id/momo-status')
