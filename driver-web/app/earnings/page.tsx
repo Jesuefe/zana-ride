@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, TrendingUp, Truck, Car, Wallet, ArrowDownToLine, Loader2, CheckCircle, AlertCircle, Banknote } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
+import WithdrawPin, { pinMessage } from '../../components/WithdrawPin';
+
+const WITHDRAW_FEE_FALLBACK = 300;
 
 type EarningsSummary = {
   todayEarnings: number;
@@ -27,6 +30,8 @@ export default function EarningsPage() {
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [withdrawPhone, setWithdrawPhone] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawPin, setWithdrawPin] = useState('');
+  const [withdrawFee, setWithdrawFee] = useState(WITHDRAW_FEE_FALLBACK);
   const [withdrawDone, setWithdrawDone] = useState(false);
   const [error, setError] = useState('');
 
@@ -64,22 +69,25 @@ export default function EarningsPage() {
   const handleWithdraw = async () => {
     const amount = Number(withdrawAmount);
     if (!Number.isInteger(amount) || amount < 1) { setError(dt('Enter a valid amount')); return; }
-    if (amount > (data?.walletBalance ?? 0)) { setError(dt('Insufficient balance')); return; }
+    if (amount + withdrawFee > (data?.walletBalance ?? 0)) { setError(dt('Insufficient balance')); return; }
+    if (withdrawPin.length !== 6) { setError('Enter your 6-digit withdrawal PIN'); return; }
     if (!withdrawPhone || withdrawPhone.replace(/\D/g,'').length < 9) { setError(dt('Enter a valid phone number')); return; }
 
     setWithdrawing(true); setError('');
     try {
       await api.post('/wallet/withdraw', {
         amount,
+        pin: withdrawPin,
         phone: `+250${withdrawPhone.replace(/\D/g,'')}`,
       });
+      setWithdrawPin('');
       setWithdrawDone(true);
       setWithdrawAmount('');
       // Refresh balance
       const wallet = await api.get<any>('/wallet/me');
       setData(prev => prev ? { ...prev, walletBalance: wallet.balance } : prev);
     } catch (e: any) {
-      setError(e.message ?? dt('Withdrawal failed. Try again.'));
+      setError(pinMessage(e) ?? e.message ?? dt('Withdrawal failed. Try again.'));
     } finally {
       setWithdrawing(false);
     }
@@ -237,7 +245,7 @@ export default function EarningsPage() {
                   <input
                     value={withdrawAmount}
                     onChange={e => setWithdrawAmount(e.target.value.replace(/\D/g,''))}
-                    placeholder={dt('Min 1,000 RWF')}
+                    placeholder={dt('Amount')}
                     inputMode="numeric"
                     className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
                   />
@@ -255,13 +263,15 @@ export default function EarningsPage() {
                     />
                   </div>
                 </div>
+                <WithdrawPin pin={withdrawPin} setPin={setWithdrawPin} onStatus={s => setWithdrawFee(s.fee)} />
+                <p className="text-xs text-gray-500">{dt('Withdrawal fee')}: <b>{withdrawFee.toLocaleString()} RWF</b>{withdrawAmount ? ` · ${dt('Total taken from wallet')}: ${(Number(withdrawAmount) + withdrawFee).toLocaleString()} RWF` : ''}</p>
               </div>
 
               {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
 
               <button
                 onClick={handleWithdraw}
-                disabled={withdrawing || !withdrawAmount || !withdrawPhone}
+                disabled={withdrawing || !withdrawAmount || !withdrawPhone || withdrawPin.length !== 6}
                 className="w-full mt-4 bg-zana-primary text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-40"
               >
                 {withdrawing ? <Loader2 size={16} className="animate-spin" /> : <ArrowDownToLine size={16} />}

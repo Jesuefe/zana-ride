@@ -3,11 +3,12 @@ import { JwtAuthGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { WalletService } from './wallet.service';
+import { WithdrawalSecurityService } from './withdrawal-security.service';
 
 @Controller('wallet')
 @UseGuards(JwtAuthGuard)
 export class WalletController {
-  constructor(private walletService: WalletService) {}
+  constructor(private walletService: WalletService, private security_: WithdrawalSecurityService) {}
 
   @Get('me')
   me(@CurrentUser() user: JwtPayload) {
@@ -45,14 +46,31 @@ export class WalletController {
   @Post('withdraw')
   async withdraw(
     @CurrentUser() user: JwtPayload,
-    @Body() body: { amount: number },
+    @Body() body: { amount: number; pin?: string },
   ) {
     // Previously accepted an arbitrary destination phone number from the
     // client with no check it belonged to the account — meaning a
     // compromised account could be drained to an attacker's own MoMo
     // number. The service now always withdraws to the account's own
     // registered number, looked up server-side.
-    return this.walletService.withdraw(user.sub, body.amount);
+    return this.walletService.withdraw(user.sub, body.amount, body.pin);
+  }
+
+  // ── Withdrawal PIN (the account holder's own 6-digit PIN) ──
+  @Get('withdrawal-security')
+  security(@CurrentUser() user: JwtPayload) { return this.security_.status(user.sub); }
+
+  @Post('withdrawal-pin')
+  setPin(@CurrentUser() user: JwtPayload, @Body() body: { pin: string; currentPin?: string }) {
+    return this.security_.setPin(user.sub, body.pin, body.currentPin);
+  }
+
+  @Post('withdrawal-pin/reset-request')
+  resetRequest(@CurrentUser() user: JwtPayload) { return this.security_.requestReset(user.sub); }
+
+  @Post('withdrawal-pin/reset-confirm')
+  resetConfirm(@CurrentUser() user: JwtPayload, @Body() body: { code: string; pin: string }) {
+    return this.security_.confirmReset(user.sub, body.code, body.pin);
   }
 
 }

@@ -1,3 +1,5 @@
+import { WithdrawalSecurityService } from './withdrawal-security.service';
+import { FinanceControlService } from '../finance/finance-control.service';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomInt } from 'crypto';
@@ -17,6 +19,8 @@ export class WalletService {
     private redis: RedisService,
     private config: ConfigService,
     private receipts: ReceiptsService,
+    private security: WithdrawalSecurityService,
+    private control: FinanceControlService,
   ) {}
 
 
@@ -354,7 +358,7 @@ export class WalletService {
     return { status: 'pending' };
   }
 
-  async withdraw(userId: string, amount: number) {
+  async withdraw(userId: string, amount: number, pin?: string) {
     const account = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { role: true, phone: true },
@@ -373,7 +377,16 @@ export class WalletService {
 
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
     if (!wallet) throw new NotFoundException('Wallet not found');
-    if (wallet.balance < amount) throw new BadRequestException('Insufficient balance');
+    if ((wallet as any).withdrawalFrozen) throw new BadRequestException('WITHDRAWALS_FROZEN');
+
+    // The account holder proves it is him with his own withdrawal PIN. No admin approval needed.
+    await this.security.verifyOrThrow(userId, pin);
+
+    // Fee charged on top of the amount he asks for (RWF 200 provider cost + RWF 100 Zana margin by default).
+    const cfg = await this.control.getConfig();
+    const fee = Math.max(0, Math.round(cfg.withdrawalFeeTotal));
+    const total = amount + fee;
+    if (wallet.balance < total) throw new BadRequestException(`Insufficient balance:${total}`);
 
     // Protect against double taps/retries that reach the API twice within a
     // short window. The ledger row is still the source of truth; this guard
@@ -381,7 +394,7 @@ export class WalletService {
     const recent = await this.prisma.walletTransaction.findFirst({
       where: {
         walletId: wallet.id,
-        amount: -amount,
+        amount: -total,
         status: WalletTransactionStatus.PENDING,
         createdAt: { gte: new Date(Date.now() - 30_000) },
       },
@@ -422,8 +435,8 @@ export class WalletService {
     // requests racing each other serialize here rather than both reading
     // the same starting balance and both succeeding.
     const debited = await this.prisma.wallet.updateMany({
-      where: { userId, balance: { gte: amount } },
-      data: { balance: { decrement: amount } },
+      where: { userId, balance: { gte: total } },
+      data: { balance: { decrement: total } },
     });
     if (debited.count === 0) {
       throw new BadRequestException('Insufficient balance');
@@ -439,7 +452,8 @@ export class WalletService {
       const wtx = await this.prisma.walletTransaction.create({
         data: {
           walletId: wallet.id,
-          amount: -amount,
+          amount: -total,
+          fee,
           balanceBefore,
           balanceAfter,
           status: WalletTransactionStatus.PENDING,
@@ -449,6 +463,7 @@ export class WalletService {
         } as any,
       });
       this.receipts.walletNotice(wtx.id, 'withdraw_requested');
+      await this.control.audit(userId, 'WALLET_WITHDRAWAL', 'WalletTransaction', wtx.id, null, { amount, fee, phone, ref: result?.ref });
 
       console.log(
         `[WITHDRAW] ${amount} RWF to ${phone} via Eversend | ref ${result?.ref}`,
@@ -465,7 +480,7 @@ export class WalletService {
       // stale snapshot would silently erase any other wallet activity that
       // landed during the network round trip to the payment provider.
       await this.prisma.wallet.update({
-        where: { userId }, data: { balance: { increment: amount } },
+        where: { userId }, data: { balance: { increment: total } },
       });
       throw new BadRequestException(err?.message ?? 'Withdrawal failed — please try again');
     }

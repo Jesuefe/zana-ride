@@ -6,11 +6,14 @@ import { EversendService } from './eversend.service';
 import { EversendPaymentAdapter } from './eversend-payment.adapter';
 import { ReconcileService } from './reconcile.service';
 import { EmailModule } from '../email/email.module';
+import { FinanceModule } from '../finance/finance.module';
+import { WithdrawalSecurityService } from './withdrawal-security.service';
+import { AdminWithdrawalController } from './admin-withdrawal.controller';
 
 @Module({
-  imports: [GatewayModule, EmailModule],
-  controllers: [WalletController],
-  providers: [WalletService, EversendPaymentAdapter, EversendService, ReconcileService],
-  exports: [WalletService, EversendService],
+  imports: [GatewayModule, EmailModule, FinanceModule],
+  controllers: [WalletController, AdminWithdrawalController],
+  providers: [WithdrawalSecurityService, WalletService, EversendPaymentAdapter, EversendService, ReconcileService],
+  exports: [WalletService, EversendService, WithdrawalSecurityService],
 })
 export class WalletModule {}

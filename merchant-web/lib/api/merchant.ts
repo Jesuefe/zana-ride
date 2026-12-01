@@ -56,8 +56,8 @@ export async function verifyMerchantPayoutOtp(code: string) {
   return api.post<MerchantPayoutAccount>('/merchant/wallet/payout-account/verify-otp', { code });
 }
 
-export async function withdrawWallet(amount: number) {
-  return api.post<{ ok?: boolean; status?: string; reference?: string }>('/wallet/withdraw', { amount });
+export async function withdrawWallet(amount: number, pin?: string) {
+  return api.post<{ ok?: boolean; status?: string; reference?: string }>('/wallet/withdraw', { amount, pin });
 }
 
 export type PackageWeight = 'UNDER_1KG' | 'KG_1_TO_5' | 'KG_5_TO_10' | 'KG_10_TO_20' | 'OVER_20KG';

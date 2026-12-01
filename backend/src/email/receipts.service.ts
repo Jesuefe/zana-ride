@@ -60,7 +60,8 @@ export class ReceiptsService {
       if (!wallet || !user?.email) return;
       if (!(await this.once(`wallet:${tx.id}:${kind}`))) return;
 
-      const amount = Math.abs(tx.amount);
+      const fee = Number((tx as any).fee ?? 0);
+      const amount = Math.abs(tx.amount) - (kind.startsWith('withdraw') ? fee : 0);
       const hi = `Hi${user.firstName ? ' ' + user.firstName : ''},`;
       const phoneMatch = String(tx.reference ?? '').match(/\+?\d{9,15}/);
       const phone = phoneMatch ? phoneMatch[0].replace(/^(.{4}).*(.{3})$/, '$1•••$2') : '';
@@ -68,6 +69,7 @@ export class ReceiptsService {
         { label: kind.startsWith('withdraw') ? 'Withdrawal' : 'Top-up', value: rwf(amount), strong: true },
       ];
       if (phone && kind.startsWith('withdraw')) rows.push({ label: 'To mobile money number', value: phone });
+      if (fee > 0 && kind.startsWith('withdraw')) rows.push({ label: 'Withdrawal fee', value: rwf(fee) });
       rows.push({ label: 'Wallet balance now', value: rwf(wallet.balance) });
       rows.push({ label: 'Date', value: kigali(new Date()) });
       rows.push({ label: 'Reference', value: ref('ZW', tx.id), muted: true });

@@ -5,6 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, Loader2, Check, X } from 'lucide-react';
 import { useLang } from '../../lib/LangContext';
 import Topbar from '../../components/Topbar';
 import { fetchWallet, ApiWallet, withdrawWallet, fetchMerchantPayoutAccount, requestMerchantPayoutOtp, verifyMerchantPayoutOtp, MerchantPayoutAccount } from '../../lib/api/merchant';
+import WithdrawPin, { pinMessage } from '../../components/WithdrawPin';
 
 export default function WalletPage() { const {t}=useLang();
   const [wallet, setWallet] = useState<ApiWallet | null>(null);
@@ -12,6 +13,8 @@ export default function WalletPage() { const {t}=useLang();
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [amount, setAmount] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
+  const [pin, setPin] = useState('');
+  const [fee, setFee] = useState(300);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [payout, setPayout] = useState<MerchantPayoutAccount | null>(null);
@@ -29,16 +32,17 @@ export default function WalletPage() { const {t}=useLang();
     const amt = Number(amount);
     if (!Number.isInteger(amt) || amt < 1) { setError('Enter a valid amount.'); return; }
     if (!payout?.locked) { setError('Verify your payout account before withdrawing.'); return; }
-    if (amt > (wallet?.balance ?? 0)) { setError(t('Insufficient balance')); return; }
+    if (amt + fee > (wallet?.balance ?? 0)) { setError(t('Insufficient balance')); return; }
+    if (pin.length !== 6) { setError('Enter your 6-digit withdrawal PIN.'); return; }
     
     setWithdrawing(true); setError('');
     try {
-      await withdrawWallet(amt);
+      await withdrawWallet(amt, pin); setPin('');
       setSuccess(`${amt.toLocaleString()} RWF withdrawal submitted`);
       setAmount(''); setShowWithdraw(false);
       load();
     } catch (e: any) {
-      setError(e.message ?? t('Withdrawal failed'));
+      setError(pinMessage(e) ?? e.message ?? t('Withdrawal failed'));
     } finally { setWithdrawing(false); }
   };
 
@@ -92,11 +96,12 @@ export default function WalletPage() { const {t}=useLang();
       </div>
       {showWithdraw && <div className="fixed inset-0 z-50 flex items-end bg-black/50"><div className="w-full bg-white rounded-t-3xl p-6">
         <div className="flex items-center justify-between mb-5"><h2 className="font-black text-lg text-gray-900">{t('Withdraw Funds')}</h2><button onClick={() => { setShowWithdraw(false); setError(''); }}><X size={20} className="text-gray-400" /></button></div>
-        <p className="text-xs text-gray-400 mb-4">Available: <strong>{(wallet?.balance ?? 0).toLocaleString()} RWF</strong> · Minimum: 1,000 RWF</p>
+        <p className="text-xs text-gray-400 mb-4">Available: <strong>{(wallet?.balance ?? 0).toLocaleString()} RWF</strong> · Fee: {fee.toLocaleString()} RWF per withdrawal</p>
         <div className="space-y-3">
           <div><label className="text-xs font-semibold text-gray-500 block mb-1.5">{t('Amount (RWF)')}</label><input value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g,''))} placeholder="e.g. 5000" inputMode="numeric" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-zana-primary/30" /></div>
+          <WithdrawPin pin={pin} setPin={setPin} onStatus={st => setFee(st.fee)} />
           {error && <p className="text-xs text-red-600">{error}</p>}
-          <button onClick={handleWithdraw} disabled={withdrawing} className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl disabled:opacity-40 flex items-center justify-center gap-2">{withdrawing ? <><Loader2 size={16} className="animate-spin" /> {t('Processing...')}</> : 'Withdraw'}</button>
+          <button onClick={handleWithdraw} disabled={withdrawing || pin.length !== 6} className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl disabled:opacity-40 flex items-center justify-center gap-2">{withdrawing ? <><Loader2 size={16} className="animate-spin" /> {t('Processing...')}</> : 'Withdraw'}</button>
         </div>
       </div></div>}
     </>
