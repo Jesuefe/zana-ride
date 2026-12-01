@@ -2,13 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, TrendingUp, Truck, Car, Wallet, ArrowDownToLine, Loader2, CheckCircle, AlertCircle, Banknote } from 'lucide-react';
+import Link from 'next/link';
+import { TrendingUp, Truck, Car, Wallet, ArrowDownToLine, Loader2, CheckCircle, AlertCircle, Banknote, History, ShieldCheck, ChevronRight } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
-import WithdrawPin, { pinMessage } from '../../components/WithdrawPin';
+import WithdrawSheet from '../../components/WithdrawSheet';
 import CashLimitBanner from '../../components/CashLimitBanner';
-
-const WITHDRAW_FEE_FALLBACK = 300;
 
 type EarningsSummary = {
   todayEarnings: number;
@@ -28,13 +27,8 @@ export default function EarningsPage() {
   const { dt } = useLang();
   const router = useRouter();
   const [data, setData] = useState<EarningsSummary | null>(null);
-  const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [withdrawPhone, setWithdrawPhone] = useState('');
-  const [withdrawing, setWithdrawing] = useState(false);
-  const [withdrawPin, setWithdrawPin] = useState('');
-  const [withdrawFee, setWithdrawFee] = useState(WITHDRAW_FEE_FALLBACK);
-  const [withdrawDone, setWithdrawDone] = useState(false);
-  const [error, setError] = useState('');
+  const [showWithdraw, setShowWithdraw] = useState(false);
+  const [recent, setRecent] = useState<any[]>([]);
 
   // Pay Debt Now — mirrors the exact same initiate/poll pattern already
   // proven on the customer app's MoMo top-up flow.
@@ -42,6 +36,9 @@ export default function EarningsPage() {
   const [settleStage, setSettleStage] = useState<'form' | 'waiting' | 'success' | 'failed'>('form');
   const [settlePhone, setSettlePhone] = useState('');
   const [settleError, setSettleError] = useState('');
+  const [otpPinId, setOtpPinId] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [needOtp, setNeedOtp] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -67,32 +64,12 @@ export default function EarningsPage() {
     }).catch(() => {});
   }, []);
 
-  const handleWithdraw = async () => {
-    const amount = Number(withdrawAmount);
-    if (!Number.isInteger(amount) || amount < 1) { setError(dt('Enter a valid amount')); return; }
-    if (amount + withdrawFee > (data?.walletBalance ?? 0)) { setError(dt('Insufficient balance')); return; }
-    if (withdrawPin.length !== 6) { setError('Enter your 6-digit withdrawal PIN'); return; }
-    if (!withdrawPhone || withdrawPhone.replace(/\D/g,'').length < 9) { setError(dt('Enter a valid phone number')); return; }
-
-    setWithdrawing(true); setError('');
-    try {
-      await api.post('/wallet/withdraw', {
-        amount,
-        pin: withdrawPin,
-        phone: `+250${withdrawPhone.replace(/\D/g,'')}`,
-      });
-      setWithdrawPin('');
-      setWithdrawDone(true);
-      setWithdrawAmount('');
-      // Refresh balance
-      const wallet = await api.get<any>('/wallet/me');
-      setData(prev => prev ? { ...prev, walletBalance: wallet.balance } : prev);
-    } catch (e: any) {
-      setError(pinMessage(e) ?? e.message ?? dt('Withdrawal failed. Try again.'));
-    } finally {
-      setWithdrawing(false);
-    }
+  const refreshBalance = async () => {
+    const wallet = await api.get<any>('/wallet/me').catch(() => null);
+    if (wallet) setData(prev => prev ? { ...prev, walletBalance: wallet.balance, netBalance: wallet.balance } : prev);
+    api.get<any[]>('/wallet/history?limit=5').then(setRecent).catch(() => {});
   };
+  useEffect(() => { api.get<any[]>('/wallet/history?limit=5').then(setRecent).catch(() => {}); }, []);
 
   const fmt = (n: number) => `${n.toLocaleString()} RWF`;
 
@@ -102,9 +79,16 @@ export default function EarningsPage() {
       setSettleError(dt('Enter a valid phone number')); return;
     }
     try {
-      const { ref } = await api.post<{ ref: string }>('/wallet/settle-debt', {
+      const res = await api.post<any>('/wallet/settle-debt', {
         phone: `+250${settlePhone.replace(/\D/g,'')}`,
+        ...(needOtp && otpCode ? { otpPinId, otpPin: otpCode } : {}),
       });
+      if (res?.otpRequired) {
+        setOtpPinId(res.pinId); setNeedOtp(true); setOtpCode('');
+        setSettleError(dt('Enter the code sent to your phone to confirm.'));
+        return;
+      }
+      const ref = res.ref as string;
       setSettleStage('waiting');
 
       const interval = setInterval(async () => {
@@ -112,8 +96,6 @@ export default function EarningsPage() {
         if (status.status === 'completed') {
           clearInterval(interval);
           setSettleStage('success');
-          // Refresh the real numbers rather than guess what changed —
-          // the backend is the only source of truth for what's still due.
           const earnings = await api.get<any>('/driver/earnings');
           setData(prev => prev ? {
             ...prev,
@@ -135,155 +117,103 @@ export default function EarningsPage() {
     setSettleStage('form');
     setSettlePhone('');
     setSettleError('');
+    setNeedOtp(false); setOtpPinId(''); setOtpCode('');
   };
 
+  const bal = data?.walletBalance ?? 0;
+  const owe = data?.zanaDue ?? 0;
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-8">
-      {/* Header */}
-      <div className="bg-zana-primary-dark px-4 pt-12 pb-6">
+    <div className="min-h-screen bg-gray-50 pb-10">
+      <div className="bg-zana-primary-dark px-4 pt-12 pb-16">
         <button onClick={() => router.back()} className="text-white/70 text-sm mb-4">{dt("← Back")}</button>
-        <h1 className="text-white text-xl font-bold">{dt("Earnings & Wallet")}</h1>
-        <p className="text-white/60 text-xs mt-1">{dt("Zana commission is recorded on each completed transaction")}</p>
+        <p className="text-white/60 text-xs">{dt('Available to withdraw')}</p>
+        <p className="text-white text-4xl font-black tracking-tight mt-1">{data ? fmt(bal) : '…'}</p>
+        <p className="text-white/50 text-[11px] mt-1">{dt('Your Zana wallet. Market-run pay goes straight to your MoMo.')}</p>
       </div>
 
-      <div className="p-4 space-y-4">
-        <CashLimitBanner />
-        {/* Available to withdraw is the actual wallet balance. Commission
-            and debt settlement are already reflected by the financial
-            ledger, so the debt must never be subtracted a second time here. */}
-        <div className={`rounded-2xl p-5 text-white ${data && data.netBalance < 0 ? 'bg-amber-600' : 'bg-zana-primary'}`}>
-          <div className="flex items-center gap-2 mb-1">
-            <Wallet size={16} className="text-white/70" />
-            <p className="text-white/70 text-xs">{dt('Available to withdraw')}</p>
-          </div>
-          <p className="text-3xl font-bold">{data ? fmt(data.netBalance) : '…'}</p>
-          {data && data.zanaDue > 0 ? (
-            <p className="text-white/70 text-xs mt-1">
-              {fmt(data.zanaDue)} {dt('commission due from cash transactions')}
-            </p>
-          ) : (
-            <p className="text-white/60 text-xs mt-1">{dt('Actual wallet balance after recorded settlements')}</p>
-          )}
-          {data && data.zanaDue > 0 && (
-            <button
-              onClick={() => setShowSettle(true)}
-              className="w-full mt-3 bg-white text-amber-700 font-semibold py-2.5 rounded-xl text-sm"
-            >{dt("Pay now with MoMo")}</button>
-          )}
+      <div className="px-4 -mt-10 space-y-4">
+        <div className="bg-white rounded-2xl shadow-sm p-3 grid grid-cols-3 gap-2">
+          <button onClick={() => setShowWithdraw(true)} className="flex flex-col items-center gap-1.5 py-2 rounded-xl active:bg-gray-50">
+            <span className="w-11 h-11 rounded-full bg-zana-primary text-white flex items-center justify-center"><ArrowDownToLine size={20} /></span>
+            <span className="text-xs font-semibold text-gray-800">{dt('Withdraw')}</span>
+          </button>
+          <Link href="/earnings/history" className="flex flex-col items-center gap-1.5 py-2 rounded-xl active:bg-gray-50">
+            <span className="w-11 h-11 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center"><History size={20} /></span>
+            <span className="text-xs font-semibold text-gray-800">{dt('History')}</span>
+          </Link>
+          <Link href="/earnings/security" className="flex flex-col items-center gap-1.5 py-2 rounded-xl active:bg-gray-50">
+            <span className="w-11 h-11 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center"><ShieldCheck size={20} /></span>
+            <span className="text-xs font-semibold text-gray-800">{dt('PIN & safety')}</span>
+          </Link>
         </div>
 
-        {/* Earnings grid */}
+        <CashLimitBanner />
+
+        {owe > 0 && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
+            <p className="text-xs text-amber-700 font-semibold">{dt('Commission due from cash jobs')}</p>
+            <p className="text-2xl font-black text-amber-800 mt-0.5">{fmt(owe)}</p>
+            <button onClick={() => setShowSettle(true)} className="w-full mt-3 bg-amber-600 text-white font-semibold py-2.5 rounded-xl text-sm">{dt('Pay now with MoMo')}</button>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           {[
-            { label: dt("Today's net earnings"), value: data?.todayEarnings, icon: TrendingUp, color: 'text-green-600' },
-            { label: dt('Cash collected today'), value: data?.cashCollectedToday, icon: Banknote, color: 'text-amber-600' },
-            { label: dt('This week net earnings'), value: data?.weekEarnings, icon: TrendingUp, color: 'text-blue-600' },
-            { label: dt('Lifetime net earnings'), value: data?.totalEarnings, icon: TrendingUp, color: 'text-zana-primary' },
-          ].map(({ label, value, icon: Icon, color }) => (
-            <div key={label} className="bg-white rounded-xl p-4 shadow-sm">
-              <Icon size={16} className={`${color} mb-2`} />
-              <p className="text-lg font-bold text-gray-900">{value !== undefined ? fmt(value) : '…'}</p>
+            { label: dt('Today'), value: data?.todayEarnings, icon: TrendingUp, bg: 'bg-green-50', color: 'text-green-600' },
+            { label: dt('This week'), value: data?.weekEarnings, icon: TrendingUp, bg: 'bg-blue-50', color: 'text-blue-600' },
+            { label: dt('Cash today'), value: data?.cashCollectedToday, icon: Banknote, bg: 'bg-amber-50', color: 'text-amber-600' },
+            { label: dt('All time'), value: data?.totalEarnings, icon: Wallet, bg: 'bg-gray-100', color: 'text-gray-600' },
+          ].map(({ label, value, icon: Icon, bg, color }) => (
+            <div key={label} className="bg-white rounded-2xl p-4 shadow-sm">
+              <span className={`w-8 h-8 rounded-full ${bg} ${color} flex items-center justify-center mb-2`}><Icon size={15} /></span>
+              <p className="text-lg font-black text-gray-900">{value !== undefined ? fmt(value) : '…'}</p>
               <p className="text-xs text-gray-500">{label}</p>
             </div>
           ))}
         </div>
 
-        {/* Commission/debt activity — this is separate from the driver's
-            wallet balance and is never deducted a second time here. */}
+        <div className="bg-white rounded-2xl p-4 shadow-sm flex gap-8">
+          <div className="flex items-center gap-2"><Car size={18} className="text-zana-primary" /><div><p className="text-lg font-black text-gray-900">{data?.totalTrips ?? '…'}</p><p className="text-xs text-gray-500">{dt('Rides')}</p></div></div>
+          <div className="flex items-center gap-2"><Truck size={18} className="text-amber-500" /><div><p className="text-lg font-black text-gray-900">{data?.totalDeliveries ?? '…'}</p><p className="text-xs text-gray-500">{dt('Deliveries')}</p></div></div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <p className="font-semibold text-gray-900">{dt('Recent activity')}</p>
+            <Link href="/earnings/history" className="text-xs font-semibold text-zana-primary flex items-center">{dt('See all')}<ChevronRight size={14} /></Link>
+          </div>
+          {recent.length === 0 ? <p className="text-sm text-gray-400">{dt('Nothing yet')}</p> : (
+            <div className="space-y-3">
+              {recent.map((t: any) => (
+                <div key={t.id} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-900 truncate">{t.description || (t.amount > 0 ? dt('Credit') : dt('Debit'))}</p>
+                    <p className="text-[11px] text-gray-400">{new Date(t.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</p>
+                  </div>
+                  <p className={`text-sm font-bold shrink-0 ${t.amount > 0 ? 'text-green-600' : 'text-gray-800'}`}>{t.amount > 0 ? '+' : ''}{Number(t.amount).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {data && data.recentDebts.length > 0 && (
-          <div className="bg-white rounded-xl p-4 shadow-sm">
+          <div className="bg-white rounded-2xl p-4 shadow-sm">
             <p className="font-semibold text-gray-900 mb-3">{dt("Recent Zana due")}</p>
             <div className="space-y-2.5">
               {data.recentDebts.map(d => (
                 <div key={d.id} className="flex items-center justify-between">
-                  <p className="text-xs text-gray-500">
-                    {new Date(d.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                  </p>
+                  <p className="text-xs text-gray-500">{new Date(d.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
                   <p className="text-sm font-semibold text-amber-700">+{fmt(d.amount)}</p>
                 </div>
               ))}
             </div>
           </div>
         )}
-
-        {/* Trip stats */}
-        <div className="bg-white rounded-xl p-4 shadow-sm">
-          <p className="font-semibold text-gray-900 mb-3">{dt("Activity")}</p>
-          <div className="flex gap-6">
-            <div className="flex items-center gap-2">
-              <Car size={16} className="text-zana-primary" />
-              <div>
-                <p className="text-lg font-bold text-gray-900">{data?.totalTrips ?? '…'}</p>
-                <p className="text-xs text-gray-500">{dt("Rides")}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Truck size={16} className="text-amber-500" />
-              <div>
-                <p className="text-lg font-bold text-gray-900">{data?.totalDeliveries ?? '…'}</p>
-                <p className="text-xs text-gray-500">{dt("Deliveries")}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Withdrawal */}
-        <div className="bg-white rounded-xl p-4 shadow-sm">
-          <div className="flex items-center gap-2 mb-4">
-            <ArrowDownToLine size={18} className="text-zana-primary" />
-            <p className="font-semibold text-gray-900">{dt("Withdraw to Mobile Money")}</p>
-          </div>
-
-          {withdrawDone ? (
-            <div className="flex items-center gap-2 text-green-600 bg-green-50 rounded-lg px-4 py-3">
-              <CheckCircle size={18} />
-              <p className="text-sm font-semibold">{dt("Withdrawal sent! Check your phone.")}</p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-medium text-gray-500 block mb-1">{dt("Amount (RWF)")}</label>
-                  <input
-                    value={withdrawAmount}
-                    onChange={e => setWithdrawAmount(e.target.value.replace(/\D/g,''))}
-                    placeholder={dt('Amount')}
-                    inputMode="numeric"
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-500 block mb-1">{dt("MTN / Airtel number")}</label>
-                  <div className="flex gap-2">
-                    <div className="border border-gray-200 rounded-lg px-3 flex items-center text-sm text-gray-500">+250</div>
-                    <input
-                      value={withdrawPhone}
-                      onChange={e => setWithdrawPhone(e.target.value.replace(/\D/g,'').slice(0,9))}
-                      placeholder={dt('788 123 456')}
-                      inputMode="numeric"
-                      className="flex-1 border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
-                    />
-                  </div>
-                </div>
-                <WithdrawPin pin={withdrawPin} setPin={setWithdrawPin} onStatus={s => setWithdrawFee(s.fee)} />
-                <p className="text-xs text-gray-500">{dt('Withdrawal fee')}: <b>{withdrawFee.toLocaleString()} RWF</b>{withdrawAmount ? ` · ${dt('Total taken from wallet')}: ${(Number(withdrawAmount) + withdrawFee).toLocaleString()} RWF` : ''}</p>
-              </div>
-
-              {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
-
-              <button
-                onClick={handleWithdraw}
-                disabled={withdrawing || !withdrawAmount || !withdrawPhone || withdrawPin.length !== 6}
-                className="w-full mt-4 bg-zana-primary text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-40"
-              >
-                {withdrawing ? <Loader2 size={16} className="animate-spin" /> : <ArrowDownToLine size={16} />}
-                {withdrawing ? dt('Processing…') : dt('Withdraw')}
-              </button>
-              <p className="text-[11px] text-gray-400 text-center mt-2">{dt("Withdrawals are processed via MoMo")}</p>
-            </>
-          )}
-        </div>
       </div>
+
+      {showWithdraw && <WithdrawSheet balance={bal} onClose={() => setShowWithdraw(false)} onDone={refreshBalance} />}
 
       {/* Pay Debt Now — same real, confirmed-through-provider flow as
           withdrawal and top-up, never a driver just claiming they paid. */}
@@ -309,10 +239,14 @@ export default function EarningsPage() {
                     className="flex-1 border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30"
                   />
                 </div>
+                {needOtp && (
+                  <input value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/\D/g,'').slice(0,8))} inputMode="numeric" placeholder={dt('Code from SMS')}
+                    className="mt-3 w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+                )}
                 {settleError && <p className="text-xs text-red-600 mt-2">{settleError}</p>}
                 <button
                   onClick={handleStartSettle}
-                  disabled={!settlePhone}
+                  disabled={!settlePhone || (needOtp && !otpCode)}
                   className="w-full mt-4 bg-amber-600 text-white font-semibold py-3 rounded-xl disabled:opacity-40"
                 >{dt("Pay now")}</button>
               </>

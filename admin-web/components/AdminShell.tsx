@@ -43,6 +43,7 @@ const SENIOR_NAV = [
   { label: 'Media Library', href: '/dashboard/media', icon: ImageIcon, group: 'Commerce' },
   { label: 'Financial Overview', href: '/dashboard/finance-flow', icon: DollarSign, group: 'Finance & system' },
   { label: 'Cash & Withdrawal Controls', href: '/dashboard/cash-controls', icon: ShieldCheck, group: 'Finance & system' },
+  { label: 'Top-up Refunds', href: '/dashboard/topup-refunds', icon: DollarSign, group: 'Finance & system' },
   { label: 'Financial', href: '/dashboard/financial', icon: DollarSign, group: 'Finance & system' },
   { label: 'Zana Impact Funds', href: '/dashboard/impact-funds', icon: HeartHandshake, group: 'Finance & system' },
   { label: 'Reconciliation', href: '/dashboard/financial/reconciliation', icon: Activity, group: 'Finance & system' },

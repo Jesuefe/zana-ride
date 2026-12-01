@@ -108,6 +108,7 @@ export default function WalletPage() {
           >
             <Plus size={16} /> {t('Top Up')}
           </button>
+          <a href="/wallet/refunds" className="mt-3 block text-center text-xs font-semibold text-white/80 underline">{t('Refund a top-up')}</a>
         </div>
       </div>
 
