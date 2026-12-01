@@ -164,6 +164,10 @@ export class DriverMarketService {
       const res = await this.eversend.cashout(driver.user.phone, amount, `FLOAT${fund.id}`);
       await this.prisma.driverPurchaseFund.update({ where: { id: fund.id }, data: { status: 'WITHDRAWN', withdrawnAmount: amount, withdrawnAt: new Date(), payoutRef: res.ref, payoutStatus: res.status } });
       await this.control.audit(userId, 'MARKET_FLOAT_PAID', 'DriverPurchaseFund', fund.id, null, { amount, phone: driver.user.phone, ref: res.ref });
+      const masked = String(driver.user.phone).replace(/^(.{4}).*(.{3})$/, '$1•••$2');
+      void this.notifyDriverMoney(userId, `Shopping money sent · ${amount.toLocaleString()} RWF`, [
+        { label: 'Amount', value: `${amount.toLocaleString()} RWF` }, { label: 'Sent to', value: masked }, { label: 'Reference', value: String(res.ref) },
+      ], `we sent ${amount.toLocaleString()} RWF of shopping money to your mobile money ${masked}. Use it only for the customer's goods.`);
     } catch (e: any) {
       await this.prisma.driverPurchaseFund.update({ where: { id: fund.id }, data: { status: 'AVAILABLE', lastError: String(e?.message ?? e).slice(0, 300) } });
       await this.maybeAlertLowBalance(e, `Shopping-money payout of RWF ${amount} for order ${order.id}`);
@@ -225,6 +229,17 @@ export class DriverMarketService {
   }
 
   // ── Settlement at delivery: earnings go straight to the driver's MoMo ───
+  /** Proof of money for the driver: a push notification now, plus an email receipt with the reference. */
+  private async notifyDriverMoney(userId: string, title: string, lines: { label: string; value: string }[], pushBody: string) {
+    await this.push.sendToUser(userId, { title, body: pushBody }, { type: 'DRIVER_MONEY' }).catch(() => {});
+    try {
+      const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, firstName: true } });
+      if (!u?.email) return;
+      const rows = lines.map(l => `<tr><td style="padding:6px 0;color:#6b7280">${l.label}</td><td style="padding:6px 0;text-align:right;font-weight:700">${l.value}</td></tr>`).join('');
+      await this.email.send(u.email, title, `<div style="font-family:Arial,sans-serif;max-width:480px"><h2 style="margin:0 0 8px">${title}</h2><p>Hi${u.firstName ? ' ' + u.firstName : ''}, ${pushBody}</p><table style="width:100%;border-top:1px solid #e5e7eb;margin-top:12px">${rows}</table><p style="color:#6b7280;font-size:12px">Zana · keep this email as your proof of payment.</p></div>`);
+    } catch { /* receipts never block money */ }
+  }
+
   async settleRun(deliveryId: string) {
     const delivery = await this.prisma.delivery.findUnique({ where: { id: deliveryId } });
     if (!delivery?.orderId || !delivery.driverId) return null;
@@ -283,6 +298,7 @@ export class DriverMarketService {
   }
 
   private async creditToWallet(id: string) {
+    const out: { v?: { userId: string; amount: number; balance: number; orderId: string } } = {};
     await this.prisma.$transaction(async tx => {
       const claim = await tx.driverMarketSettlement.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'PAID', paidAt: new Date(), payoutRef: `WALLET:${id}` } });
       if (claim.count !== 1) return;
@@ -294,7 +310,14 @@ export class DriverMarketService {
         walletId: wallet.id, amount: s.payoutAmount, balanceBefore: wallet.balance, balanceAfter: updated.balance,
         reference: `MARKET_RUN:${s.orderId}`, description: 'Market run earnings', status: 'COMPLETED',
       } as any });
+      out.v = { userId: s.driverUserId, amount: s.payoutAmount, balance: updated.balance, orderId: s.orderId };
     }).catch((e: any) => this.logger.error(`creditToWallet ${id}: ${e?.message}`));
+    if (out.v) {
+      const c = out.v;
+      void this.notifyDriverMoney(c.userId, `Earnings added · ${c.amount.toLocaleString()} RWF`, [
+        { label: 'Earned', value: `${c.amount.toLocaleString()} RWF` }, { label: 'Balance now', value: `${c.balance.toLocaleString()} RWF` }, { label: 'Order', value: c.orderId.slice(0, 8).toUpperCase() },
+      ], `${c.amount.toLocaleString()} RWF from your market run was added to your Zana balance. Withdraw it any time from Earnings.`);
+    }
   }
 
   private async attemptPayout(id: string) {
