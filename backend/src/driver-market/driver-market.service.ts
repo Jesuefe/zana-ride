@@ -273,8 +273,28 @@ export class DriverMarketService {
     } catch (e: any) { if (e?.code === 'P2002') return null; throw e; }
     await this.prisma.commission.create({ data: { deliveryId, amount: commission, ratePercent: DELIVERY_COMMISSION_PERCENT, walletCoveredAmount: 0, debtCreatedAmount: 0 } }).catch(() => {});
     await this.control.audit(driver.userId, 'MARKET_RUN_SETTLED', 'DriverMarketSettlement', row.id, null, { payout, markup, driverShare, fee, commission, netted });
-    if (payout > 0) await this.attemptPayout(row.id);
+    // Earnings go to the driver's Zana balance, withdrawable whenever he wants (PIN + withdrawal fee).
+    // That saves a separate Eversend payout per run. Set MARKET_EARNINGS_TO_WALLET=0 to pay straight to MoMo again.
+    if (payout > 0) {
+      if (process.env.MARKET_EARNINGS_TO_WALLET === '0') await this.attemptPayout(row.id);
+      else await this.creditToWallet(row.id);
+    }
     return row;
+  }
+
+  private async creditToWallet(id: string) {
+    await this.prisma.$transaction(async tx => {
+      const claim = await tx.driverMarketSettlement.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'PAID', paidAt: new Date(), payoutRef: `WALLET:${id}` } });
+      if (claim.count !== 1) return;
+      const s = await tx.driverMarketSettlement.findUnique({ where: { id } });
+      if (!s) return;
+      const wallet = await tx.wallet.upsert({ where: { userId: s.driverUserId }, create: { userId: s.driverUserId, balance: 0 }, update: {} });
+      const updated = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: s.payoutAmount } } });
+      await tx.walletTransaction.create({ data: {
+        walletId: wallet.id, amount: s.payoutAmount, balanceBefore: wallet.balance, balanceAfter: updated.balance,
+        reference: `MARKET_RUN:${s.orderId}`, description: 'Market run earnings', status: 'COMPLETED',
+      } as any });
+    }).catch((e: any) => this.logger.error(`creditToWallet ${id}: ${e?.message}`));
   }
 
   private async attemptPayout(id: string) {
