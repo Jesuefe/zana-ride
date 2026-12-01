@@ -13,7 +13,7 @@ export const FINANCE_DEFAULTS = {
   pinMaxAttempts: 5,
   pinLockMinutes: 30,
   pinResetCooldownHours: 24,
-  topupRefundFee: 200,            // payout cost kept when refunding a top-up to MoMo
+  topupRefundFee: 300,            // payout cost kept when refunding a top-up to MoMo
   topupRefundWindowDays: 30,
 };
 export type FinanceConfig = typeof FINANCE_DEFAULTS;
