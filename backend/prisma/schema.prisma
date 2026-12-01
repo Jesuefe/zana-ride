@@ -1507,10 +1507,10 @@ model SurgeSettings {
   id                 String   @id @default("default")
   enabled            Boolean  @default(true)
   demandEnabled      Boolean  @default(true)
-  maxMultiplier      Float    @default(1.8)
-  bikeMaxMultiplier  Float    @default(1.5)
+  maxMultiplier      Float    @default(1.5)
+  bikeMaxMultiplier  Float    @default(1.3)
   weatherAutoRain    Boolean  @default(true)
-  rainMultiplier     Float    @default(1.3)
+  rainMultiplier     Float    @default(1.15)
   updatedBy          String?
   updatedAt          DateTime @updatedAt
 }

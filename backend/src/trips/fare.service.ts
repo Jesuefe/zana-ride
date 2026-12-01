@@ -12,13 +12,37 @@ export type FareRates = {
   waitingPerMinute: number;
 };
 
-// These defaults preserve the existing calibrated ZANA fare curves while
-// moving the operational source of truth into FareConfig. Admin changes are
-// therefore live and do not require a redeploy.
+// Kigali market rate card (Dec 2026), reverse-engineered from live
+// competitor quotes: distance only, no per-minute charge.
+//   Moto: 370 + 148/km   (8.1 km = 1,569 | 15.6 km = 2,679)
+//   Cab:  720 + 1,080/km (13 km = 14,760 | 16 km = 18,000), +3,000 airport
+// Comfort stays 1.5x Economy. Admin edits in FareConfig still win.
 const DEFAULT_RATES: Record<ServiceType, FareRates> = {
-  BIKE: { base: 342, perKm: 132, bookingFee: 0, minimum: 500, commissionRate: 15, freeWaitingMinutes: 10, waitingPerMinute: 100 },
-  ECONOMY: { base: -3737, perKm: 1447, bookingFee: 0, minimum: 4000, commissionRate: 15, freeWaitingMinutes: 10, waitingPerMinute: 100 },
-  COMFORT: { base: -5605, perKm: 2171, bookingFee: 0, minimum: 6000, commissionRate: 15, freeWaitingMinutes: 10, waitingPerMinute: 100 },
+  BIKE: { base: 370, perKm: 148, bookingFee: 0, minimum: 500, commissionRate: 15, freeWaitingMinutes: 10, waitingPerMinute: 100 },
+  ECONOMY: { base: 720, perKm: 1080, bookingFee: 0, minimum: 3000, commissionRate: 15, freeWaitingMinutes: 10, waitingPerMinute: 100 },
+  COMFORT: { base: 1080, perKm: 1620, bookingFee: 0, minimum: 4500, commissionRate: 15, freeWaitingMinutes: 10, waitingPerMinute: 100 },
+};
+
+// Flat fee for car trips that start or end at Kigali International Airport.
+// Not multiplied by surge. Motos are not charged it.
+export const AIRPORT_FEE: Record<ServiceType, number> = { BIKE: 0, ECONOMY: 3000, COMFORT: 3000 };
+const KGL_AIRPORT = { lat: -1.9686, lng: 30.1395 };
+const AIRPORT_RADIUS_KM = 1.5;
+
+export function isNearAirport(lat: number, lng: number) {
+  const R = 6371;
+  const dLat = ((lat - KGL_AIRPORT.lat) * Math.PI) / 180;
+  const dLng = ((lng - KGL_AIRPORT.lng) * Math.PI) / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos((lat * Math.PI) / 180) * Math.cos((KGL_AIRPORT.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a)) <= AIRPORT_RADIUS_KM;
+}
+
+// Earlier built-in rate cards. A FareConfig row still holding one of these
+// exactly was never customised by an admin, so it is upgraded on boot.
+const PREVIOUS_DEFAULTS: Record<ServiceType, Array<Pick<FareRates, 'base' | 'perKm' | 'bookingFee' | 'minimum'>>> = {
+  BIKE: [{ base: 342, perKm: 132, bookingFee: 0, minimum: 500 }],
+  ECONOMY: [{ base: -3737, perKm: 1447, bookingFee: 0, minimum: 4000 }],
+  COMFORT: [{ base: -5605, perKm: 2171, bookingFee: 0, minimum: 6000 }],
 };
 
 // These were the previous FareConfig seed values. They did not drive the
@@ -54,12 +78,12 @@ export class FareService implements OnModuleInit {
         continue;
       }
 
-      const legacy = LEGACY_RATES[type];
-      const untouchedLegacy =
-        existing.base === legacy.base &&
-        existing.perKm === legacy.perKm &&
-        existing.bookingFee === legacy.bookingFee &&
-        existing.minimum === legacy.minimum;
+      const same = (r: Pick<FareRates, 'base' | 'perKm' | 'bookingFee' | 'minimum'>) =>
+        existing.base === r.base &&
+        existing.perKm === r.perKm &&
+        existing.bookingFee === r.bookingFee &&
+        existing.minimum === r.minimum;
+      const untouchedLegacy = same(LEGACY_RATES[type]) || PREVIOUS_DEFAULTS[type].some(same);
 
       if (untouchedLegacy) {
         await this.prisma.fareConfig.update({
@@ -138,6 +162,13 @@ export class FareService implements OnModuleInit {
     const elapsedMinutes = Math.max(0, Math.ceil((endMs - startMs) / 60000));
     const chargeableMinutes = Math.max(0, elapsedMinutes - rates.freeWaitingMinutes);
     return Math.round(chargeableMinutes * rates.waitingPerMinute);
+  }
+
+  /** Flat airport fee for this trip (0 if neither end is at the airport). */
+  airportFee(serviceType: ServiceType, pickup: { lat: number; lng: number }, destination: { lat: number; lng: number }) {
+    const fee = AIRPORT_FEE[serviceType] ?? 0;
+    if (!fee) return 0;
+    return isNearAirport(pickup.lat, pickup.lng) || isNearAirport(destination.lat, destination.lng) ? fee : 0;
   }
 
   async findAll() {
