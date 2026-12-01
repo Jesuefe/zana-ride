@@ -16,6 +16,7 @@ import { io } from 'socket.io-client';
 import { getToken } from '../../lib/api/client';
 import DeliveryChatPanel from '../../components/DeliveryChatPanel';
 import InAppCamera from '../../components/InAppCamera';
+import MarketRunPanel from '../../components/MarketRunPanel';
 
 // Straight-line distance in meters — same small, self-contained pattern
 // already used in a few other files in this app rather than a shared
@@ -458,10 +459,12 @@ function ActiveDeliveryContent() {
             </div>
           )}
 
+          {isPickup && delivery.isMarketDelivery && <MarketRunPanel deliveryId={delivery.id} />}
+
           {!isPickup && delivery.isMarketDelivery && (
             <div className="bg-zana-primary-light border border-zana-primary/10 rounded-2xl px-4 py-3">
               <p className="text-xs font-bold text-zana-primary">{dt('Pickup confirmed')}</p>
-              <p className="text-xs text-gray-600 mt-0.5">{dt('Market contact details are now hidden. Use Zana chat if you need to speak with the agent.')}</p>
+              <p className="text-xs text-gray-600 mt-0.5">{dt('Use Zana chat if you need to speak with the customer.')}</p>
             </div>
           )}
 
@@ -472,7 +475,7 @@ function ActiveDeliveryContent() {
               className="w-full bg-white border-2 border-zana-primary text-zana-primary font-black py-3.5 rounded-2xl flex items-center justify-center gap-2"
             >
               <MessageCircle size={18} />
-              {dt('Message market agent')}
+              {dt('Message customer')}
             </button>
           )}
 
