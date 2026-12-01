@@ -1,14 +1,16 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { WalletService } from './wallet.service';
 import { WithdrawalSecurityService } from './withdrawal-security.service';
+import { TopUpRefundService } from './topup-refund.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('wallet')
 @UseGuards(JwtAuthGuard)
 export class WalletController {
-  constructor(private walletService: WalletService, private security_: WithdrawalSecurityService) {}
+  constructor(private walletService: WalletService, private security_: WithdrawalSecurityService, private refunds: TopUpRefundService, private prisma: PrismaService) {}
 
   @Get('me')
   me(@CurrentUser() user: JwtPayload) {
@@ -54,6 +56,30 @@ export class WalletController {
     // number. The service now always withdraws to the account's own
     // registered number, looked up server-side.
     return this.walletService.withdraw(user.sub, body.amount, body.pin);
+  }
+
+  // Full wallet history for the history screens (the /me call only returns the latest 20).
+  @Get('history')
+  async history(@CurrentUser() user: JwtPayload, @Query('limit') limit?: string, @Query('before') before?: string) {
+    const wallet = await this.prisma.wallet.findUnique({ where: { userId: user.sub }, select: { id: true } });
+    if (!wallet) return [];
+    return this.prisma.walletTransaction.findMany({
+      where: { walletId: wallet.id, ...(before ? { createdAt: { lt: new Date(before) } } : {}) },
+      orderBy: { createdAt: 'desc' }, take: Math.min(Number(limit) || 50, 100),
+      select: { id: true, amount: true, fee: true, balanceAfter: true, reference: true, description: true, status: true, createdAt: true },
+    });
+  }
+
+  // ── Top-up refunds ──
+  @Get('refunds/eligible')
+  refundsEligible(@CurrentUser() user: JwtPayload) { return this.refunds.eligible(user.sub); }
+
+  @Get('refunds')
+  refundsMine(@CurrentUser() user: JwtPayload) { return this.refunds.mine(user.sub); }
+
+  @Post('refunds')
+  refundRequest(@CurrentUser() user: JwtPayload, @Body() body: { walletTxId: string; reason?: string }) {
+    return this.refunds.request(user.sub, body.walletTxId, body.reason);
   }
 
   // ── Withdrawal PIN (the account holder's own 6-digit PIN) ──

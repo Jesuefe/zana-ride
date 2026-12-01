@@ -195,6 +195,7 @@ export class WalletService {
         balanceBefore: wallet.balance,
         balanceAfter: wallet.balance, // unchanged until confirmed
         reference: 'Mobile Money Top Up',
+        description: `Top-up from ${phone}`,
         providerRef: cashin.ref,
         status: WalletTransactionStatus.PENDING,
       },
