@@ -1,3 +1,4 @@
+import { motoDeliveryFee } from '../trips/fare.util';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
 
@@ -9,13 +10,14 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return R * 2 * Math.asin(Math.sqrt(a));
 }
 
+// Shop, food and market orders are delivered by moto, so the delivery fee
+// is the moto ride fare from the seller to the customer.
 function calcDeliveryFee(distKm: number): number {
-  return Math.min(3000, Math.max(500, Math.round(500 + distKm * 150)));
+  return motoDeliveryFee(distKm);
 }
 
 function calcMarketDeliveryFee(distKm: number): number {
-  const raw = 1000 + Math.max(0, distKm) * 250;
-  return Math.min(6000, Math.max(1500, Math.round(raw / 500) * 500));
+  return motoDeliveryFee(distKm);
 }
 
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';

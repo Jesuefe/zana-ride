@@ -96,3 +96,21 @@ function plusMinutes(date: Date, minutes: number) {
 function outsideRush() {
   return new Date('2026-10-01T12:00:00+02:00');
 }
+
+describe('delivery fees use the moto rate card', () => {
+  const { motoDeliveryFee, ROAD_FACTOR } = require('./fare.util');
+
+  it('prices a delivery like a moto ride over road distance', () => {
+    // 6 km straight ≈ 7.8 km road → 370 + 7.8 × 148 = 1,524 → 1,500
+    expect(motoDeliveryFee(6)).toBe(Math.round((370 + 6 * ROAD_FACTOR * 148) / 50) * 50);
+  });
+
+  it('never goes below the moto minimum', () => {
+    expect(motoDeliveryFee(0)).toBe(500);
+    expect(motoDeliveryFee(NaN)).toBe(500);
+  });
+
+  it('applies the parcel weight multiplier', () => {
+    expect(motoDeliveryFee(6, 2)).toBeGreaterThan(motoDeliveryFee(6));
+  });
+});

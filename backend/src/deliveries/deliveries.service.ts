@@ -8,15 +8,15 @@ import { StorageService } from './storage.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
 import { LocationCodeService } from './location-code.service';
-import { haversineKm, estimateDurationMinutes } from '../trips/fare.util';
+import { haversineKm, estimateDurationMinutes, motoDeliveryFee } from '../trips/fare.util';
 import { CommissionDebtService } from '../trips/commission-debt.service';
 import { assertValidDeliveryTransition } from './delivery-state-machine';
 import { FinanceService } from '../finance/finance.service';
 import { DriverMarketService } from '../driver-market/driver-market.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
-// Deliveries are priced on distance like rides, with a multiplier for heavier
-// packages — a 20kg load is a different job from an envelope even over the
+// Deliveries are priced exactly like a moto ride over the same road
+// distance, with a multiplier for heavier packages — a 20kg load is a different job from an envelope even over the
 // same route.
 const WEIGHT_MULTIPLIER: Record<PackageWeight, number> = {
   UNDER_1KG: 1,
@@ -26,10 +26,6 @@ const WEIGHT_MULTIPLIER: Record<PackageWeight, number> = {
   OVER_20KG: 2,
 };
 
-const DELIVERY_BASE = 700;
-const DELIVERY_PER_KM = 300;
-const DELIVERY_PER_MIN = 30;
-const DELIVERY_MINIMUM = 1200;
 
 export type CreateDeliveryInput = {
   itemDescription: string;
@@ -74,12 +70,10 @@ export class DeliveriesService {
   quote(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, weight: PackageWeight) {
     const distanceKm = Math.max(0.8, haversineKm(pickupLat, pickupLng, dropoffLat, dropoffLng));
     const durationMin = estimateDurationMinutes(distanceKm);
-    const raw =
-      (DELIVERY_BASE + distanceKm * DELIVERY_PER_KM + durationMin * DELIVERY_PER_MIN) * WEIGHT_MULTIPLIER[weight];
     return {
       distanceKm: Math.round(distanceKm * 10) / 10,
       durationMinutes: durationMin,
-      fee: Math.max(DELIVERY_MINIMUM, Math.round(raw)),
+      fee: motoDeliveryFee(distanceKm, WEIGHT_MULTIPLIER[weight]),
     };
   }
 

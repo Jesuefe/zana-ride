@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ServiceType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { setLiveMotoRates } from './fare.util';
 
 export type FareRates = {
   base: number;
@@ -118,6 +119,8 @@ export class FareService implements OnModuleInit {
         waitingPerMinute: c.waitingPerMinute,
       };
     }
+    // Deliveries, market runs and shop orders price off the moto card.
+    setLiveMotoRates(this.cache.BIKE ?? DEFAULT_RATES.BIKE);
   }
 
   getRates(serviceType: ServiceType): FareRates {
