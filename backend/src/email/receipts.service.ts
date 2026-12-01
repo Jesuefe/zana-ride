@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { EmailService } from './email.service';
+import { noticeEmail } from './notice-template';
 
 // Customer receipts for completed rides, package deliveries and food/market
 // orders. Every trigger is fire-and-forget and idempotent (one email per
@@ -46,6 +47,49 @@ export class ReceiptsService {
     setImmediate(() => {
       task().catch((e) => this.logger.error(`${what} receipt failed: ${e?.message}`));
     });
+  }
+
+
+  // ── Wallet money movements (top-ups and withdrawals) ──────────────
+  walletNotice(txId: string, kind: 'topup_ok' | 'topup_failed' | 'withdraw_requested' | 'withdraw_ok' | 'withdraw_failed') {
+    this.fire(async () => {
+      const tx = await this.prisma.walletTransaction.findUnique({ where: { id: txId } });
+      if (!tx) return;
+      const wallet = await this.prisma.wallet.findUnique({ where: { id: tx.walletId } });
+      const user = wallet ? await this.prisma.user.findUnique({ where: { id: wallet.userId }, select: { email: true, firstName: true } }) : null;
+      if (!wallet || !user?.email) return;
+      if (!(await this.once(`wallet:${tx.id}:${kind}`))) return;
+
+      const amount = Math.abs(tx.amount);
+      const hi = `Hi${user.firstName ? ' ' + user.firstName : ''},`;
+      const phoneMatch = String(tx.reference ?? '').match(/\+?\d{9,15}/);
+      const phone = phoneMatch ? phoneMatch[0].replace(/^(.{4}).*(.{3})$/, '$1•••$2') : '';
+      const rows: Row[] = [
+        { label: kind.startsWith('withdraw') ? 'Withdrawal' : 'Top-up', value: rwf(amount), strong: true },
+      ];
+      if (phone && kind.startsWith('withdraw')) rows.push({ label: 'To mobile money number', value: phone });
+      rows.push({ label: 'Wallet balance now', value: rwf(wallet.balance) });
+      rows.push({ label: 'Date', value: kigali(new Date()) });
+      rows.push({ label: 'Reference', value: ref('ZW', tx.id), muted: true });
+
+      const m = {
+        topup_ok: { subject: `Wallet top-up received · ${rwf(amount)}`, kicker: 'Wallet top-up', title: 'Your Zana wallet has been topped up', tone: 'normal' as const,
+          paragraphs: [`${hi} we received your mobile money payment and added ${rwf(amount)} to your Zana wallet. You can use it right away for rides, deliveries and orders.`] },
+        topup_failed: { subject: 'Your Zana wallet top-up did not go through', kicker: 'Wallet top-up', title: 'We could not complete your top-up', tone: 'warning' as const,
+          paragraphs: [`${hi} the ${rwf(amount)} top-up was not completed, so nothing was added to your wallet.`, 'If money left your mobile money account, reply to this email with the time and the number you paid from and we will check it for you.'] },
+        withdraw_requested: { subject: `Withdrawal on its way · ${rwf(amount)}`, kicker: 'Wallet withdrawal', title: 'Your withdrawal is being sent', tone: 'normal' as const,
+          paragraphs: [`${hi} we are sending ${rwf(amount)} from your Zana wallet to your mobile money number. It usually arrives within a few minutes. We will email you again when it is done.`] },
+        withdraw_ok: { subject: `Withdrawal sent · ${rwf(amount)}`, kicker: 'Wallet withdrawal', title: 'Your withdrawal was sent', tone: 'normal' as const,
+          paragraphs: [`${hi} ${rwf(amount)} has been sent to your mobile money number.`] },
+        withdraw_failed: { subject: 'Your Zana withdrawal could not be sent', kicker: 'Wallet withdrawal', title: 'We could not send your withdrawal', tone: 'warning' as const,
+          paragraphs: [`${hi} the ${rwf(amount)} withdrawal could not be sent. The money is back in your Zana wallet. You can try again, or reply to this email and we will help.`] },
+      }[kind];
+
+      await this.email.send(user.email, m.subject, noticeEmail({
+        preheader: m.subject, kicker: m.kicker, title: m.title, paragraphs: m.paragraphs, rows, tone: m.tone,
+        note: 'Did not request this? Reply to this email right away so we can secure your account.',
+      }));
+    }, 'Wallet');
   }
 
   // ── Rides ──────────────────────────────────────────────────────────

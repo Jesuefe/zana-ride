@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { EversendPaymentAdapter } from './eversend-payment.adapter';
 import { EversendService } from './eversend.service';
+import { ReceiptsService } from '../email/receipts.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 
 /**
@@ -25,6 +26,7 @@ export class ReconcileService {
     private eversendPayments: EversendPaymentAdapter,
     private eversend: EversendService,
     private gateway: ZanaGateway,
+    private receipts: ReceiptsService,
   ) {}
 
   // A sweep can outlive its minute if Eversend is slow, so guard against a
@@ -90,6 +92,7 @@ export class ReconcileService {
             status: 'COMPLETED', amount: Math.abs(txn.amount),
           });
           this.logger.log(`Withdrawal ${txn.providerRef} completed`);
+          this.receipts.walletNotice(txn.id, 'withdraw_ok');
         } else {
           // Never left Eversend — give the money back. The claim step is
           // what actually prevents a double refund; the credit itself uses
@@ -109,6 +112,7 @@ export class ReconcileService {
             status: 'FAILED', amount: Math.abs(txn.amount),
           });
           this.logger.warn(`Withdrawal ${txn.providerRef} failed — balance restored`);
+          this.receipts.walletNotice(txn.id, 'withdraw_failed');
         }
       } catch {
         // Eversend unreachable — leave it pending and try again next sweep.
@@ -161,12 +165,14 @@ export class ReconcileService {
             amount: txn.amount,
           });
           this.logger.log(`Top-up ${txn.providerRef} credited`);
+          this.receipts.walletNotice(txn.id, 'topup_ok');
         } else {
           const claimed = await this.prisma.walletTransaction.updateMany({
             where: { id: txn.id, status: 'PENDING' },
             data: { status: 'FAILED' },
           });
           if (claimed.count === 0) continue;
+          this.receipts.walletNotice(txn.id, 'topup_failed');
         }
       } catch { /* retry next sweep */ }
     }

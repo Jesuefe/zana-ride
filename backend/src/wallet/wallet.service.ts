@@ -4,6 +4,7 @@ import { randomInt } from 'crypto';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EversendService } from './eversend.service';
+import { ReceiptsService } from '../email/receipts.service';
 import { WalletTransactionStatus } from '@prisma/client';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class WalletService {
     private eversend: EversendService,
     private redis: RedisService,
     private config: ConfigService,
+    private receipts: ReceiptsService,
   ) {}
 
 
@@ -244,6 +246,7 @@ export class WalletService {
         where: { id: pending.id },
         data: { balanceAfter: wallet!.balance },
       });
+      this.receipts.walletNotice(pending.id, 'topup_ok');
       return { status: 'completed', balance: wallet!.balance };
     }
 
@@ -252,6 +255,7 @@ export class WalletService {
         where: { id: pending.id },
         data: { status: WalletTransactionStatus.FAILED },
       });
+      this.receipts.walletNotice(pending.id, 'topup_failed');
       return { status: 'failed' };
     }
 
@@ -432,7 +436,7 @@ export class WalletService {
       const result = await this.eversend.cashout(phone, amount, `ZANA-WITHDRAW-${userId}-${Date.now()}`);
 
       // Both rails settle asynchronously — the reconciler confirms it.
-      await this.prisma.walletTransaction.create({
+      const wtx = await this.prisma.walletTransaction.create({
         data: {
           walletId: wallet.id,
           amount: -amount,
@@ -444,6 +448,7 @@ export class WalletService {
           description: `Withdrawal to ${phone} (Eversend)`,
         } as any,
       });
+      this.receipts.walletNotice(wtx.id, 'withdraw_requested');
 
       console.log(
         `[WITHDRAW] ${amount} RWF to ${phone} via Eversend | ref ${result?.ref}`,
