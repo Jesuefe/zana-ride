@@ -92,6 +92,7 @@ function TripContent() {
   useEffect(() => { cancelledNoticeRef.current = cancelledNotice; }, [cancelledNotice]);
   const [momoState, setMomoState] = useState<'idle'|'prompt'|'sending'|'waiting'|'paid'|'failed'>('idle');
   const [momoPhone, setMomoPhone] = useState('');
+  const [momoStarted, setMomoStarted] = useState(false);
   const [momoOtpId, setMomoOtpId] = useState('');
   const [momoCode, setMomoCode] = useState('');
   const [momoError, setMomoError] = useState('');
@@ -236,9 +237,8 @@ function TripContent() {
         await completeTrip(trip.id);
         const pm = (trip as any).paymentMethod ?? 'CASH';
         if (pm === 'MOBILE_MONEY') {
-          // Prefill with the customer's registered number, driver can correct it
-          setMomoPhone((trip as any).customer?.phone ?? '');
-          setMomoState('prompt');
+          // The driver does not type anything: the customer is asked to pay in their own app.
+          void sendMomoPrompt();
         } else {
           router.replace('/');
         }
@@ -286,6 +286,7 @@ function TripContent() {
     if (!trip) return;
     setMomoState('sending');
     setMomoError('');
+    setMomoStarted(false);
     try {
       await api.post(`/driver/rides/${trip.id}/request-payment`);
       setMomoState('waiting');
@@ -296,6 +297,7 @@ function TripContent() {
         ticks++;
         try {
           const res = await api.get<{ status: string; paid: boolean }>(`/driver/rides/${trip.id}/momo-status`);
+          if (res.status && res.status !== 'NOT_STARTED') setMomoStarted(true);
           if (res.paid) {
             clearInterval(momoPollRef.current);
             setMomoState('paid');
@@ -728,9 +730,9 @@ function TripContent() {
                 <div className="w-16 h-16 rounded-full bg-amber-50 flex items-center justify-center mb-4 animate-pulse">
                   <span className="text-3xl">📱</span>
                 </div>
-                <p className="font-black text-lg text-gray-900 mb-1">{tt('Waiting for payment', lang)}</p>
-                <p className="text-sm text-gray-500 text-center mb-1">{tt('The customer is paying in their Zana app', lang)}</p>
-                <p className="text-xs text-gray-400 text-center mb-5">{tt('This closes by itself when the payment is confirmed', lang)}</p>
+                <p className="font-black text-lg text-gray-900 mb-1">{momoStarted ? tt('Customer is paying…', lang) : tt('Customer asked to pay', lang)}</p>
+                <p className="text-sm text-gray-500 text-center mb-1">{((trip as any).customerPayableFare ?? (trip as any).finalFare ?? trip.estimatedFare)?.toLocaleString()} RWF</p>
+                <p className="text-xs text-gray-400 text-center mb-5">{tt('This changes to approved as soon as they pay', lang)}</p>
                 <div className="w-8 h-8 border-2 border-zana-primary/20 border-t-zana-primary rounded-full animate-spin mb-6" />
 
                 <div className="w-full space-y-2">
@@ -751,7 +753,7 @@ function TripContent() {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <p className="font-black text-lg text-gray-900">{tt('Payment received', lang)}</p>
+                <p className="font-black text-lg text-gray-900">{tt('Payment approved', lang)}</p>
                 <p className="text-sm text-gray-500 mt-1">{tt('Trip complete', lang)}</p>
               </div>
             )}
