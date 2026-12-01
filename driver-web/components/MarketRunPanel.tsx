@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ShoppingBasket, Check } from 'lucide-react';
+import { ShoppingBasket, Check, Bike, MapPin } from 'lucide-react';
 import { api } from '../lib/api/client';
 import { useLang } from '../lib/LangContext';
 
@@ -21,6 +21,28 @@ const ERRORS: Record<string, string> = {
   PURCHASE_SPEND_EXCEEDS_WITHDRAWN_FUNDS: 'You cannot spend more than the shopping money you received.',
 };
 
+// Live view of the bike riding in to the market. It fills as the driver gets closer and
+// the button unlocks by itself, so there is nothing to 'check in' manually.
+function ApproachTrack({ distance, fence, atMarket, dt }: { distance: number | null; fence: number; atMarket: boolean; dt: (s: string) => string }) {
+  if (distance == null) return <p className="text-xs text-gray-500">{dt('Finding your location…')}</p>;
+  const FAR = 3000;
+  const pct = atMarket ? 100 : Math.max(4, Math.min(96, Math.round((1 - Math.min(distance, FAR) / FAR) * 100)));
+  const label = atMarket ? dt('You are at the market') : distance > 1000 ? `${(distance / 1000).toFixed(1)} km ${dt('to go')}` : `${Math.max(0, distance - fence)} m ${dt('to go')}`;
+  return (
+    <div className="rounded-xl bg-gray-50 px-3 py-3">
+      <div className="relative h-8">
+        <div className="absolute left-0 right-6 top-1/2 h-1 -translate-y-1/2 rounded-full bg-gray-200" />
+        <div className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-zana-primary transition-all duration-1000" style={{ width: `calc((100% - 24px) * ${pct / 100})` }} />
+        <div className="absolute top-1/2 -translate-y-1/2 transition-all duration-1000" style={{ left: `calc((100% - 48px) * ${pct / 100})` }}>
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-zana-primary text-white shadow"><Bike size={16} /></span>
+        </div>
+        <MapPin size={22} className={`absolute right-0 top-1/2 -translate-y-1/2 ${atMarket ? 'text-zana-primary' : 'text-gray-400'}`} />
+      </div>
+      <p className={`mt-2 text-center text-xs font-bold ${atMarket ? 'text-zana-primary' : 'text-gray-600'}`}>{label}</p>
+    </div>
+  );
+}
+
 export default function MarketRunPanel({ deliveryId }: { deliveryId: string }) {
   const { dt } = useLang();
   const [run, setRun] = useState<Run | null>(null);
@@ -29,7 +51,7 @@ export default function MarketRunPanel({ deliveryId }: { deliveryId: string }) {
   const [spend, setSpend] = useState('');
 
   const load = () => api.get<Run>(`/driver-market/runs/${deliveryId}`).then(setRun).catch(() => {});
-  useEffect(() => { load(); const t = setInterval(load, 8000); return () => clearInterval(t); }, [deliveryId]);
+  useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, [deliveryId]);
 
   const act = async (fn: () => Promise<any>) => {
     setBusy(true); setErr('');
@@ -74,12 +96,12 @@ export default function MarketRunPanel({ deliveryId }: { deliveryId: string }) {
         <>
           <div className="bg-amber-50 border border-amber-100 rounded-xl px-3 py-2 text-xs text-amber-800">
             {dt('Shopping money')}: <b>{money(run.shoppingMoney)}</b> — {dt('sent to your MoMo once you are at the market. Never use your own money.')}
-            {run.distanceToMarketM != null && !run.atMarket && <div className="mt-1">{run.distanceToMarketM} m {dt('from the market (need within')} {run.geofenceM} m)</div>}
           </div>
+          <ApproachTrack distance={run.distanceToMarketM} fence={run.geofenceM} atMarket={run.atMarket} dt={dt} />
           <button disabled={busy || !run.atMarket || run.shoppingMoney <= 0}
             onClick={() => act(() => api.post<Run>(`/driver-market/runs/${deliveryId}/float/withdraw`))}
             className="w-full bg-zana-primary text-white font-black py-3 rounded-xl disabled:opacity-50">
-            {dt('Send shopping money to my MoMo')}
+            {run.atMarket ? dt('Send shopping money to my MoMo') : dt('Unlocks when you arrive')}
           </button>
         </>
       )}
