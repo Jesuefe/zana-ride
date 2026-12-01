@@ -51,7 +51,7 @@ export default function WalletPage() {
       } catch {
         // keep polling
       }
-    }, 3000);
+    }, 8000);
   };
 
   // Step 1 asks to charge the number. If the payment provider needs to confirm

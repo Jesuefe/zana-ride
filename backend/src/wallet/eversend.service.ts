@@ -167,8 +167,27 @@ export class EversendService {
     return { ref: this.extractRef(data, transactionRef), status: this.extractStatus(data), amount: amountRwf, raw: data };
   }
 
-  /** Look up by Eversend transactionId; fall back to matching our own transactionRef in recent transactions. */
+  // Eversend allows only 6 lookups per transaction per minute, and the apps poll often. Share one
+  // answer across callers for a few seconds (longer once the result is final) and treat a 429 as "still pending".
+  private txCache = new Map<string, { at: number; value: any }>();
+
   async getTransaction(ref: string) {
+    const hit = this.txCache.get(ref);
+    const final = hit && hit.value?.status !== 'pending';
+    if (hit && Date.now() - hit.at < (final ? 10 * 60_000 : 12_000)) return hit.value;
+    try {
+      const value = await this.fetchTransaction(ref);
+      this.txCache.set(ref, { at: Date.now(), value });
+      if (this.txCache.size > 500) this.txCache.delete(this.txCache.keys().next().value as string);
+      return value;
+    } catch (e: any) {
+      if (e?.eversendStatus === 429) return hit?.value ?? { ref, status: 'pending', kind: undefined, amount: 0, fee: 0, raw: {} };
+      throw e;
+    }
+  }
+
+  /** Look up by Eversend transactionId; fall back to matching our own transactionRef in recent transactions. */
+  private async fetchTransaction(ref: string) {
     const pick = (t: Json) => ({ ref: String(t?.transactionId ?? t?.id ?? ref), status: this.normalizeStatus(t?.status), kind: t?.type, amount: Number(t?.amount ?? 0), fee: Number(t?.fee ?? 0), raw: t });
     try {
       const data = await this.request('GET', '/transactions/' + encodeURIComponent(ref));
