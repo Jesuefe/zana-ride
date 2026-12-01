@@ -118,8 +118,8 @@ export default function AgentPage() {
 
   const withdrawWalletFunds = async () => {
     const amount = Number(withdrawAmount);
-    if (!Number.isInteger(amount) || amount < 1000) {
-      setError('Minimum withdrawal is 1,000 RWF.');
+    if (!Number.isInteger(amount) || amount < 1) {
+      setError('Enter a valid amount.');
       return;
     }
     if (amount > Number(wallet?.balance || 0)) {
@@ -289,7 +289,6 @@ export default function AgentPage() {
           <div className="bg-zana-primary text-white rounded-2xl p-5">
             <div className="flex items-start justify-between gap-3"><div><p className="text-xs opacity-80">Available balance</p><p className="text-3xl font-black mt-1">{money(wallet?.balance)}</p></div><div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center"><Wallet size={19}/></div></div>
             <button onClick={() => { setError(''); setWithdrawSuccess(''); setWithdrawAmount(''); setShowWalletWithdraw(true); }} disabled={Number(wallet?.balance || 0) < 1000} className="mt-4 w-full bg-zana-secondary text-gray-900 font-black text-sm px-4 py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-40"><ArrowUpRight size={16}/> Withdraw funds</button>
-            <p className="text-[10px] opacity-75 mt-2 text-center">Minimum withdrawal: 1,000 RWF</p>
           </div>
           <div className="bg-white rounded-2xl border p-5"><p className="text-xs text-gray-500">Total earnings</p><p className="text-2xl font-black">{money(earnings?.totalEarning)}</p></div>
           <div className="bg-white rounded-2xl border p-5"><p className="text-xs text-gray-500">Total markup</p><p className="text-2xl font-black">{money(earnings?.totalMarkup)}</p></div>

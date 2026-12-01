@@ -9,7 +9,7 @@ import { WalletTransactionStatus } from '@prisma/client';
 
 @Injectable()
 export class WalletService {
-  static readonly MIN_WITHDRAWAL = 1000;
+  static readonly MIN_WITHDRAWAL = 1;
 
   constructor(
     private prisma: PrismaService,

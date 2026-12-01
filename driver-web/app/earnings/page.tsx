@@ -63,7 +63,7 @@ export default function EarningsPage() {
 
   const handleWithdraw = async () => {
     const amount = Number(withdrawAmount);
-    if (!amount || amount < 10000) { setError(dt('Minimum withdrawal is 10,000 RWF')); return; }
+    if (!Number.isInteger(amount) || amount < 1) { setError(dt('Enter a valid amount')); return; }
     if (amount > (data?.walletBalance ?? 0)) { setError(dt('Insufficient balance')); return; }
     if (!withdrawPhone || withdrawPhone.replace(/\D/g,'').length < 9) { setError(dt('Enter a valid phone number')); return; }
 

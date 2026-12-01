@@ -6,7 +6,7 @@ import { EversendService } from './eversend.service';
 export class EversendPaymentAdapter {
   constructor(private readonly eversend: EversendService) {}
 
-  async getMinimumWithdrawal() { return 1000; }
+  async getMinimumWithdrawal() { return 1; }
   async getPublicSettings() { return this.eversend.getPublicSettings(); }
   async testConnection() { return this.eversend.testConnection(); }
 

@@ -27,7 +27,7 @@ export default function WalletPage() { const {t}=useLang();
 
   const handleWithdraw = async () => {
     const amt = Number(amount);
-    if (!Number.isInteger(amt) || amt < 1000) { setError(t('Minimum withdrawal is 1,000 RWF')); return; }
+    if (!Number.isInteger(amt) || amt < 1) { setError('Enter a valid amount.'); return; }
     if (!payout?.locked) { setError('Verify your payout account before withdrawing.'); return; }
     if (amt > (wallet?.balance ?? 0)) { setError(t('Insufficient balance')); return; }
     
