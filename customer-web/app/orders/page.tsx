@@ -182,6 +182,7 @@ function OrdersContent() {
         </div>
         {active && <div className="mt-3 flex items-center gap-2 rounded-xl bg-[var(--zana-primary-light)] px-3 py-2 text-xs font-bold text-[#007D68]"><span className="h-2 w-2 animate-pulse rounded-full bg-[#00A082]"/>{statusText}</div>}
         {active && renderProgress(entry)}
+        {unpaid && <button onClick={()=>{try{window.dispatchEvent(new Event('zana:check-payment'))}catch{}}} className="mt-3 w-full rounded-xl bg-[#00A082] py-3 text-sm font-black text-white">{t('Pay now to send your order')}</button>}
         <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">
           <div><p className="text-sm font-black text-gray-900">{money(entry.amount)}</p><p className="mt-0.5 text-[10px] text-gray-400">{dateOf(entry.date).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</p></div>
           <button onClick={()=>setSelected(entry)} className="flex items-center gap-1 rounded-full bg-gray-50 px-3 py-2 text-xs font-bold text-gray-700">{t('Details')}<ChevronRight size={14}/></button>
