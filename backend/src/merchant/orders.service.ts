@@ -430,7 +430,8 @@ export class OrdersService {
 
   async findForMerchant(merchantId: string) {
     return this.prisma.order.findMany({
-      where: { merchantId },
+      // An order paid by mobile money is not the merchant's until the payment is confirmed.
+      where: { merchantId, NOT: { paymentMethod: 'MOBILE_MONEY', paid: false } } as any,
       include: {
         items: { include: { product: true } },
         customer: true,
@@ -452,7 +453,7 @@ export class OrdersService {
 
   async findForMerchantById(merchantId: string, id: string) {
     const order = await this.prisma.order.findFirst({
-      where: { id, merchantId },
+      where: { id, merchantId, NOT: { paymentMethod: 'MOBILE_MONEY', paid: false } } as any,
       include: {
         items: { include: { product: true } },
         customer: true,
@@ -483,6 +484,10 @@ export class OrdersService {
   }
 
   async updateStatus(id: string, status: OrderStatus) {
+    if (status !== OrderStatus.CANCELLED) {
+      const cur: any = await this.prisma.order.findUnique({ where: { id }, select: { paid: true, paymentMethod: true } as any });
+      if (cur && cur.paymentMethod === 'MOBILE_MONEY' && !cur.paid) throw new BadRequestException('ORDER_NOT_PAID');
+    }
     const order = await this.prisma.order.update({
       where: { id },
       data: { status, updatedAt: new Date() },

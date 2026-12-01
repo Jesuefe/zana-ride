@@ -180,7 +180,7 @@ export class MarketsService {
   async getMyOrders(userId: string) {
     const agent = await this.requireAgent(userId);
     const orders = await this.prisma.order.findMany({
-      where: { marketId: agent.marketId! },
+      where: { marketId: agent.marketId!, NOT: { paymentMethod: 'MOBILE_MONEY', paid: false } } as any,
       include: { items: { include: { product: true } }, delivery: { include: { driver: { include: { user: true } } } } },
       orderBy: { createdAt: 'desc' },
       take: 100,

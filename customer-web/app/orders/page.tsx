@@ -163,7 +163,9 @@ function OrdersContent() {
     const active = isActive(entry);
     const delivery = entry.kind === 'delivery' ? entry.raw as any : null;
     const hasMap = delivery?.pickupLat != null && delivery?.pickupLng != null && delivery?.dropoffLat != null && delivery?.dropoffLng != null;
-    const statusText = t(STATUS_LABEL[entry.status] ?? entry.status);
+    const raw: any = entry.raw;
+    const unpaid = raw?.paymentMethod === 'MOBILE_MONEY' && raw?.paid === false && ['PENDING', 'REQUESTED'].includes(entry.status);
+    const statusText = unpaid ? t('Waiting for payment') : t(STATUS_LABEL[entry.status] ?? entry.status);
     return <article key={entry.id} className={`overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-[0_5px_24px_rgba(15,35,28,.045)] ${entry.id === highlightId ? 'ring-2 ring-[#00A082]' : ''}`}>
       {active && entry.kind === 'delivery' && hasMap && <div className="p-2 pb-0"><DeliveryTracker deliveryId={entry.id} pickup={{lat:Number(delivery.pickupLat),lng:Number(delivery.pickupLng)}} dropoff={{lat:Number(delivery.dropoffLat),lng:Number(delivery.dropoffLng)}} status={entry.status} onStatusUpdate={(id,status)=>setDeliveries(current=>current.map(d=>d.id===id?{...d,status}:d))}/></div>}
       <div className="p-4">
