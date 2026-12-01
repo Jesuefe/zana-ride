@@ -26,7 +26,6 @@ const SENIOR_NAV = [
   { label: 'Merchant Registrations', href: '/dashboard/merchant-registrations', icon: ClipboardList, group: 'People & partners' },
   { label: 'Food Delivery Partners', href: '/dashboard/food-partners', icon: Truck, group: 'People & partners' },
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'People & partners' },
-  { label: 'Agents', href: '/dashboard/agents', icon: UserCheck, group: 'People & partners' },
   { label: 'Orders', href: '/dashboard/orders', icon: ShoppingBag, group: 'Operations' },
   { label: 'Deliveries', href: '/dashboard/deliveries', icon: Truck, group: 'Operations' },
   { label: 'Rides', href: '/dashboard/rides', icon: TrendingUp, group: 'Operations' },
@@ -42,6 +41,8 @@ const SENIOR_NAV = [
   { label: 'Combo Promotions', href: '/dashboard/merchant-promotions', icon: Tag, group: 'Commerce' },
   { label: 'Markets', href: '/dashboard/markets', icon: MapPin, group: 'Commerce' },
   { label: 'Media Library', href: '/dashboard/media', icon: ImageIcon, group: 'Commerce' },
+  { label: 'Financial Overview', href: '/dashboard/finance-flow', icon: DollarSign, group: 'Finance & system' },
+  { label: 'Cash & Withdrawal Controls', href: '/dashboard/cash-controls', icon: ShieldCheck, group: 'Finance & system' },
   { label: 'Financial', href: '/dashboard/financial', icon: DollarSign, group: 'Finance & system' },
   { label: 'Zana Impact Funds', href: '/dashboard/impact-funds', icon: HeartHandshake, group: 'Finance & system' },
   { label: 'Reconciliation', href: '/dashboard/financial/reconciliation', icon: Activity, group: 'Finance & system' },
@@ -56,7 +57,7 @@ const SENIOR_NAV = [
   { label: 'Settings', href: '/dashboard/settings', icon: Settings, group: 'Finance & system' },
 ];
 
-const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label));
+const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label));
 
 const WORKER_NAV = [
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'Work queue' },
