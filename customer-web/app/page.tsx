@@ -232,7 +232,7 @@ export default function HomePage() {
         <div className="zana-city-sheet-scroll">
           <div className="zana-city-booking-heading">
             <h1>{t('Where to today?')}</h1>
-            <span className="zana-city-locating"><i />{pickupStatus === 'locating' ? t('Locating…') : pickupStatus === 'failed' ? t("Can't get location") : t('Current location')}</span>
+            <span className={`zana-city-locating is-${pickupStatus}`}><i />{pickupStatus === 'locating' ? t('Locating…') : pickupStatus === 'failed' ? t("Can't get location") : t('Current location')}</span>
           </div>
 
           <div className="zana-city-route-card">

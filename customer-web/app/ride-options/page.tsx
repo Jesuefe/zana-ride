@@ -3,12 +3,12 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useLang } from '../../lib/LangContext';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ChevronRight, Clock, MapPin, Check, Bike, CarFront, Pencil, Search, Loader2, X, Zap } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Clock, MapPin, Check, Motorbike, CarFront, Pencil, Search, Loader2, X, Zap } from 'lucide-react';
 import { estimateRide, createRide, ServiceType, fetchWallet, validateRidePromo, type SurgeInfo, type RideEstimateResponse } from '../../lib/api/trips';
 import { ApiError, api } from '../../lib/api/client';
 import BrandedMap from '../../components/BrandedMap';
 import { LOCATION_ERROR_MESSAGE } from '../../lib/location';
-import { useLivePickup } from '../../lib/useLivePickup';
+import { useLivePickup, rememberManualPickup } from '../../lib/useLivePickup';
 import { reverseGeocode } from '../../lib/geocode';
 import { searchPlaces, getPlaceCoordinates, type PlaceSuggestion } from '../../lib/places-api';
 import ZanaLoading from '../../components/ZanaLoading';
@@ -154,10 +154,11 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
   const handlePickupChange = (coords: { lat: number; lng: number }, knownAddress?: string) => {
     setPromoDiscount(0); setPromoMessage('');
     setPickup({ lat: coords.lat, lng: coords.lng });
+    rememberManualPickup(coords, knownAddress ?? null);
     if (knownAddress) setPickupAddress(knownAddress);
     else {
       setPickupAddress(t('Locating…'));
-      reverseGeocode(coords.lat, coords.lng).then(a => setPickupAddress(a ?? t('Current location')));
+      reverseGeocode(coords.lat, coords.lng).then(a => { setPickupAddress(a ?? t('Current location')); if (a) rememberManualPickup(coords, a); });
     }
     setStep('select');
   };
@@ -333,7 +334,12 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
             {!loadingFares && Object.values(surges).some(Boolean) && (
               <div className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
                 <Zap size={14} className="mt-0.5 shrink-0" aria-hidden />
-                <span><strong>{t(Object.values(surges).find(Boolean)!.label ?? 'Busy period')}:</strong> {t('fares are higher than usual right now. The price you see is the price you pay.')}</span>
+                <span><strong>{t(Object.values(surges).find(Boolean)!.label ?? 'Busy period')}:</strong> {t('fares are higher than usual right now. The price you see is the price you pay.')}{' '}{(() => {
+                  const m = Object.values(surges).find(Boolean)!.endsInMinutes;
+                  if (!m) return t('It can ease as soon as demand drops, so you can also wait a few minutes and check again.');
+                  const until = new Date(Date.now() + m * 60_000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+                  return `${t('Expected to last about')} ${m} ${t('min')} (${t('until')} ${until}).`;
+                })()}</span>
               </div>
             )}
             <div className="space-y-3">
@@ -346,7 +352,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
                 >
                   {/* Icon */}
                   <div className="w-14 h-14 rounded-2xl bg-gray-50 flex items-center justify-center shrink-0 text-3xl">
-                    {opt.icon === 'bike' ? <Bike size={27} strokeWidth={1.8} /> : <CarFront size={29} strokeWidth={1.8} />}
+                    {opt.icon === 'bike' ? <Motorbike size={27} strokeWidth={1.8} /> : <CarFront size={29} strokeWidth={1.8} />}
                   </div>
 
                   {/* Info */}
@@ -444,7 +450,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
           <div className="bg-zana-primary-light rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <span className="grid h-12 w-12 place-items-center rounded-xl bg-white text-zana-primary">{selectedOption?.icon === 'bike' ? <Bike size={27} strokeWidth={1.8} /> : <CarFront size={29} strokeWidth={1.8} />}</span>
+                <span className="grid h-12 w-12 place-items-center rounded-xl bg-white text-zana-primary">{selectedOption?.icon === 'bike' ? <Motorbike size={27} strokeWidth={1.8} /> : <CarFront size={29} strokeWidth={1.8} />}</span>
                 <div>
                   <p className="font-bold text-gray-900">{selectedOption?.label}</p>
                   <p className="text-xs text-gray-500">{selectedOption?.sub}</p>

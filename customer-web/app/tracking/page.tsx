@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, Phone, Star, User, Navigation, MessageCircle, Bike, Volume2, VolumeX, Radar, MapPin } from 'lucide-react';
+import { AlertTriangle, Phone, Star, User, Navigation, MessageCircle, Motorbike, Volume2, VolumeX, Radar, MapPin } from 'lucide-react';
 import ChatPanel from '../../components/ChatPanel';
 import RatingModal from '../../components/RatingModal';
 import VoiceCall from '../../components/VoiceCall';
@@ -459,7 +459,7 @@ function TrackingContent() {
           <div className="zana-dispatch-minimal-content">
             <div className="zana-dispatch-minimal-spinner" aria-hidden="true">
               <span />
-              <Bike size={25} strokeWidth={1.8} />
+              <Motorbike size={25} strokeWidth={1.8} />
             </div>
             <p className="zana-dispatch-minimal-eyebrow">{t('ZANA RIDE')}</p>
             <h1>{t('Finding your ride')}</h1>
@@ -543,7 +543,7 @@ function TrackingContent() {
               <span className="absolute inset-3 rounded-full border border-amber-200" />
               <span className="absolute inset-6 rounded-full bg-amber-50" />
               <span className="relative grid h-12 w-12 place-items-center rounded-2xl bg-[#ffc244] text-[#173b31] shadow-lg">
-                <Bike size={25} />
+                <Motorbike size={25} />
               </span>
               <span className="absolute -right-0.5 top-4 rounded-full bg-white px-2 py-1 text-[9px] font-black text-amber-700 shadow">?</span>
               <span className="absolute bottom-1 left-1 rounded-full bg-white px-2 py-1 text-[9px] font-bold text-[#008b70] shadow">Z</span>

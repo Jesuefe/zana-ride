@@ -10,6 +10,8 @@ export type SurgeQuote = {
   label: string | null;
   zoneId: string | null;
   zoneName: string | null;
+  /** Minutes until the boost is expected to end, when it follows a schedule or a set end time (null for live demand). */
+  endsInMinutes?: number | null;
 };
 
 type CachedZone = { id: string; name: string; city: string; level: string; parentZoneId: string | null; boundary: any };
@@ -255,6 +257,17 @@ export class SurgeService implements OnModuleInit {
     return true;
   }
 
+  /** Minutes left in a rule's current window, or null when it has no known end. */
+  private minutesLeft(rule: Rule, now: Date): number | null {
+    const out: number[] = [];
+    if (rule.endsAt) out.push(Math.max(1, Math.ceil((new Date(rule.endsAt).getTime() - now.getTime()) / 60_000)));
+    if (rule.startMinute != null && rule.endMinute != null) {
+      const m = this.kigaliClock(now).minute;
+      out.push(Math.max(1, (rule.endMinute - m + 1440) % 1440));
+    }
+    return out.length ? Math.min(...out) : null;
+  }
+
   quote(lat: number, lng: number, serviceType: ServiceType | string, now = new Date()): SurgeQuote {
     const zone = this.locate(lat, lng);
     const base: SurgeQuote = { multiplier: 1, reason: null, label: null, zoneId: zone.mini?.id ?? zone.main?.id ?? null, zoneName: zone.mini?.name ?? zone.main?.name ?? null };
@@ -262,20 +275,22 @@ export class SurgeService implements OnModuleInit {
 
     let best = 1;
     let reason: string | null = null;
+    let endsIn: number | null = null;
     for (const rule of this.rules) {
       if (rule.multiplier > best && this.ruleApplies(rule, String(serviceType), zone, now)) {
         best = rule.multiplier;
         reason = rule.reason;
+        endsIn = this.minutesLeft(rule, now);
       }
     }
     if (this.settings.demandEnabled && zone.main) {
       const level = this.demandLevel.get(`${zone.main.id}:${serviceType}`) ?? 0;
-      if (DEMAND_LEVELS[level] > best) { best = DEMAND_LEVELS[level]; reason = 'DEMAND'; }
+      if (DEMAND_LEVELS[level] > best) { best = DEMAND_LEVELS[level]; reason = 'DEMAND'; endsIn = null; }
     }
     const cap = serviceType === 'BIKE' ? this.settings.bikeMaxMultiplier : this.settings.maxMultiplier;
     const multiplier = Math.round(Math.min(best, Math.max(1, cap)) * 100) / 100;
     if (multiplier <= 1) return base;
-    return { ...base, multiplier, reason, label: REASON_LABELS[reason ?? 'MANUAL'] ?? 'Busy period' };
+    return { ...base, multiplier, reason, label: REASON_LABELS[reason ?? 'MANUAL'] ?? 'Busy period', endsInMinutes: endsIn };
   }
 
   // ── Driver map ───────────────────────────────────────────────────────

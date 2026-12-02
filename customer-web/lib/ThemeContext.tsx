@@ -43,6 +43,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setResolved(next);
       document.documentElement.classList.toggle('dark', next === 'dark');
       document.documentElement.style.colorScheme = next;
+      // Inside the Zana app, keep the phone's clock and signal icons readable:
+      // dark icons on the light theme, light icons on the dark one.
+      try {
+        const sb = (window as any).Capacitor?.Plugins?.StatusBar;
+        sb?.setStyle?.({ style: next === 'dark' ? 'DARK' : 'LIGHT' })?.catch?.(() => {});
+      } catch {}
     };
 
     apply();
