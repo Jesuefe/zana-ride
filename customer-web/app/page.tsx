@@ -16,6 +16,7 @@ import { api } from '../lib/api/client';
 import { useLang } from '../lib/LangContext';
 import { LOCATION_ERROR_MESSAGE } from '../lib/location';
 import { useLivePickup } from '../lib/useLivePickup';
+import { useDocLock } from '../lib/useDocLock';
 import './zana-city-home.css';
 
 type SheetState = 'peek' | 'half' | 'full';
@@ -52,6 +53,7 @@ const SECONDARY_SERVICES = [
 
 export default function HomePage() {
   const router = useRouter();
+  useDocLock('zana-lock-home');
   const { t } = useLang();
   const [user, setUser] = useState<ApiUser | null>(null);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);

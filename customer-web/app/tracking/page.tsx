@@ -17,6 +17,7 @@ import { useLang } from '../../lib/LangContext';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
 import TripSafety from '../../components/TripSafety';
+import { useDocLock } from '../../lib/useDocLock';
 
 const STATUS_COPY: Record<string, string> = {
   SEARCHING_DRIVER: 'Finding your driver…',
@@ -297,6 +298,7 @@ function TrackingContent() {
     return () => clearInterval(t);
   }, [primaryTrip?.driver?.lastLat, primaryTrip?.driver?.lastLng, primaryTrip?.status]);
   const status = primaryTrip?.status ?? 'SEARCHING_DRIVER';
+  useDocLock('zana-lock-dispatch', status === 'SEARCHING_DRIVER');
   useEffect(() => {
     if (status !== 'SEARCHING_DRIVER') {
       setSearchSeconds(0);

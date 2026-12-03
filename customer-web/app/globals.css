@@ -2513,20 +2513,20 @@ img, video, canvas, iframe { max-width: 100%; }
 
 /* Ride dispatch is a true single-screen state. Lock the page underneath the
    fixed search surface so touch gestures cannot move the hidden tracking view. */
-html:has(.zana-dispatch-minimal),
-body:has(.zana-dispatch-minimal) {
+html.zana-lock-dispatch,
+html.zana-lock-dispatch body {
   width: 100%;
   height: 100%;
   overflow: hidden !important;
   overscroll-behavior: none !important;
   touch-action: none;
 }
-body:has(.zana-dispatch-minimal) {
+html.zana-lock-dispatch body {
   position: fixed;
   inset: 0;
 }
-body:has(.zana-dispatch-minimal) .app-shell,
-.zana-tracking-page:has(.zana-dispatch-minimal) {
+html.zana-lock-dispatch .app-shell,
+html.zana-lock-dispatch .zana-tracking-page {
   width: 100%;
   height: 100dvh;
   min-height: 0 !important;
@@ -2534,7 +2534,7 @@ body:has(.zana-dispatch-minimal) .app-shell,
   overflow: hidden !important;
   overscroll-behavior: none !important;
 }
-.zana-tracking-page:has(.zana-dispatch-minimal) {
+html.zana-lock-dispatch .zana-tracking-page {
   position: fixed;
   inset: 0;
   padding: 0 !important;

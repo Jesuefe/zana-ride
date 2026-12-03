@@ -772,14 +772,14 @@
 
 /* Fixed customer home viewport: prevent the document itself from scrolling.
    The booking sheet remains the only vertical content scroller, with no visible bar. */
-html:has(.zana-city-home),
-body:has(.zana-city-home) {
+html.zana-lock-home,
+html.zana-lock-home body {
   width: 100%;
   height: 100%;
   overflow: hidden !important;
   overscroll-behavior: none;
 }
-body:has(.zana-city-home) .app-shell {
+html.zana-lock-home .app-shell {
   width: 100%;
   height: 100dvh;
   min-height: 0;
@@ -879,13 +879,13 @@ body:has(.zana-city-home) .app-shell {
    `vh`, which those WebViews do support. */
 @supports not (height: 100dvh) {
   .zana-city-home,
-  body:has(.zana-city-home) .app-shell { height: 100vh; min-height: 100vh; }
+  html.zana-lock-home .app-shell { height: 100vh; min-height: 100vh; }
   .zana-city-sheet { height: 68vh; max-height: calc(100vh - 155px); }
   .zana-city-home[data-sheet="peek"] .zana-city-sheet { height: 278px; max-height: calc(100vh - 150px); }
   .zana-city-home[data-sheet="full"] .zana-city-sheet { height: calc(100vh - 112px); max-height: calc(100vh - 112px); }
   .zana-dispatch-minimal,
-  body:has(.zana-dispatch-minimal) .app-shell,
-  .zana-tracking-page:has(.zana-dispatch-minimal) { height: 100vh; max-height: 100vh; }
+  html.zana-lock-dispatch .app-shell,
+  html.zana-lock-dispatch .zana-tracking-page { height: 100vh; max-height: 100vh; }
   .zana-home-v2, .zana-home-v3, .zana-share-page { min-height: 100vh; }
   .h-\[100dvh\] { height: 100vh; }
   .h-\[82dvh\] { height: 82vh; }
