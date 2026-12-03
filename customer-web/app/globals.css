@@ -531,7 +531,7 @@ body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; 
 .zana-home-top .text-white { color: #17211e !important; }
 .zana-home-top .text-white\/70,
 .zana-home-top .text-white\/75 { color: #75827d !important; }
-.zana-home-top .text-white\/\[.*\] { color: #75827d !important; }
+.zana-home-top [class*="text-white/["] { color: #75827d !important; }
 .zana-home-top .zana-brand-mark {
   width: 29px;
   height: 29px;
@@ -2850,7 +2850,12 @@ body:has(.zana-dispatch-minimal) .app-shell,
    chrome only adds visual noise and eats width. Content still scrolls. */
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
-html, body { overscroll-behavior: none; }
+/* The viewport (html) owns scrolling. With overflow-y set on <body> as well,
+   Android WebView treats the body as a separate scroll container and
+   `overscroll-behavior: none` there stops the swipe from ever reaching the
+   page, so tall pages would not scroll by touch. */
+html { overscroll-behavior: none; }
+body { overscroll-behavior: auto; overflow-y: visible !important; }
 /* `clip` (unlike `hidden`) never creates a scroll container, so it cannot
    produce a second scrollbar or break position: sticky. */
 @supports (overflow: clip) {
