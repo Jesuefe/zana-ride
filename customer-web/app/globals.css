@@ -2926,3 +2926,28 @@ body:has(.fixed.inset-0) .zana-bottom-nav {
 }
 .fixed.inset-0.flex.flex-col.justify-center { justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; }
 .fixed.inset-0.flex.flex-col.justify-center > * { flex-shrink: 0; }
+
+
+/* ── Scrolling lives in the app shell, not the document ───────────────────
+   Pages that relied on the document/viewport scrolling would not scroll by
+   touch on some Android WebViews (home and search, which scroll inside their
+   own container, always worked). The shell is a fixed, full-screen scroll
+   container, so every normal page scrolls the same way those do. `inset: 0`
+   sizes it to the visible screen without needing vh/dvh. */
+html, body {
+  height: 100%;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+.app-shell {
+  position: fixed !important;
+  inset: 0;
+  width: 100%;
+  height: auto;
+  min-height: 0 !important;
+  max-height: none;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}

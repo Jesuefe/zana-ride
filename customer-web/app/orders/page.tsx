@@ -191,9 +191,9 @@ function OrdersContent() {
     </article>;
   };
 
-  if (loading) return <div className="zana-orders-page h-full min-h-0 overflow-y-auto overscroll-y-contain bg-[var(--background)] p-4"><div className="h-8 w-36 animate-pulse rounded-lg bg-[#E3EFEB]"/><div className="mt-5 flex gap-2">{[1,2,3].map(i=><div key={i} className="h-9 w-20 animate-pulse rounded-full bg-[#E3EFEB]"/>)}</div>{[1,2].map(i=><div key={i} className="mt-4 h-52 animate-pulse rounded-3xl bg-white shadow-sm"/>)}</div>;
+  if (loading) return <div className="zana-orders-page min-h-full bg-[var(--background)] p-4"><div className="h-8 w-36 animate-pulse rounded-lg bg-[#E3EFEB]"/><div className="mt-5 flex gap-2">{[1,2,3].map(i=><div key={i} className="h-9 w-20 animate-pulse rounded-full bg-[#E3EFEB]"/>)}</div>{[1,2].map(i=><div key={i} className="mt-4 h-52 animate-pulse rounded-3xl bg-white shadow-sm"/>)}</div>;
 
-  return <main className="zana-orders-page h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[var(--background)] px-4 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-5 text-gray-900" style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}>
+  return <main className="zana-orders-page min-h-full overflow-x-clip bg-[var(--background)] px-4 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-5 text-gray-900">
     <header className="mb-5 flex items-start justify-between gap-3">
       <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#00A082]">ZANA · KIGALI</p><h1 className="mt-1 text-[28px] font-black tracking-tight">{t('Orders')}</h1><p className="mt-1 text-xs text-gray-500">{t('Track your deliveries, food and shopping orders.')}</p></div>
       <button onClick={()=>load(true)} disabled={refreshing} className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-gray-600" aria-label={t('Refresh orders')}><RefreshCw size={17} className={refreshing?'animate-spin':''}/></button>
