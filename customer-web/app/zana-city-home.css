@@ -871,3 +871,23 @@ body:has(.zana-city-home) .app-shell {
 @media (prefers-reduced-motion:reduce){.zana-city-locating.is-locating i{animation:none}}
 .dark .zana-city-wordmark,.dark .zana-city-greeting{background:rgba(17,26,22,.88);box-shadow:0 4px 16px rgba(0,0,0,.35)}
 .dark .zana-city-locating.is-failed{color:#ff8a80}
+
+
+/* Older Android WebViews (before Chrome 108) do not understand `dvh`. A rule
+   using it is dropped, so the home screen lost its fixed height while keeping
+   `overflow: hidden`, and the page could neither fit nor scroll. Fall back to
+   `vh`, which those WebViews do support. */
+@supports not (height: 100dvh) {
+  .zana-city-home,
+  body:has(.zana-city-home) .app-shell { height: 100vh; min-height: 100vh; }
+  .zana-city-sheet { height: 68vh; max-height: calc(100vh - 155px); }
+  .zana-city-home[data-sheet="peek"] .zana-city-sheet { height: 278px; max-height: calc(100vh - 150px); }
+  .zana-city-home[data-sheet="full"] .zana-city-sheet { height: calc(100vh - 112px); max-height: calc(100vh - 112px); }
+  .zana-dispatch-minimal,
+  body:has(.zana-dispatch-minimal) .app-shell,
+  .zana-tracking-page:has(.zana-dispatch-minimal) { height: 100vh; max-height: 100vh; }
+  .zana-home-v2, .zana-home-v3, .zana-share-page { min-height: 100vh; }
+  .h-\[100dvh\] { height: 100vh; }
+  .h-\[82dvh\] { height: 82vh; }
+  .max-h-\[90dvh\] { max-height: 90vh; }
+}
