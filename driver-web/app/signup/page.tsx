@@ -26,6 +26,7 @@ export default function SignupPage() {
   const [plate, setPlate] = useState('');
   const [serviceType, setServiceType] = useState<'BIKE' | 'ECONOMY' | 'COMFORT'>('BIKE');
   const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [confirmedAdult, setConfirmedAdult] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,6 +38,7 @@ export default function SignupPage() {
     password.length >= 6 &&
     vehicle.trim() &&
     plate.trim() &&
+    confirmedAdult &&
     acceptedLegal;
 
   const handleSignup = async () => {
@@ -50,6 +52,7 @@ export default function SignupPage() {
         email: email.trim(),
         phone: `+250${phone.replace(/\D/g, '')}`,
         password,
+        confirmedAdult: true,
         vehicle: vehicle.trim(),
         plate: plate.trim(),
         serviceType,
@@ -144,6 +147,17 @@ export default function SignupPage() {
           onKeyDown={(e) => e.key === 'Enter' && valid && handleSignup()}
         />
       </div>
+
+      <label className="mt-4 flex items-start gap-2.5 text-xs leading-5 text-zana-muted cursor-pointer">
+        <input
+          type="checkbox"
+          checked={confirmedAdult}
+          onChange={(e) => setConfirmedAdult(e.target.checked)}
+          required
+          className="mt-1 h-4 w-4 shrink-0 accent-zana-primary"
+        />
+        <span>I confirm that I am 18 years old or older.</span>
+      </label>
 
       <label className="mt-4 flex items-start gap-2.5 text-xs leading-5 text-zana-muted cursor-pointer">
         <input

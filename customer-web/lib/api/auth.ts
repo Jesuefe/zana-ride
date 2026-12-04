@@ -28,6 +28,7 @@ export async function register(data: {
   password: string;
   firstName: string;
   lastName: string;
+  confirmedAdult: boolean;
 }) {
   const result = await api.post<AuthResponse>('/auth/register', data);
   setToken(result.token);

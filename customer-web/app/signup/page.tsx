@@ -21,6 +21,7 @@ export default function SignupPage() {
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [password, setPassword] = useState('');
   const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [confirmedAdult, setConfirmedAdult] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +32,7 @@ export default function SignupPage() {
     phone.replace(/\D/g, '').length >= country.minDigits &&
     phone.replace(/\D/g, '').length <= country.maxDigits &&
     password.length >= 6 &&
+    confirmedAdult &&
     acceptedLegal;
 
   const handleSignup = async () => {
@@ -45,6 +47,7 @@ export default function SignupPage() {
         email: email.trim(),
         phone: fullPhone,
         password,
+        confirmedAdult: true,
       });
       router.push(`/verify?phone=${encodeURIComponent(fullPhone)}&email=${encodeURIComponent(email.trim())}`);
     } catch (err) {
@@ -105,6 +108,17 @@ export default function SignupPage() {
           onKeyDown={(e) => e.key === 'Enter' && valid && handleSignup()}
         />
       </div>
+
+      <label className="mt-4 flex items-start gap-2.5 text-xs leading-5 text-zana-muted cursor-pointer">
+        <input
+          type="checkbox"
+          checked={confirmedAdult}
+          onChange={(e) => setConfirmedAdult(e.target.checked)}
+          required
+          className="mt-1 h-4 w-4 shrink-0 accent-zana-primary"
+        />
+        <span>I confirm that I am 18 years old or older.</span>
+      </label>
 
       <label className="mt-4 flex items-start gap-2.5 text-xs leading-5 text-zana-muted cursor-pointer">
         <input

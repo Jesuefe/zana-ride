@@ -133,7 +133,7 @@ export class AuthService {
     return { sent: true };
   }
 
-  async verifyOtp(phone: string, code: string, role: 'CUSTOMER' | 'DRIVER' | 'ADMIN' | 'MERCHANT' = 'CUSTOMER', email?: string) {
+  async verifyOtp(phone: string, code: string, role: 'CUSTOMER' | 'DRIVER' | 'ADMIN' | 'MERCHANT' = 'CUSTOMER', email?: string, confirmedAdult?: boolean) {
     // A 6-digit code is only as safe as how many guesses are allowed
     // against it — with no limit here, an automated script could try
     // all million combinations well inside the 5-minute expiry window.
@@ -146,6 +146,12 @@ export class AuthService {
     const entry = await this.readOtp(phone);
     if (!entry || entry.code !== code || Date.now() > entry.expiresAt) {
       throw new UnauthorizedException('Invalid or expired code');
+    }
+    // A brand-new account must come with the 18+ confirmation. Checked
+    // before the code is spent so the person can tick the box and retry.
+    const existing = await this.prisma.user.findUnique({ where: { phone }, select: { id: true } });
+    if (!existing && role === 'CUSTOMER' && confirmedAdult !== true) {
+      throw new BadRequestException('AGE_CONFIRMATION_REQUIRED');
     }
     await this.clearOtp(phone);
 

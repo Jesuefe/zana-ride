@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { Equals, IsEmail, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @IsString()
@@ -19,6 +19,12 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   lastName?: string;
+
+  // Zana is for adults only (Terms and Privacy Policy: 18+). The signup
+  // forms ask for this explicitly, and the server refuses without it so
+  // an account can't be created for someone who never confirmed.
+  @Equals(true, { message: 'You must confirm you are 18 years or older to create an account' })
+  confirmedAdult: boolean;
 }
 
 export class RegisterDriverDto {
@@ -49,6 +55,12 @@ export class RegisterDriverDto {
 
   @IsString()
   serviceType: 'BIKE' | 'ECONOMY' | 'COMFORT';
+
+  // Zana is for adults only (Terms and Privacy Policy: 18+). The signup
+  // forms ask for this explicitly, and the server refuses without it so
+  // an account can't be created for someone who never confirmed.
+  @Equals(true, { message: 'You must confirm you are 18 years or older to create an account' })
+  confirmedAdult: boolean;
 }
 
 export class LoginDto {

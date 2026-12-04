@@ -66,7 +66,7 @@ export class EmailService {
   // Shared branded wrapper — a real letterhead (header bar, logo
   // mark, footer) rather than every email inventing its own bare
   // HTML. Anything passed as bodyHtml is dropped into the middle.
-  private letterhead(bodyHtml: string): string {
+  private letterhead(bodyHtml: string, extraFooterHtml = ''): string {
     return `
       <div style="font-family: -apple-system, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background: #ffffff;">
         <div style="background: #00A082; padding: 24px 32px; text-align: center;">
@@ -79,7 +79,9 @@ export class EmailService {
         <div style="background: #F7F5EF; padding: 20px 32px; border-top: 3px solid #FFC244;">
           <p style="margin: 0; color: #6B7280; font-size: 12px;">
             Zana Ride &middot; Kigali, Rwanda<br />
-            This email was sent by Zana Ride. If you weren't expecting it, you can safely ignore it.
+            This email was sent by Zana Ride. If you weren't expecting it, you can safely ignore it.<br />
+            ${extraFooterHtml}
+            <a href="https://zanaride.rw/privacy" style="color: #6B7280; text-decoration: underline;">Privacy Policy</a>
           </p>
         </div>
       </div>`;
@@ -189,6 +191,10 @@ export class EmailService {
     const escaped = message
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/\n/g, '<br />');
-    return this.send(to, subject, this.letterhead(`<p>${escaped}</p>`));
+    // A message the admin writes by hand is not an account email (code,
+    // receipt), so it always says why the person got it and how to stop
+    // hearing from Zana: reply with STOP and it is honoured.
+    const optOut = `You are receiving this because you have a Zana account. To stop receiving messages like this, reply to this email with the word STOP.<br />`;
+    return this.send(to, subject, this.letterhead(`<p>${escaped}</p>`, optOut));
   }
 }

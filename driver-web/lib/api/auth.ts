@@ -27,6 +27,7 @@ export async function registerDriver(data: {
   vehicle: string;
   plate: string;
   serviceType: 'BIKE' | 'ECONOMY' | 'COMFORT';
+  confirmedAdult: boolean;
 }) {
   const result = await api.post<AuthResponse>('/auth/register-driver', data);
   setToken(result.token);

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEmail, Matches, Length } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsBoolean, Matches, Length } from 'class-validator';
 
 export class RequestOtpDto {
   @IsString()
@@ -26,4 +26,9 @@ export class VerifyOtpDto {
   @IsOptional()
   @IsEmail()
   email?: string;
+
+  // Only needed when this code would create a brand-new account.
+  @IsOptional()
+  @IsBoolean()
+  confirmedAdult?: boolean;
 }

@@ -19,7 +19,7 @@ export class AuthController {
 
   @Post('verify-otp')
   verifyOtp(@Body() dto: VerifyOtpDto) {
-    return this.authService.verifyOtp(dto.phone, dto.code, undefined, dto.email);
+    return this.authService.verifyOtp(dto.phone, dto.code, undefined, dto.email, dto.confirmedAdult);
   }
 
   @Post('register')
