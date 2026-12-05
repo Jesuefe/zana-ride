@@ -2,16 +2,14 @@ import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-c
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../deliveries/storage.service';
-import { haversineKm } from '../trips/fare.util';
+import { haversineKm, motoDeliveryFee } from '../trips/fare.util';
 import { PushService } from '../push/push.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { FinanceService } from '../finance/finance.service';
 
-// Market delivery is a distinct service from passenger rides.
-// Customer-facing prices have a 1,500 RWF minimum and 500-RWF steps.
+// Market runs are priced like a moto ride from the market to the customer.
 function calcDeliveryFee(distKm: number): number {
-  const raw = 1000 + Math.max(0, distKm) * 250;
-  return Math.min(6000, Math.max(1500, Math.round(raw / 500) * 500));
+  return motoDeliveryFee(distKm);
 }
 
 @Injectable()

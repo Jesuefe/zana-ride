@@ -72,12 +72,15 @@ export class TripsService {
     // Fare distance MUST be road distance. Haversine can materially underprice Kigali routes.
     const route = await this.roadRoute(pickup, destination);
     const surge = this.surge.quote(pickup.lat, pickup.lng, serviceType);
-    const baseFare = this.fareService.estimateFare(serviceType, route.distanceKm, route.durationMinutes);
+    // Airport fee is flat: added after surge, never multiplied.
+    const airportFee = this.fareService.airportFee(serviceType, pickup, destination);
+    const baseFare = this.fareService.estimateFare(serviceType, route.distanceKm, route.durationMinutes) + airportFee;
     const result = {
       distanceKm: Math.round(route.distanceKm * 10) / 10,
       durationMinutes: route.durationMinutes,
-      fare: this.fareService.estimateFare(serviceType, route.distanceKm, route.durationMinutes, surge.multiplier),
+      fare: this.fareService.estimateFare(serviceType, route.distanceKm, route.durationMinutes, surge.multiplier) + airportFee,
       baseFare,
+      airportFee,
       surge,
     };
     if (userId) {

@@ -31,10 +31,10 @@ const RAIN_CODES = new Set([61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
 // roads stay slick and riders stay sheltered for a while after a shower.
 const RAIN_TAIL_MS = 40 * 60_000;
 
-// Kigali-tuned demand ladder. Small steps on purpose: moto passengers in
-// Rwanda are very price sensitive and RURA watches fare spikes, so live
-// demand never adds more than +50% on its own.
-const DEMAND_LEVELS = [1, 1.1, 1.2, 1.35, 1.5];
+// Kigali-tuned demand ladder. Small steps on purpose: passengers in Rwanda
+// are very price sensitive and RURA watches fare spikes, so live demand
+// never adds more than +30% on its own.
+const DEMAND_LEVELS = [1, 1.05, 1.1, 1.2, 1.3];
 
 const REASON_LABELS: Record<string, string> = {
   RUSH_HOUR: 'Rush hour',
@@ -50,19 +50,31 @@ const REASON_LABELS: Record<string, string> = {
 // Rwanda defaults, seeded once. Rain and events are switched on by ops from
 // the admin Surge page (one tap, time-boxed), because they can't be predicted.
 const DEFAULT_RULES: Array<Omit<Rule, 'id' | 'active' | 'startsAt' | 'endsAt' | 'zoneId'>> = [
-  { name: 'Kigali morning rush', reason: 'RUSH_HOUR', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.2, daysOfWeek: [1, 2, 3, 4, 5], startMinute: 390, endMinute: 540, lastWeekOfMonthOnly: false },
-  { name: 'Kigali evening rush', reason: 'RUSH_HOUR', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.25, daysOfWeek: [1, 2, 3, 4, 5], startMinute: 1020, endMinute: 1170, lastWeekOfMonthOnly: false },
-  { name: 'Late night (fewer riders on the road)', reason: 'NIGHT', city: null, serviceTypes: ['ALL'], multiplier: 1.15, daysOfWeek: [], startMinute: 1320, endMinute: 300, lastWeekOfMonthOnly: false },
-  { name: 'Friday & Saturday night out', reason: 'NIGHT', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.3, daysOfWeek: [5, 6], startMinute: 1260, endMinute: 180, lastWeekOfMonthOnly: false },
-  { name: 'After Umuganda (last Saturday)', reason: 'UMUGANDA', city: null, serviceTypes: ['ALL'], multiplier: 1.2, daysOfWeek: [6], startMinute: 660, endMinute: 840, lastWeekOfMonthOnly: true },
+  { name: 'Kigali morning rush', reason: 'RUSH_HOUR', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.1, daysOfWeek: [1, 2, 3, 4, 5], startMinute: 390, endMinute: 540, lastWeekOfMonthOnly: false },
+  { name: 'Kigali evening rush', reason: 'RUSH_HOUR', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.15, daysOfWeek: [1, 2, 3, 4, 5], startMinute: 1020, endMinute: 1170, lastWeekOfMonthOnly: false },
+  { name: 'Late night (fewer riders on the road)', reason: 'NIGHT', city: null, serviceTypes: ['ALL'], multiplier: 1.1, daysOfWeek: [], startMinute: 1320, endMinute: 300, lastWeekOfMonthOnly: false },
+  { name: 'Friday & Saturday night out', reason: 'NIGHT', city: 'Kigali', serviceTypes: ['ALL'], multiplier: 1.2, daysOfWeek: [5, 6], startMinute: 1260, endMinute: 180, lastWeekOfMonthOnly: false },
+  { name: 'After Umuganda (last Saturday)', reason: 'UMUGANDA', city: null, serviceTypes: ['ALL'], multiplier: 1.1, daysOfWeek: [6], startMinute: 660, endMinute: 840, lastWeekOfMonthOnly: true },
 ];
+
+// Previous (steeper) seeded values. Rows still holding exactly these were
+// never touched by ops, so they are softened on boot; edited rows are kept.
+const PREVIOUS_RULE_MULTIPLIERS: Record<string, number> = {
+  'Kigali morning rush': 1.2,
+  'Kigali evening rush': 1.25,
+  'Late night (fewer riders on the road)': 1.15,
+  'Friday & Saturday night out': 1.3,
+  'After Umuganda (last Saturday)': 1.2,
+};
+const PREVIOUS_SETTINGS = { maxMultiplier: 1.8, bikeMaxMultiplier: 1.5, rainMultiplier: 1.3 };
+const SOFT_SETTINGS = { maxMultiplier: 1.5, bikeMaxMultiplier: 1.3, rainMultiplier: 1.15 };
 
 @Injectable()
 export class SurgeService implements OnModuleInit {
   private readonly logger = new Logger(SurgeService.name);
   private zones: CachedZone[] = [];
   private rules: Rule[] = [];
-  private settings: Settings = { enabled: true, demandEnabled: true, maxMultiplier: 1.8, bikeMaxMultiplier: 1.5, weatherAutoRain: true, rainMultiplier: 1.3 };
+  private settings: Settings = { enabled: true, demandEnabled: true, weatherAutoRain: true, ...SOFT_SETTINGS };
   private weather = new Map<string, ZoneWeather>();
   private weatherError: string | null = null;
   // `${mainZoneId}:${serviceType}` → index into DEMAND_LEVELS
@@ -84,10 +96,32 @@ export class SurgeService implements OnModuleInit {
 
   private async seedDefaults() {
     const existing = await this.prisma.surgeSettings.findUnique({ where: { id: 'default' } });
-    if (existing) return;
-    await this.prisma.surgeSettings.create({ data: { id: 'default' } });
+    if (existing) {
+      await this.softenUntouchedDefaults(existing);
+      return;
+    }
+    await this.prisma.surgeSettings.create({ data: { id: 'default', ...SOFT_SETTINGS } });
     if ((await this.prisma.surgeRule.count()) === 0) {
       await this.prisma.surgeRule.createMany({ data: DEFAULT_RULES.map((r) => ({ ...r, createdBy: 'system' })) });
+    }
+  }
+
+  private async softenUntouchedDefaults(existing: { maxMultiplier: number; bikeMaxMultiplier: number; rainMultiplier: number }) {
+    const data: Record<string, number> = {};
+    for (const key of Object.keys(PREVIOUS_SETTINGS) as Array<keyof typeof PREVIOUS_SETTINGS>) {
+      if (existing[key] === PREVIOUS_SETTINGS[key]) data[key] = SOFT_SETTINGS[key];
+    }
+    if (Object.keys(data).length) {
+      await this.prisma.surgeSettings.update({ where: { id: 'default' }, data });
+      await this.audit('system', 'SURGE_SETTINGS_SOFTENED', 'default', data);
+    }
+    for (const rule of DEFAULT_RULES) {
+      const prev = PREVIOUS_RULE_MULTIPLIERS[rule.name];
+      if (prev === undefined) continue;
+      await this.prisma.surgeRule.updateMany({
+        where: { createdBy: 'system', name: rule.name, multiplier: prev },
+        data: { multiplier: rule.multiplier },
+      });
     }
   }
 
@@ -208,12 +242,13 @@ export class SurgeService implements OnModuleInit {
   }
 
   private targetLevel(searching: number, drivers: number) {
-    if (searching < 2) return 0;
+    // Needs a real queue before any demand surge kicks in.
+    if (searching < 3) return 0;
     const ratio = searching / Math.max(drivers, 0.5);
-    if (ratio >= 3) return 4;
-    if (ratio >= 2) return 3;
-    if (ratio >= 1.3) return 2;
-    if (ratio >= 0.8) return 1;
+    if (ratio >= 4) return 4;
+    if (ratio >= 3) return 3;
+    if (ratio >= 2) return 2;
+    if (ratio >= 1.2) return 1;
     return 0;
   }
 
