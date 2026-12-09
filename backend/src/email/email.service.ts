@@ -156,7 +156,7 @@ export class EmailService {
       this.letterhead(`
         <p>Your verification code is:</p>
         <p style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #00A082;">${code}</p>
-        <p style="color: #6B7280; font-size: 13px;">This code expires in 10 minutes. If you didn't request this, you can safely ignore this email.</p>
+        <p style="color: #6B7280; font-size: 13px;">This code expires in 5 minutes. If you didn't request this, you can safely ignore this email.</p>
       `),
     );
   }
