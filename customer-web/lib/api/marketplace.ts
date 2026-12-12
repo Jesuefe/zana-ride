@@ -83,8 +83,9 @@ export async function quoteMarketOrder(data: {
   return api.post<{
     market: { id: string; name: string; address: string; lat: number; lng: number };
     distanceKm: number;
-    items: { productId: string; name: string; quantity: number; unitPrice: number; lineTotal: number }[];
+    items: { productId: string; name: string; quantity: number; unitPrice: number; lineTotal: number; baseUnitPrice?: number; baseLineTotal?: number }[];
     itemsSubtotal: number;
+    handlingFee?: number;
     deliveryFee: number;
     total: number;
   }>(`/markets/${data.marketId}/quote`, data);
