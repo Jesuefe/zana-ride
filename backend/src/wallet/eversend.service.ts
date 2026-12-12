@@ -167,22 +167,25 @@ export class EversendService {
     let collect = entered;
     try {
       const first = await this.collectionFee(entered);
-      // Start just under the estimate, then step up one franc at a time while the customer's total stays within what they typed.
-      collect = Math.max(1, Math.floor(entered / (1 + (entered > 0 ? first.charges / entered : 0))) - 1);
-      for (let i = 0; i < 6; i++) {
-        const next = await this.collectionFee(collect + 1);
-        if (next.totalToPay > entered || collect + 1 > entered) break;
-        collect += 1;
+      const estimate = Math.floor(entered / (1 + (entered > 0 ? first.charges / entered : 0)));
+      // Quote the few whole-franc amounts around the estimate and take the one whose total, in whole
+      // francs, is exactly what the customer typed (otherwise the closest total that does not exceed it).
+      let best: { c: number; total: number } | null = null;
+      for (let c = Math.max(1, estimate - 1); c <= estimate + 2 && c <= entered; c++) {
+        const q = await this.collectionFee(c);
+        const exact = Math.round(q.totalToPay) === entered;
+        const fits = q.totalToPay <= entered;
+        const better = !best || (exact && Math.round(best.total) !== entered) || (!exact && Math.round(best.total) !== entered && fits && q.totalToPay > best.total);
+        if ((exact || fits) && better) best = { c, total: q.totalToPay };
       }
-      const check = await this.collectionFee(collect);
-      while (check.totalToPay > entered && collect > 1) { collect -= 1; check.totalToPay = (await this.collectionFee(collect)).totalToPay; }
+      if (best) collect = best.c;
+      else collect = Math.max(1, estimate - 1);
     } catch (e: any) {
       // Never fall back to charging the customer more than they typed: use the published 3.2% rate.
       this.logger.warn(`Eversend fee quote failed (${e?.message}); using 3.2% estimate`);
       collect = Math.floor(entered / 1.032);
     }
-    collect = Math.round(collect);
-    return Math.max(1, Math.min(entered, Math.max(collect, Math.min(entered, MIN_COLLECT))));
+    return Math.max(1, Math.min(entered, Math.max(Math.round(collect), Math.min(entered, MIN_COLLECT))));
   }
 
   /** Zana pays a driver/merchant (quote, then execute). Recipient receives exactly amountRwf. */
