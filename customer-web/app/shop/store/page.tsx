@@ -434,7 +434,7 @@ function StoreContent() {
                 {walletShort ? ` · ${(grandTotal + sc.chargeFor(grandTotal) - walletBalance).toLocaleString()} RWF short` : ''}
               </p>
               {sc.enabled && sc.chargeFor(grandTotal) > 0 && (
-                <p className="mb-2 text-[11px] font-semibold text-gray-500">{t('Service charge')} ({sc.percent}%): {sc.chargeFor(grandTotal).toLocaleString()} RWF · {t('Total from wallet')}: {(grandTotal + sc.chargeFor(grandTotal)).toLocaleString()} RWF</p>
+                <p className="mb-2 text-[11px] font-semibold text-gray-500">{t('Processing fee')} ({sc.percent}%): {sc.chargeFor(grandTotal).toLocaleString()} RWF · {t('Total from wallet')}: {(grandTotal + sc.chargeFor(grandTotal)).toLocaleString()} RWF</p>
                   )}
                 </>
             )}

@@ -33,7 +33,7 @@ export async function debitWalletForPurchase(
     await prisma.walletTransaction.create({
       data: {
         walletId: wallet.id, amount: -p.charge, balanceBefore: after + p.charge, balanceAfter: after,
-        reference: SERVICE_CHARGE_REF + p.reference, description: 'Service charge', status: 'COMPLETED',
+        reference: SERVICE_CHARGE_REF + p.reference, description: 'Processing fee', status: 'COMPLETED',
       } as any,
     });
   }
@@ -74,7 +74,7 @@ export async function refundServiceChargeShare(
   await tx.walletTransaction.create({
     data: {
       walletId: p.walletId, amount: give, balanceBefore: wallet.balance - give, balanceAfter: wallet.balance,
-      reference: `${SERVICE_CHARGE_REFUND_REF}${p.reference}:${Date.now()}`, description: 'Service charge refunded', status: 'COMPLETED',
+      reference: `${SERVICE_CHARGE_REFUND_REF}${p.reference}:${Date.now()}`, description: 'Processing fee refunded', status: 'COMPLETED',
     } as any,
   });
   return give;

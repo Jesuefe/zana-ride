@@ -1123,7 +1123,7 @@ export class TripsService {
         await tx.walletTransaction.create({
           data: {
             walletId: wallet.id, amount: -chargeTaken, balanceBefore: balanceAfter + chargeTaken, balanceAfter,
-            reference: SERVICE_CHARGE_REF + tripId, description: 'Service charge', status: 'COMPLETED',
+            reference: SERVICE_CHARGE_REF + tripId, description: 'Processing fee', status: 'COMPLETED',
           },
         });
       }
