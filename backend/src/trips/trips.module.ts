@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { GatewayModule } from '../gateway/gateway.module';
 import { TripsController, RatingsController, DriverTripsController, AdminTripsController, FareController, PointsController, ScheduledRidesController, CustomerReportsController, SurgeController, TripShareController } from './trips.controller';
 import { SurgeService } from './surge.service';
+import { AdminRideDispatchController } from './ride-dispatch-admin.controller';
+import { RideDispatchAdminService } from './ride-dispatch-admin.service';
 import { TripSafetyService } from './trip-safety.service';
 import { TripsService } from './trips.service';
 import { RatingsService } from './ratings.service';
@@ -31,8 +33,9 @@ import { BusinessModule } from '../business/business.module';
     CustomerReportsController,
     SurgeController,
     TripShareController,
+    AdminRideDispatchController,
   ],
-  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, EversendPaymentAdapter, EversendService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService, TripSafetyService],
+  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, EversendPaymentAdapter, EversendService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService, TripSafetyService, RideDispatchAdminService],
   exports: [TripsService, FareService, SurgeService, CommissionDebtService, TripSafetyService],
 })
 export class TripsModule {}

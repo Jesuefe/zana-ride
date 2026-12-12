@@ -494,9 +494,12 @@ export default function DriverHome() {
   useEffect(() => {
     if (!online || driverMode === 'DELIVERIES') { setOffers([]); return; }
 
+    const openAssignedRide = () => {
+      fetchMyActiveTrip().then(trip => { if (trip) router.replace('/trip'); }).catch(() => {});
+    };
     const load = () => fetchMyOffers().then(setOffers).catch(() => {});
     load();
-    const interval = setInterval(load, 5000);
+    const interval = setInterval(() => { load(); openAssignedRide(); }, 5000);
 
     const token = getToken();
     let socket: ReturnType<typeof io> | undefined;
@@ -506,6 +509,10 @@ export default function DriverHome() {
         transports: ['websocket'],
       });
       socket.on('ride:offer', () => load());
+      // Ops phoned this rider and assigned a waiting ride to them. Open the
+      // ride straight away; the 5s poll below is the fallback if this push
+      // is missed.
+      socket.on('ride:assigned', () => { openAssignedRide(); });
       // Live Test Lab position feed. When an admin moves this driver on the
       // controlled test map, reflect that coordinate on the driver's own map
       // immediately instead of waiting for the phone's physical GPS.
@@ -526,7 +533,7 @@ export default function DriverHome() {
       clearInterval(interval);
       socket?.disconnect();
     };
-  }, [online, driverMode]);
+  }, [online, driverMode, router]);
 
   // One shared alert, tied purely to "is there at least one offer
   // waiting" rather than to the exact count — a second or third offer
