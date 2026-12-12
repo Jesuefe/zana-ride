@@ -178,7 +178,9 @@ export class WalletService {
 
     let cashin;
     try {
-      cashin = await this.eversend.cashin(phone, amountRwf, `ZANA-TOPUP-${userId}-${Date.now()}`, otp?.pinId && otp?.pin ? { pinId: otp.pinId, pin: otp.pin } : undefined);
+      // The customer is debited exactly what they typed: Eversend's fee is taken out of the amount collected.
+      const collectAmount = await this.eversend.collectAmountForExactDebit(amountRwf);
+      cashin = await this.eversend.cashin(phone, collectAmount, `ZANA-TOPUP-${userId}-${Date.now()}`, otp?.pinId && otp?.pin ? { pinId: otp.pinId, pin: otp.pin } : undefined);
     } catch (err) {
       // Eversend wants the customer to confirm a one-time code first: send it, then ask the app to collect it.
       if (!otp?.pin && this.eversend.isOtpRequired(err)) {

@@ -146,6 +146,44 @@ export class EversendService {
     return { ref: this.extractRef(data, transactionRef), status: this.extractStatus(data), amount: amountRwf, raw: data };
   }
 
+  /** What Eversend would charge the customer on top of `amountRwf` for a mobile-money collection. */
+  async collectionFee(amountRwf: number): Promise<{ charges: number; totalToPay: number }> {
+    const data = await this.request('POST', '/collections/fees', { method: 'momo', currency: 'RWF', amount: amountRwf });
+    const d = data?.data ?? data;
+    const charges = Number(d?.charges);
+    const totalToPay = Number(d?.total_to_pay);
+    if (!Number.isFinite(charges) || !Number.isFinite(totalToPay)) throw new BadGatewayException('EVERSEND_FEE_QUOTE_FAILED');
+    return { charges, totalToPay };
+  }
+
+  /**
+   * The amount to ask Eversend for so that the customer's mobile money is debited exactly `entered`.
+   * Eversend adds its fee on top of the collected amount, so asking for the full `entered` would debit
+   * the customer more than they typed (for example 1,032 for a 1,000 top-up). Zana absorbs the fee
+   * and recovers it through the wallet service charge.
+   */
+  async collectAmountForExactDebit(entered: number): Promise<number> {
+    const MIN_COLLECT = 500; // Eversend's minimum load amount for RWF
+    let collect = entered;
+    try {
+      const first = await this.collectionFee(entered);
+      collect = Math.floor(entered / (1 + (entered > 0 ? first.charges / entered : 0)));
+      for (let i = 0; i < 3; i++) {
+        const q = await this.collectionFee(collect);
+        const diff = entered - q.totalToPay;
+        if (diff === 0) break;
+        collect += diff;
+      }
+      const check = await this.collectionFee(collect);
+      if (check.totalToPay > entered) collect -= check.totalToPay - entered;
+    } catch (e: any) {
+      // Never fall back to charging the customer more than they typed: use the published 3.2% rate.
+      this.logger.warn(`Eversend fee quote failed (${e?.message}); using 3.2% estimate`);
+      collect = Math.floor(entered / 1.032);
+    }
+    return Math.max(1, Math.min(entered, Math.max(collect, Math.min(entered, MIN_COLLECT))));
+  }
+
   /** Zana pays a driver/merchant (quote, then execute). Recipient receives exactly amountRwf. */
   async cashout(phone: string, amountRwf: number, reference: string) {
     if (!Number.isInteger(amountRwf) || amountRwf <= 0) throw new BadGatewayException('INVALID_AMOUNT');
