@@ -1,3 +1,4 @@
+import { bikeFareForDistance } from '../common/delivery-fee';
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createDecipheriv, createHash } from 'crypto';
@@ -645,7 +646,7 @@ export class ZanaAiService {
     const dLng = ((dropoffLng - pickupLng) * Math.PI) / 180;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos((pickupLat * Math.PI) / 180) * Math.cos((dropoffLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
     const distance = R * 2 * Math.asin(Math.sqrt(a));
-    return Math.min(3000, Math.max(500, Math.round(500 + distance * 150)));
+    return bikeFareForDistance(distance);
   }
 
   async executeMarketDraft(customerId: string, draftId: string, paymentMethod: 'WALLET' | 'MOBILE_MONEY') {
