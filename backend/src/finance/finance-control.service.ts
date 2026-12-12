@@ -15,8 +15,33 @@ export const FINANCE_DEFAULTS = {
   pinResetCooldownHours: 24,
   topupRefundFee: 300,            // payout cost kept when refunding a top-up to MoMo
   topupRefundWindowDays: 30,
+  topupRefundPercent: 3.5,        // plus this % of the refunded top-up, on top of topupRefundFee
+  walletServiceChargeEnabled: false, // master switch for the wallet service charge
+  walletServiceChargePercent: 3.3,   // added to the price of anything paid from the wallet
 };
 export type FinanceConfig = typeof FINANCE_DEFAULTS;
+
+/** Refund fee for a top-up: a flat part plus a percentage of the refunded top-up (whole francs). */
+export function topupRefundFeeFor(amount: number, cfg: Pick<FinanceConfig, 'topupRefundFee' | 'topupRefundPercent'>): number {
+  return Math.max(0, Math.round(cfg.topupRefundFee)) + Math.max(0, Math.round((amount * cfg.topupRefundPercent) / 100));
+}
+
+/** Service charge added to the price of a wallet purchase. 0 when the switch is off. Whole francs. */
+export function serviceChargeFor(amount: number, cfg: Pick<FinanceConfig, 'walletServiceChargeEnabled' | 'walletServiceChargePercent'>): number {
+  if (!cfg.walletServiceChargeEnabled || !(amount > 0) || !(cfg.walletServiceChargePercent > 0)) return 0;
+  return Math.round((amount * cfg.walletServiceChargePercent) / 100);
+}
+
+/** Reads the finance config straight from the database (for services that do not inject FinanceControlService). */
+export async function loadFinanceConfig(prisma: any): Promise<FinanceConfig> {
+  const rows = await prisma.financeSetting.findMany();
+  const out: any = { ...FINANCE_DEFAULTS };
+  for (const r of rows) if (r.key in FINANCE_DEFAULTS) out[r.key] = r.value;
+  return out;
+}
+
+/** Records the service charge of a wallet purchase as its own ledger row, so refunds and reports can find it. */
+export const SERVICE_CHARGE_REF = 'SERVICE_CHARGE:';
 
 /** Eversend payout cost for a market run (float + earnings), folded into product prices. */
 export async function getMarketPayoutCost(prisma: any): Promise<number> {

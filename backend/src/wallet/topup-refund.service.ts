@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { EversendService } from './eversend.service';
-import { FinanceControlService } from '../finance/finance-control.service';
+import { FinanceControlService, topupRefundFeeFor } from '../finance/finance-control.service';
 import { EmailService } from '../email/email.service';
 import { noticeEmail } from '../email/notice-template';
 
@@ -27,7 +27,7 @@ export class TopUpRefundService {
   async eligible(userId: string) {
     const cfg = await this.control.getConfig();
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
-    if (!wallet) return { fee: cfg.topupRefundFee, windowDays: cfg.topupRefundWindowDays, balance: 0, items: [] };
+    if (!wallet) return { fee: cfg.topupRefundFee, feePercent: cfg.topupRefundPercent, windowDays: cfg.topupRefundWindowDays, balance: 0, items: [] };
     const since = new Date(Date.now() - cfg.topupRefundWindowDays * 86400000);
     const txs = await this.prisma.walletTransaction.findMany({
       where: { walletId: wallet.id, amount: { gt: 0 }, status: 'COMPLETED', providerRef: { not: null }, createdAt: { gte: since } },
@@ -36,11 +36,12 @@ export class TopUpRefundService {
     const refunds = await this.prisma.topUpRefund.findMany({ where: { walletTxId: { in: txs.map(t => t.id) } } });
     const byTx = new Map(refunds.map(r => [r.walletTxId, r]));
     return {
-      fee: cfg.topupRefundFee, windowDays: cfg.topupRefundWindowDays, balance: wallet.balance,
+      fee: cfg.topupRefundFee, feePercent: cfg.topupRefundPercent, windowDays: cfg.topupRefundWindowDays, balance: wallet.balance,
       items: txs.map(t => {
         const r = byTx.get(t.id);
-        const reason = r ? 'ALREADY_REQUESTED' : wallet.balance < t.amount ? 'SPENT' : t.amount <= cfg.topupRefundFee ? 'TOO_SMALL' : null;
-        return { walletTxId: t.id, amount: t.amount, at: t.createdAt, canRefund: !reason, blockedBecause: reason, refundStatus: r?.status ?? null };
+        const reason = r ? 'ALREADY_REQUESTED' : wallet.balance < t.amount ? 'SPENT' : t.amount <= topupRefundFeeFor(t.amount, cfg) ? 'TOO_SMALL' : null;
+        const fee = topupRefundFeeFor(t.amount, cfg);
+        return { walletTxId: t.id, amount: t.amount, fee, payoutAmount: Math.max(0, t.amount - fee), at: t.createdAt, canRefund: !reason, blockedBecause: reason, refundStatus: r?.status ?? null };
       }),
     };
   }
@@ -58,7 +59,7 @@ export class TopUpRefundService {
     if (!tx || tx.walletId !== wallet.id) throw new NotFoundException('Top-up not found');
     if (tx.amount <= 0 || !tx.providerRef || tx.status !== 'COMPLETED') throw new BadRequestException('NOT_A_COMPLETED_TOPUP');
     if (Date.now() - +tx.createdAt > cfg.topupRefundWindowDays * 86400000) throw new BadRequestException('REFUND_WINDOW_PASSED');
-    const fee = cfg.topupRefundFee;
+    const fee = topupRefundFeeFor(tx.amount, cfg);
     if (tx.amount <= fee) throw new BadRequestException('TOPUP_TOO_SMALL_TO_REFUND');
     const phone = this.phoneFor(tx, user?.phone ?? null);
     if (!phone) throw new BadRequestException('NO_REFUND_NUMBER');

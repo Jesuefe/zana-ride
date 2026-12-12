@@ -1,3 +1,5 @@
+import { debitWalletForPurchase, refundServiceChargeShare } from '../wallet/service-charge.util';
+import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
 
@@ -211,12 +213,13 @@ export class OrdersService {
     }
 
     // ── Wallet: check the balance and debit before the order exists ────────
+    const serviceCharge = paymentMethod === 'WALLET' ? serviceChargeFor(grandTotal, await loadFinanceConfig(this.prisma)) : 0;
     if (paymentMethod === 'WALLET') {
       const wallet = await this.prisma.wallet.findUnique({ where: { userId: customerId } });
       const balance = wallet?.balance ?? 0;
-      if (!wallet || balance < grandTotal) {
+      if (!wallet || balance < grandTotal + serviceCharge) {
         throw new BadRequestException(
-          `INSUFFICIENT_WALLET_BALANCE:${balance}:${grandTotal}`,
+          `INSUFFICIENT_WALLET_BALANCE:${balance}:${grandTotal + serviceCharge}`,
         );
       }
     }
@@ -267,7 +270,7 @@ export class OrdersService {
     // ── Take the money ─────────────────────────────────────────────────────
     let paymentPending = false;
     if (paymentMethod === 'WALLET') {
-      await this.debitWallet(customerId, grandTotal, order.id, sellerName);
+      await this.debitWallet(customerId, grandTotal, order.id, sellerName, serviceCharge);
       await this.prisma.order.update({
         where: { id: order.id }, data: { paid: true } as any,
       });
@@ -309,32 +312,12 @@ export class OrdersService {
   // row just because the statements sit inside a transaction block, so two
   // orders racing for the same wallet could otherwise both pass a stale
   // balance check and both succeed.
-  private async debitWallet(userId: string, amount: number, orderId: string, merchantName?: string) {
-    const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
-    if (!wallet) throw new BadRequestException('WALLET_NOT_FOUND');
-
-    const before = wallet.balance;
-    const debited = await this.prisma.wallet.updateMany({
-      where: { id: wallet.id, balance: { gte: amount } },
-      data: { balance: { decrement: amount } },
+  private async debitWallet(userId: string, amount: number, orderId: string, merchantName?: string, charge = 0) {
+    const r = await debitWalletForPurchase(this.prisma, {
+      userId, price: amount, charge, reference: orderId,
+      description: merchantName ? `Order — ${merchantName}` : 'Marketplace order',
     });
-    if (debited.count === 0) throw new BadRequestException('INSUFFICIENT_WALLET_BALANCE');
-
-    const updated = await this.prisma.wallet.findUnique({ where: { id: wallet.id } });
-    const after = updated!.balance;
-
-    await this.prisma.walletTransaction.create({
-      data: {
-        walletId: wallet.id,
-        amount: -amount,
-        balanceBefore: before,
-        balanceAfter: after,
-        reference: orderId,
-        description: merchantName ? `Order — ${merchantName}` : 'Marketplace order',
-        status: 'COMPLETED',
-      } as any,
-    });
-    console.log(`[WALLET] Order ${orderId} | -${amount} RWF | ${before} → ${after}`);
+    console.log(`[WALLET] Order ${orderId} | -${amount} RWF${charge ? ` (+${charge} service charge)` : ''} | ${r.before} → ${r.after}`);
   }
 
   /** Tell the seller (or market agents) and admins a paid order has arrived. */
@@ -591,6 +574,8 @@ export class OrdersService {
         if (!wallet) throw new BadRequestException('WALLET_NOT_FOUND');
         const updatedWallet = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: order.total } } });
         await tx.walletTransaction.create({ data: { walletId: wallet.id, amount: order.total, balanceBefore: wallet.balance, balanceAfter: updatedWallet.balance, reference: 'ORDER_CANCEL:' + order.id, description: 'Refund — cancelled order', status: 'COMPLETED' } as any });
+        // The service charge paid on this order goes back with it.
+        await refundServiceChargeShare(tx, { walletId: wallet.id, reference: order.id, refundedPrice: order.total });
       }
       return tx.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED, paid: false, updatedAt: new Date() } as any, include: { items: { include: { product: true } }, customer: true, market: true, merchant: true } });
     });

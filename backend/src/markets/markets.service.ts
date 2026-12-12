@@ -1,3 +1,4 @@
+import { refundServiceChargeShare } from '../wallet/service-charge.util';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -279,6 +280,7 @@ export class MarketsService {
           const refund = -difference;
           const after = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: refund } } });
           await tx.walletTransaction.create({ data: { walletId: wallet.id, amount: refund, balanceBefore: wallet.balance, balanceAfter: after.balance, reference: 'ORDER_ITEM_REPLACEMENT_REFUND:' + orderId + ':' + item.id, description: 'Replacement item price difference refund', status: 'COMPLETED' } as any });
+          await refundServiceChargeShare(tx, { walletId: wallet.id, reference: orderId, refundedPrice: refund });
         }
         await tx.orderItem.update({ where: { id: item.id }, data: { productId: replacement.id, price: replacement.price, status: 'REPLACED', refundedAmount: difference < 0 ? -difference : 0 } as any });
         if (difference !== 0) await tx.order.update({ where: { id: orderId }, data: { total: { increment: difference }, updatedAt: new Date() } });
@@ -328,6 +330,7 @@ export class MarketsService {
         },
       });
       await tx.walletTransaction.create({ data: { walletId: wallet.id, amount: refund, balanceBefore: wallet.balance, balanceAfter: updatedWallet.balance, reference: 'ORDER_ITEM_' + action + ':' + orderId + ':' + item.id, description: action === 'REFUND' ? 'Refund — unavailable market item' : 'Refund — removed unavailable market item', status: 'COMPLETED' } as any });
+      await refundServiceChargeShare(tx, { walletId: wallet.id, reference: orderId, refundedPrice: refund });
       if (deliveryFeeRefund > 0) {
         const afterDeliveryRefund = await tx.wallet.update({
           where: { id: wallet.id },

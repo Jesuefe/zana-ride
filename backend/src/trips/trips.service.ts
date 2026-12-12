@@ -1,4 +1,4 @@
-import { assertCashAllowed } from '../finance/finance-control.service';
+import { assertCashAllowed, loadFinanceConfig, serviceChargeFor, SERVICE_CHARGE_REF } from '../finance/finance-control.service';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
@@ -1080,6 +1080,8 @@ export class TripsService {
 
     const balanceBefore = wallet.balance;
     let balanceAfter = balanceBefore;
+    let serviceCharge = 0;
+    let chargeTaken = 0;
 
     if (paymentMethod === 'WALLET') {
       // The clamp-to-zero behaviour above is preserved as-is. What changes
@@ -1089,7 +1091,10 @@ export class TripsService {
       // — two trips completing for the same customer at nearly the same
       // moment previously could each decide their own "safe" clamp from the
       // same stale starting balance.
-      const debit = Math.min(fare, balanceBefore);
+      // The service charge (when switched on) is taken on top of the fare, after the fare itself: a
+      // balance that cannot cover both pays the fare first and the charge only from what is left.
+      serviceCharge = serviceChargeFor(fare, await loadFinanceConfig(this.prisma));
+      const debit = Math.min(fare + serviceCharge, balanceBefore);
       if (debit > 0) {
         await this.prisma.wallet.updateMany({
           where: { id: wallet.id, balance: { gte: 0 } },
@@ -1098,6 +1103,7 @@ export class TripsService {
       }
       const after = await this.prisma.wallet.findUnique({ where: { id: wallet.id } });
       balanceAfter = after!.balance;
+      chargeTaken = Math.max(0, debit - Math.min(fare, balanceBefore));
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -1107,12 +1113,20 @@ export class TripsService {
           walletId: wallet.id,
           amount: paymentMethod === 'WALLET' ? -fare : 0,
           balanceBefore,
-          balanceAfter,
+          balanceAfter: balanceAfter + chargeTaken,
           reference: tripId,
           description,
           status: 'COMPLETED',
         },
       });
+      if (chargeTaken > 0) {
+        await tx.walletTransaction.create({
+          data: {
+            walletId: wallet.id, amount: -chargeTaken, balanceBefore: balanceAfter + chargeTaken, balanceAfter,
+            reference: SERVICE_CHARGE_REF + tripId, description: 'Service charge', status: 'COMPLETED',
+          },
+        });
+      }
 
       console.log(`[WALLET] Trip ${tripId} | ${paymentMethod} | -${fare} RWF | Balance: ${balanceBefore} → ${balanceAfter}`);
     });

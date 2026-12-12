@@ -7,6 +7,7 @@ import { fetchMarket, placeOrder, quoteMarketOrder, validateOrderPromo } from '.
 import { fetchWallet } from '../../../lib/api/trips';
 import { useLang } from '../../../lib/LangContext';
 import { getLivePosition } from '../../../lib/location';
+import { useServiceCharge } from '../../../lib/serviceCharge';
 
 type Item = { product: any; quantity: number };
 
@@ -23,6 +24,7 @@ function MarketContent() {
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'MOBILE_MONEY'>('WALLET');
+  const sc = useServiceCharge();
   const [promoCode, setPromoCode] = useState('');
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [promoMessage, setPromoMessage] = useState('');
@@ -63,7 +65,7 @@ function MarketContent() {
   const deliveryFee = quote?.deliveryFee ?? 0;
   const originalGrandTotal = quote?.total ?? displayedSubtotal + deliveryFee;
   const grandTotal = Math.max(0, originalGrandTotal - promoDiscount);
-  const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal;
+  const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
 
   const applyMarketPromo = async () => {
     if (!marketId || !promoCode.trim() || !quote) { setPromoMessage(t('Enter a promo code first.')); return; }
@@ -278,10 +280,15 @@ function MarketContent() {
             </div>
 
             {paymentMethod === 'WALLET' && walletBalance !== null && (
+              <>
               <p className={`text-[11px] font-semibold mb-2 ${walletShort ? 'text-red-500' : 'text-gray-500'}`}>
                 {t('Wallet balance:')} {walletBalance.toLocaleString()} RWF
-                {walletShort ? ` · ${(grandTotal - walletBalance).toLocaleString()} RWF short` : ''}
+                {walletShort ? ` · ${(grandTotal + sc.chargeFor(grandTotal) - walletBalance).toLocaleString()} RWF short` : ''}
               </p>
+              {sc.enabled && sc.chargeFor(grandTotal) > 0 && (
+                <p className="mb-2 text-[11px] font-semibold text-gray-500">{t('Service charge')} ({sc.percent}%): {sc.chargeFor(grandTotal).toLocaleString()} RWF · {t('Total from wallet')}: {(grandTotal + sc.chargeFor(grandTotal)).toLocaleString()} RWF</p>
+                  )}
+                </>
             )}
 
             {error && <p className="text-xs text-red-600 mb-3">{error}</p>}

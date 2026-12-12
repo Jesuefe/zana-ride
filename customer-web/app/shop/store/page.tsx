@@ -9,6 +9,7 @@ import { reverseGeocode } from '../../../lib/geocode';
 import OrderRecipient, { OrderRecipient as OrderRecipientValue } from '../../../components/OrderRecipient';
 import { useLang } from '../../../lib/LangContext';
 import ZanaLoading from '../../../components/ZanaLoading';
+import { useServiceCharge } from '../../../lib/serviceCharge';
 
 function StoreContent() {
   const { t } = useLang();
@@ -28,6 +29,7 @@ function StoreContent() {
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'MOBILE_MONEY'>('WALLET');
+  const sc = useServiceCharge();
   const [promoCode, setPromoCode] = useState('');
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [promoMessage, setPromoMessage] = useState('');
@@ -75,7 +77,7 @@ function StoreContent() {
   const deliveryFee = merchant?.deliveryFee ?? 0;
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const grandTotal = Math.max(0, cartTotal + deliveryFee - promoDiscount);
-  const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal;
+  const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
   const applyOrderPromo = async () => {
     if (!merchant || !promoCode.trim()) { setPromoMessage(t('Enter a promo code first.')); return; }
     setValidatingPromo(true); setPromoMessage(''); setPromoDiscount(0);
@@ -426,10 +428,15 @@ function StoreContent() {
             </div>
 
             {paymentMethod === 'WALLET' && walletBalance !== null && (
+              <>
               <p className={`text-[11px] font-semibold ${walletShort ? 'text-red-500' : 'text-gray-500'}`}>
                 {t('Wallet balance:')} {walletBalance.toLocaleString()} RWF
-                {walletShort ? ` · ${(grandTotal - walletBalance).toLocaleString()} RWF short` : ''}
+                {walletShort ? ` · ${(grandTotal + sc.chargeFor(grandTotal) - walletBalance).toLocaleString()} RWF short` : ''}
               </p>
+              {sc.enabled && sc.chargeFor(grandTotal) > 0 && (
+                <p className="mb-2 text-[11px] font-semibold text-gray-500">{t('Service charge')} ({sc.percent}%): {sc.chargeFor(grandTotal).toLocaleString()} RWF · {t('Total from wallet')}: {(grandTotal + sc.chargeFor(grandTotal)).toLocaleString()} RWF</p>
+                  )}
+                </>
             )}
 
             <p className="text-[10px] text-gray-400 mt-1.5">
