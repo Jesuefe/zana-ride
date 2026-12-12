@@ -10,7 +10,7 @@ import { ZanaGateway } from '../gateway/zana.gateway';
 import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
 import { DriversService } from '../drivers/drivers.service';
 import { ServiceType, TripStatus, DriverOnlineStatus } from '@prisma/client';
-import { estimateDurationMinutes } from './fare.util';
+import { estimateDurationMinutes, haversineKm } from './fare.util';
 import { FareService } from './fare.service';
 import { SurgeService } from './surge.service';
 import { RedisService } from '../redis/redis.service';
@@ -244,18 +244,11 @@ export class TripsService {
       ),
     );
 
-    // Simple nearest-available match per trip — see spec section 9 for the
-    // fuller scoring model (distance + ETA + rating + acceptance rate) to
-    // layer in once there's enough driver density for it to matter.
-    const nearby = await this.driversService.findNearbyAvailable(data.pickupLat, data.pickupLng, data.serviceType);
-    if (nearby.length === 0) {
-      await this.prisma.trip.updateMany({
-        where: { id: { in: created.map((t) => t.id) } },
-        data: { status: TripStatus.NO_DRIVER_FOUND },
-      });
-      if (promo) await this.promoCodes.cancelReservation(created[0].id);
-      return this.prisma.trip.findMany({ where: { id: { in: created.map((t) => t.id) } } });
-    }
+    // A ride with no rider nearby used to be failed at once with NO_DRIVER_FOUND,
+    // which showed the customer "no driver available". It now stays in
+    // SEARCHING_DRIVER instead: the scheduler keeps offering it to riders who
+    // come online, and the admin Ride Dispatch page flags it so ops can phone
+    // the closest rider and assign the ride by hand.
 
     // Dispatch protection:
     // - one ride is offered to at most 4 drivers at a time
@@ -392,6 +385,90 @@ export class TripsService {
       );
     } catch {}
 
+    return this.prisma.trip.findUnique({ where: { id: tripId } });
+  }
+
+  /**
+   * Admin / support hands a waiting ride to a specific rider (typically after
+   * phoning them). Mirrors the guarantees of a normal acceptance - the ride must
+   * still be waiting, the rider must be online, approved, the right service type
+   * and clear of the cash limit - but skips the offer pool, because a person
+   * has already agreed it with the rider.
+   */
+  async adminAssignRide(tripId: string, driverId: string, adminId?: string) {
+    const now = new Date();
+    const trip = await this.prisma.trip.findUnique({
+      where: { id: tripId },
+      select: { id: true, status: true, driverId: true, serviceType: true, paymentMethod: true, estimatedFare: true, pickupLat: true, pickupLng: true },
+    });
+    if (!trip) throw new NotFoundException('Ride not found');
+    if (trip.status !== TripStatus.SEARCHING_DRIVER || trip.driverId) {
+      throw new BadRequestException('ALREADY_ASSIGNED');
+    }
+
+    const driver = await this.prisma.driver.findUnique({
+      where: { id: driverId },
+      select: { id: true, userId: true, approvalStatus: true, onlineStatus: true, serviceType: true, lastLat: true, lastLng: true },
+    });
+    if (!driver) throw new NotFoundException('Rider not found');
+    if (driver.approvalStatus !== 'APPROVED') throw new BadRequestException('That rider is not approved');
+    if (driver.onlineStatus !== DriverOnlineStatus.ONLINE) {
+      throw new BadRequestException('That rider is not online and free (ask them to go online first)');
+    }
+    if (driver.serviceType !== trip.serviceType) {
+      throw new BadRequestException('That rider does not offer this service type');
+    }
+    await assertCashAllowed(this.prisma, driverId, (trip as any).paymentMethod, (trip as any).estimatedFare ?? 0);
+
+    const distanceKm = driver.lastLat != null && driver.lastLng != null
+      ? Math.round(haversineKm(driver.lastLat, driver.lastLng, trip.pickupLat, trip.pickupLng) * 10) / 10
+      : 0;
+
+    const cancelledOfferDrivers: string[] = [];
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tripId}))`;
+
+      const { count } = await tx.trip.updateMany({
+        where: { id: tripId, status: TripStatus.SEARCHING_DRIVER, driverId: null },
+        data: { driverId, status: TripStatus.DRIVER_ASSIGNED, acceptedAt: now },
+      });
+      if (count === 0) throw new BadRequestException('ALREADY_ASSIGNED');
+
+      // The assignment is recorded as an accepted offer so the driver's history
+      // and acceptance data look like any other ride.
+      await tx.rideOffer.upsert({
+        where: { tripId_driverId: { tripId, driverId } },
+        create: { tripId, driverId, status: 'ACCEPTED', distanceKm, expiresAt: now, respondedAt: now },
+        update: { status: 'ACCEPTED', respondedAt: now },
+      });
+
+      const others = await tx.rideOffer.findMany({
+        where: { tripId, driverId: { not: driverId }, status: 'PENDING' },
+        select: { driver: { select: { userId: true } } },
+      });
+      cancelledOfferDrivers.push(...others.map((o) => o.driver.userId));
+      await tx.rideOffer.updateMany({
+        where: { tripId, driverId: { not: driverId }, status: 'PENDING' },
+        data: { status: 'CANCELLED', respondedAt: now },
+      });
+      // A rider can only be on one ride: drop their other pending offers.
+      await tx.rideOffer.updateMany({
+        where: { driverId, tripId: { not: tripId }, status: 'PENDING' },
+        data: { status: 'CANCELLED', respondedAt: now },
+      });
+    });
+
+    await this.driversService.setOnlineStatus(driverId, DriverOnlineStatus.BUSY);
+
+    try {
+      for (const userId of cancelledOfferDrivers) {
+        this.gateway.sendToUser(userId, 'ride:offer-cancelled', { tripId });
+      }
+      // Tells the rider's app to open the ride straight away.
+      this.gateway.sendToUser(driver.userId, 'ride:assigned', { tripId, byAdmin: true });
+    } catch {}
+
+    console.log(`[DISPATCH] Ride ${tripId} assigned to rider ${driverId} by admin ${adminId ?? 'unknown'}`);
     return this.prisma.trip.findUnique({ where: { id: tripId } });
   }
 
