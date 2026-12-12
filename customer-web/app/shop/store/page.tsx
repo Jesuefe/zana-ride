@@ -77,6 +77,8 @@ function StoreContent() {
   const deliveryFee = merchant?.deliveryFee ?? 0;
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const grandTotal = Math.max(0, cartTotal + deliveryFee - promoDiscount);
+  const walletFee = paymentMethod === 'WALLET' ? sc.chargeFor(grandTotal) : 0;
+  const payTotal = grandTotal + walletFee;
   const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
   const applyOrderPromo = async () => {
     if (!merchant || !promoCode.trim()) { setPromoMessage(t('Enter a promo code first.')); return; }
@@ -395,10 +397,11 @@ function StoreContent() {
                 <span className="text-gray-600">{t("Delivery")}</span>
                 <span className="font-semibold">{deliveryFee.toLocaleString()} RWF</span>
               </div>
+              {walletFee > 0 && <div className="flex justify-between text-sm"><span className="text-gray-600">{t('Processing fee')} ({sc.percent}%)</span><span className="font-semibold">{walletFee.toLocaleString()} RWF</span></div>}
               <div className="flex justify-between pt-2 border-t border-gray-100">
                 <span className="font-black text-gray-900">{t('Total')}</span>
                 <span className="font-black text-zana-primary text-lg">
-                  {grandTotal.toLocaleString()} RWF
+                  {payTotal.toLocaleString()} RWF
                 </span>
               </div>
             </div>
@@ -433,9 +436,6 @@ function StoreContent() {
                 {t('Wallet balance:')} {walletBalance.toLocaleString()} RWF
                 {walletShort ? ` · ${(grandTotal + sc.chargeFor(grandTotal) - walletBalance).toLocaleString()} RWF short` : ''}
               </p>
-              {sc.enabled && sc.chargeFor(grandTotal) > 0 && (
-                <p className="mb-2 text-[11px] font-semibold text-gray-500">{t('Processing fee')} ({sc.percent}%): {sc.chargeFor(grandTotal).toLocaleString()} RWF · {t('Total from wallet')}: {(grandTotal + sc.chargeFor(grandTotal)).toLocaleString()} RWF</p>
-                  )}
                 </>
             )}
 
@@ -459,7 +459,7 @@ function StoreContent() {
             >
               {ordering
                 ? <Loader2 size={16} className="animate-spin" />
-                : `${t('Pay & Order')} · ${grandTotal.toLocaleString()} RWF`}
+                : `${t('Pay & Order')} · ${payTotal.toLocaleString()} RWF`}
             </button>
           </div>
         </div>

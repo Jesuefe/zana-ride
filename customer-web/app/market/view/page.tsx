@@ -65,6 +65,8 @@ function MarketContent() {
   const deliveryFee = quote?.deliveryFee ?? 0;
   const originalGrandTotal = quote?.total ?? displayedSubtotal + deliveryFee;
   const grandTotal = Math.max(0, originalGrandTotal - promoDiscount);
+  const walletFee = paymentMethod === 'WALLET' ? sc.chargeFor(grandTotal) : 0;
+  const payTotal = grandTotal + walletFee;
   const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
 
   const applyMarketPromo = async () => {
@@ -255,9 +257,10 @@ function MarketContent() {
                 <span className="font-semibold">{quoting ? '…' : `${deliveryFee.toLocaleString()} RWF`}</span>
               </div>
               {promoDiscount > 0 && <div className="flex justify-between text-xs"><span className="text-gray-500">{t('Promo discount')}</span><strong className="text-emerald-700">−{promoDiscount.toLocaleString()} RWF</strong></div>}
+              {walletFee > 0 && <div className="flex justify-between text-sm"><span className="text-gray-600">{t('Processing fee')} ({sc.percent}%)</span><span className="font-semibold">{walletFee.toLocaleString()} RWF</span></div>}
               <div className="flex justify-between pt-2 border-t border-gray-100">
                 <span className="font-black text-gray-900">{t('Total')}</span>
-                <span className="font-black text-zana-primary text-lg">{grandTotal.toLocaleString()} RWF</span>
+                <span className="font-black text-zana-primary text-lg">{payTotal.toLocaleString()} RWF</span>
               </div>
               <p className="text-[10px] text-gray-400">
                 {quote ? `${t('Delivery from')} ${market?.name ?? t('the market')} · ${quote.distanceKm.toFixed(1)} km` : t('Delivery is calculated from the market to your destination.')}
@@ -291,9 +294,6 @@ function MarketContent() {
                 {t('Wallet balance:')} {walletBalance.toLocaleString()} RWF
                 {walletShort ? ` · ${(grandTotal + sc.chargeFor(grandTotal) - walletBalance).toLocaleString()} RWF short` : ''}
               </p>
-              {sc.enabled && sc.chargeFor(grandTotal) > 0 && (
-                <p className="mb-2 text-[11px] font-semibold text-gray-500">{t('Processing fee')} ({sc.percent}%): {sc.chargeFor(grandTotal).toLocaleString()} RWF · {t('Total from wallet')}: {(grandTotal + sc.chargeFor(grandTotal)).toLocaleString()} RWF</p>
-                  )}
                 </>
             )}
 
@@ -301,7 +301,7 @@ function MarketContent() {
 
             <button onClick={submit} disabled={ordering || quoting || walletShort || !quote}
               className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl disabled:opacity-40">
-              {ordering ? t('Placing order…') : quoting ? t('Calculating…') : `${t('Pay & Order')} · ${grandTotal.toLocaleString()} RWF`}
+              {ordering ? t('Placing order…') : quoting ? t('Calculating…') : `${t('Pay & Order')} · ${payTotal.toLocaleString()} RWF`}
             </button>
           </div>
         </div>
