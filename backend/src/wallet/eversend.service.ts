@@ -168,18 +168,14 @@ export class EversendService {
     try {
       const first = await this.collectionFee(entered);
       const estimate = Math.floor(entered / (1 + (entered > 0 ? first.charges / entered : 0)));
-      // Quote the few whole-franc amounts around the estimate and take the one whose total, in whole
-      // francs, is exactly what the customer typed (otherwise the closest total that does not exceed it).
-      let best: { c: number; total: number } | null = null;
-      for (let c = Math.max(1, estimate - 1); c <= estimate + 2 && c <= entered; c++) {
+      // MTN rounds the customer's total UP to a whole franc (a quoted 1,000.008 is debited as 1,001).
+      // Take the largest whole-franc amount whose rounded-up total does not exceed what was typed.
+      let best = 0;
+      for (let c = Math.max(1, estimate - 2); c <= estimate + 2 && c <= entered; c++) {
         const q = await this.collectionFee(c);
-        const exact = Math.round(q.totalToPay) === entered;
-        const fits = q.totalToPay <= entered;
-        const better = !best || (exact && Math.round(best.total) !== entered) || (!exact && Math.round(best.total) !== entered && fits && q.totalToPay > best.total);
-        if ((exact || fits) && better) best = { c, total: q.totalToPay };
+        if (Math.ceil(q.totalToPay - 1e-9) <= entered) best = c;
       }
-      if (best) collect = best.c;
-      else collect = Math.max(1, estimate - 1);
+      collect = best || Math.max(1, estimate - 1);
     } catch (e: any) {
       // Never fall back to charging the customer more than they typed: use the published 3.2% rate.
       this.logger.warn(`Eversend fee quote failed (${e?.message}); using 3.2% estimate`);
