@@ -20,6 +20,9 @@ import { BusinessService } from '../business/business.service';
 
 type LatLng = { lat: number; lng: number };
 
+// Minutes a ride may wait for a rider before it is closed as unserved.
+const UNSERVED_RIDE_TIMEOUT_MIN = 10;
+
 @Injectable()
 export class TripsService {
   private readonly refreshingTripIds = new Set<string>();
@@ -497,7 +500,32 @@ export class TripsService {
         data: { status: 'EXPIRED', respondedAt: now },
       });
 
+      // Ride Dispatch hands unserved rides to the ops team, but a customer must
+      // not wait forever: after this long with no rider the ride is closed and
+      // the customer sees the "no rider found" screen.
+      const giveUpBefore = new Date(now.getTime() - UNSERVED_RIDE_TIMEOUT_MIN * 60_000);
+      const stale = await this.prisma.trip.findMany({
+        where: { status: TripStatus.SEARCHING_DRIVER, driverId: null, requestedAt: { lt: giveUpBefore } },
+        select: { id: true },
+        take: 50,
+      });
+      const staleIds = new Set(stale.map((t) => t.id));
+      for (const t of stale) {
+        const { count } = await this.prisma.trip.updateMany({
+          where: { id: t.id, status: TripStatus.SEARCHING_DRIVER, driverId: null },
+          data: { status: TripStatus.NO_DRIVER_FOUND },
+        });
+        if (count === 0) continue;
+        await this.prisma.rideOffer.updateMany({
+          where: { tripId: t.id, status: 'PENDING' },
+          data: { status: 'CANCELLED', respondedAt: now },
+        });
+        try { await this.promoCodes.cancelReservation(t.id); } catch {}
+        console.log(`[DISPATCH] Ride ${t.id} closed: no rider after ${UNSERVED_RIDE_TIMEOUT_MIN} min`);
+      }
+
       for (const trip of openTrips) {
+        if (staleIds.has(trip.id)) continue;
         await this.refreshTripOffers(trip.id);
       }
     } catch (error: any) {

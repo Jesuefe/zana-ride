@@ -468,7 +468,9 @@ function TrackingContent() {
             <p className="zana-dispatch-minimal-copy">
               {searchSeconds < 18
                 ? t('We are checking for available drivers near your pickup.')
-                : t('We are still looking nearby. Your request remains active.')}
+                : searchSeconds < 120
+                  ? t('We are still looking nearby. Your request remains active.')
+                  : t('No rider is close right now. Our team is finding one for you personally. Please keep this screen open.')}
             </p>
             <div className="zana-dispatch-minimal-time">
               <span>{t('Searching nearby')}</span>
