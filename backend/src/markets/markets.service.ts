@@ -1,3 +1,4 @@
+import { bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
 import { refundServiceChargeShare } from '../wallet/service-charge.util';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
@@ -8,11 +9,9 @@ import { PushService } from '../push/push.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { FinanceService } from '../finance/finance.service';
 
-// Market delivery is a distinct service from passenger rides.
-// Customer-facing prices have a 1,500 RWF minimum and 500-RWF steps.
+// Market delivery follows the bike ride fare card (see common/delivery-fee.ts).
 function calcDeliveryFee(distKm: number): number {
-  const raw = 1000 + Math.max(0, distKm) * 250;
-  return Math.min(6000, Math.max(1500, Math.round(raw / 500) * 500));
+  return bikeFareForDistance(distKm);
 }
 
 @Injectable()
@@ -23,7 +22,9 @@ export class MarketsService {
     private push: PushService,
     private gateway: ZanaGateway,
     private finance: FinanceService,
-  ) {}
+  ) {
+    registerDeliveryRatesSource(this.prisma);
+  }
 
   // ── Customer-facing ───────────────────────────────────────────────────────
 

@@ -1,3 +1,4 @@
+import { bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
 import { debitWalletForPurchase, refundServiceChargeShare } from '../wallet/service-charge.util';
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
@@ -12,12 +13,11 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 }
 
 function calcDeliveryFee(distKm: number): number {
-  return Math.min(3000, Math.max(500, Math.round(500 + distKm * 150)));
+  return bikeFareForDistance(distKm);
 }
 
 function calcMarketDeliveryFee(distKm: number): number {
-  const raw = 1000 + Math.max(0, distKm) * 250;
-  return Math.min(6000, Math.max(1500, Math.round(raw / 500) * 500));
+  return bikeFareForDistance(distKm);
 }
 
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
@@ -39,7 +39,9 @@ export class OrdersService {
     private finance: FinanceService,
     private promoCodes: PromoCodesService,
     private receipts: ReceiptsService,
-  ) {}
+  ) {
+    registerDeliveryRatesSource(this.prisma);
+  }
 
   // Shared by both order creation and status updates — a small, direct
   // reuse of the exact same per-user room mechanism already proven for

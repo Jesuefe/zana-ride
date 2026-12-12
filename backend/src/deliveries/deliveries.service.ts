@@ -1,3 +1,4 @@
+import { bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
 import { debitWalletForPurchase } from '../wallet/service-charge.util';
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { assertCashAllowed } from '../finance/finance-control.service';
@@ -28,10 +29,6 @@ const WEIGHT_MULTIPLIER: Record<PackageWeight, number> = {
   OVER_20KG: 2,
 };
 
-const DELIVERY_BASE = 700;
-const DELIVERY_PER_KM = 300;
-const DELIVERY_PER_MIN = 30;
-const DELIVERY_MINIMUM = 1200;
 
 export type CreateDeliveryInput = {
   itemDescription: string;
@@ -71,17 +68,19 @@ export class DeliveriesService {
     private promos: PromoCodesService,
     private receipts: ReceiptsService,
     private driverMarket: DriverMarketService,
-  ) {}
+  ) {
+    registerDeliveryRatesSource(this.prisma);
+  }
 
   quote(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, weight: PackageWeight) {
     const distanceKm = Math.max(0.8, haversineKm(pickupLat, pickupLng, dropoffLat, dropoffLng));
     const durationMin = estimateDurationMinutes(distanceKm);
-    const raw =
-      (DELIVERY_BASE + distanceKm * DELIVERY_PER_KM + durationMin * DELIVERY_PER_MIN) * WEIGHT_MULTIPLIER[weight];
+    // Same price as a bike ride over this distance; heavier packages add a multiplier.
+    const raw = bikeFareForDistance(distanceKm) * WEIGHT_MULTIPLIER[weight];
     return {
       distanceKm: Math.round(distanceKm * 10) / 10,
       durationMinutes: durationMin,
-      fee: Math.max(DELIVERY_MINIMUM, Math.round(raw)),
+      fee: Math.round(raw),
     };
   }
 
