@@ -51,6 +51,7 @@ import {
 import { ApiError } from '../../lib/api/client';
 import BrandedMap from '../../components/BrandedMap';
 import InAppCamera from '../../components/InAppCamera';
+import { useServiceCharge } from '../../lib/serviceCharge';
 
 type Dropoff = { lat: number; lng: number; address: string } | null;
 
@@ -100,6 +101,7 @@ export default function DeliverPage() {
   const [submitting, setSubmitting] = useState(false);
   const [awaitingMomo, setAwaitingMomo] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'MOBILE_MONEY' | 'CASH'>('WALLET');
+  const sc = useServiceCharge();
   const [momoPhone, setMomoPhone] = useState('');
   const [promoCode, setPromoCode] = useState('');
   const [promoPreview, setPromoPreview] = useState<{ code: string; discountAmount: number; payableAmount: number } | null>(null);
@@ -556,7 +558,7 @@ export default function DeliverPage() {
                   ['MOBILE_MONEY', 'MoMo', Smartphone],
                   ['CASH', 'Cash', Banknote],
                 ] as const).map(([id, label, Icon]) => {
-                  const short = id === 'WALLET' && walletBalance !== null && quote !== null && walletBalance < (promoPreview?.payableAmount ?? quote.fee);
+                  const short = id === 'WALLET' && walletBalance !== null && quote !== null && walletBalance < (promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor(promoPreview?.payableAmount ?? quote.fee);
                   return (
                     <button key={id} type="button" onClick={() => setPaymentMethod(id)} aria-pressed={paymentMethod === id}
                       className={"flex min-h-[86px] flex-col items-center justify-center gap-2 rounded-xl border p-3 transition-all " + (paymentMethod === id
@@ -569,10 +571,15 @@ export default function DeliverPage() {
                 })}
               </div>
               {paymentMethod === 'WALLET' && walletBalance !== null && quote && (
-                <p className={"mt-3 text-xs font-semibold " + (walletBalance < (promoPreview?.payableAmount ?? quote.fee) ? "text-red-500" : "text-gray-500")}>
+                <>
+                <p className={"mt-3 text-xs font-semibold " + (walletBalance < (promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor(promoPreview?.payableAmount ?? quote.fee) ? "text-red-500" : "text-gray-500")}>
                   {t('Wallet balance')}: {walletBalance.toLocaleString()} RWF
-                  {walletBalance < (promoPreview?.payableAmount ?? quote.fee) ? ' · ' + ((promoPreview?.payableAmount ?? quote.fee) - walletBalance).toLocaleString() + ' RWF ' + t('short') : ''}
+                  {walletBalance < (promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor(promoPreview?.payableAmount ?? quote.fee) ? ' · ' + ((promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor(promoPreview?.payableAmount ?? quote.fee) - walletBalance).toLocaleString() + ' RWF ' + t('short') : ''}
                 </p>
+              {sc.enabled && sc.chargeFor((promoPreview?.payableAmount ?? quote.fee)) > 0 && (
+                <p className="mt-1 text-[11px] font-semibold text-gray-500">{t('Service charge')} ({sc.percent}%): {sc.chargeFor((promoPreview?.payableAmount ?? quote.fee)).toLocaleString()} RWF · {t('Total from wallet')}: {((promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor((promoPreview?.payableAmount ?? quote.fee))).toLocaleString()} RWF</p>
+                  )}
+                </>
               )}
               {paymentMethod === 'CASH' && <p className="mt-3 text-xs leading-5 text-gray-500">{t('Pay the courier when they collect the package.')}</p>}
               {paymentMethod === 'MOBILE_MONEY' && (

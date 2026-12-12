@@ -12,6 +12,7 @@ import { useLivePickup, rememberManualPickup } from '../../lib/useLivePickup';
 import { reverseGeocode } from '../../lib/geocode';
 import { searchPlaces, getPlaceCoordinates, type PlaceSuggestion } from '../../lib/places-api';
 import ZanaLoading from '../../components/ZanaLoading';
+import { useServiceCharge } from '../../lib/serviceCharge';
 
 type Option = { service: ServiceType; label: string; sub: string; icon: 'bike' | 'car' };
 
@@ -100,6 +101,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
   const [selected, setSelected] = useState<ServiceType | null>(preselected && ['BIKE', 'ECONOMY', 'COMFORT'].includes(preselected) ? preselected : null);
   const [step, setStep] = useState<'select' | 'confirm'>('select');
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'WALLET' | 'MOBILE_MONEY' | 'BUSINESS'>('WALLET');
+  const sc = useServiceCharge();
   const [businesses, setBusinesses] = useState<{ businessId: string; name: string; remainingThisMonth: number | null }[]>([]);
   const [businessId, setBusinessId] = useState<string | null>(null);
   useEffect(() => {
@@ -509,11 +511,16 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
                         {t(label)}
                       </p>
                       {isWallet && walletBalance !== null ? (
-                        <p className={`text-xs ${insufficient ? 'text-red-500 font-semibold' : 'text-gray-400'}`}>
-                          {insufficient
-                            ? `${t('Balance:')} ${walletBalance.toLocaleString()} RWF — ${t('need')} ${(selectedFare - walletBalance).toLocaleString()} ${t('more')}`
-                            : `${t('Balance:')} ${walletBalance.toLocaleString()} RWF`}
-                        </p>
+                        <>
+                          <p className={`text-xs ${insufficient ? 'text-red-500 font-semibold' : 'text-gray-400'}`}>
+                            {insufficient
+                              ? `${t('Balance:')} ${walletBalance.toLocaleString()} RWF — ${t('need')} ${(selectedFare - walletBalance).toLocaleString()} ${t('more')}`
+                              : `${t('Balance:')} ${walletBalance.toLocaleString()} RWF`}
+                          </p>
+                          {paymentMethod === 'WALLET' && sc.enabled && sc.chargeFor(selectedFare) > 0 && (
+                            <p className="text-[11px] font-semibold text-gray-500">{t('Service charge')} ({sc.percent}%): {sc.chargeFor(selectedFare).toLocaleString()} RWF · {t('Total from wallet')}: {(selectedFare + sc.chargeFor(selectedFare)).toLocaleString()} RWF</p>
+                          )}
+                        </>
                       ) : (
                         <p className="text-xs text-gray-400">{t(sub)}</p>
                       )}

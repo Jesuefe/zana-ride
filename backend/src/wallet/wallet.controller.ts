@@ -6,6 +6,7 @@ import { WalletService } from './wallet.service';
 import { WithdrawalSecurityService } from './withdrawal-security.service';
 import { TopUpRefundService } from './topup-refund.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { loadFinanceConfig } from '../finance/finance-control.service';
 
 @Controller('wallet')
 @UseGuards(JwtAuthGuard)
@@ -93,6 +94,13 @@ export class WalletController {
   async removeSavedNumber(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     await this.prisma.savedMomoNumber.deleteMany({ where: { id, userId: user.sub } });
     return { ok: true };
+  }
+
+  /** What the apps need to show the service charge before a customer confirms a wallet purchase. */
+  @Get('service-charge')
+  async serviceCharge() {
+    const cfg = await loadFinanceConfig(this.prisma);
+    return { enabled: cfg.walletServiceChargeEnabled, percent: cfg.walletServiceChargePercent };
   }
 
   // ── Top-up refunds ──

@@ -1,3 +1,5 @@
+import { debitWalletForPurchase } from '../wallet/service-charge.util';
+import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { assertCashAllowed } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { Injectable, NotFoundException, BadRequestException, BadGatewayException, ForbiddenException, Logger } from '@nestjs/common';
@@ -134,11 +136,12 @@ export class DeliveriesService {
     const promoDiscount = promo?.discountAmount ?? 0;
     const payableFee = fee - promoDiscount;
 
+    const serviceCharge = paymentMethod === 'WALLET' && chargeUserId ? serviceChargeFor(payableFee, await loadFinanceConfig(this.prisma)) : 0;
     if (paymentMethod === 'WALLET' && chargeUserId) {
       const wallet = await this.prisma.wallet.findUnique({ where: { userId: chargeUserId } });
       const balance = wallet?.balance ?? 0;
-      if (!wallet || balance < payableFee) {
-        throw new BadRequestException(`INSUFFICIENT_WALLET_BALANCE:${balance}:${payableFee}`);
+      if (!wallet || balance < payableFee + serviceCharge) {
+        throw new BadRequestException(`INSUFFICIENT_WALLET_BALANCE:${balance}:${payableFee + serviceCharge}`);
       }
     }
 
@@ -185,7 +188,7 @@ export class DeliveriesService {
         await this.prisma.delivery.update({ where: { id: delivery.id }, data: { paid: true } as any });
       } else if (paymentMethod === 'WALLET') {
         try {
-          await this.debitWallet(chargeUserId, payableFee, delivery.id);
+          await this.debitWallet(chargeUserId, payableFee, delivery.id, serviceCharge);
         } catch (e) {
           // Never leave a merchant delivery sitting in REQUESTED after a
           // failed wallet debit. It must not look dispatchable or remain as
@@ -977,32 +980,8 @@ export class DeliveriesService {
   }
 
 
-  private async debitWallet(userId: string, amount: number, deliveryId: string) {
-    const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
-    if (!wallet) throw new BadRequestException('WALLET_NOT_FOUND');
-
-    // Atomic conditional decrement — two delivery payments racing for the
-    // same wallet (a double-tap on "Send", two open tabs) re-check this
-    // WHERE clause against whatever the balance actually is at write time,
-    // not a value read moments earlier that could already be stale.
-    const debited = await this.prisma.wallet.updateMany({
-      where: { id: wallet.id, balance: { gte: amount } },
-      data: { balance: { decrement: amount } },
-    });
-    if (debited.count === 0) throw new BadRequestException('INSUFFICIENT_WALLET_BALANCE');
-
-    const after = await this.prisma.wallet.findUnique({ where: { id: wallet.id } });
-    await this.prisma.walletTransaction.create({
-      data: {
-        walletId: wallet.id,
-        amount: -amount,
-        balanceBefore: wallet.balance,
-        balanceAfter: after!.balance,
-        reference: deliveryId,
-        description: 'Package delivery',
-        status: 'COMPLETED',
-      } as any,
-    });
+  private async debitWallet(userId: string, amount: number, deliveryId: string, charge = 0) {
+    await debitWalletForPurchase(this.prisma, { userId, price: amount, charge, reference: deliveryId, description: 'Package delivery' });
   }
 
   async checkDeliveryPayment(deliveryId: string) {
