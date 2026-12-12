@@ -577,7 +577,7 @@ export default function DeliverPage() {
                   {walletBalance < (promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor(promoPreview?.payableAmount ?? quote.fee) ? ' · ' + ((promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor(promoPreview?.payableAmount ?? quote.fee) - walletBalance).toLocaleString() + ' RWF ' + t('short') : ''}
                 </p>
               {sc.enabled && sc.chargeFor((promoPreview?.payableAmount ?? quote.fee)) > 0 && (
-                <p className="mt-1 text-[11px] font-semibold text-gray-500">{t('Service charge')} ({sc.percent}%): {sc.chargeFor((promoPreview?.payableAmount ?? quote.fee)).toLocaleString()} RWF · {t('Total from wallet')}: {((promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor((promoPreview?.payableAmount ?? quote.fee))).toLocaleString()} RWF</p>
+                <p className="mt-1 text-[11px] font-semibold text-gray-500">{t('Processing fee')} ({sc.percent}%): {sc.chargeFor((promoPreview?.payableAmount ?? quote.fee)).toLocaleString()} RWF · {t('Total from wallet')}: {((promoPreview?.payableAmount ?? quote.fee) + sc.chargeFor((promoPreview?.payableAmount ?? quote.fee))).toLocaleString()} RWF</p>
                   )}
                 </>
               )}

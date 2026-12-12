@@ -17,7 +17,7 @@ export const FINANCE_DEFAULTS = {
   topupRefundWindowDays: 30,
   topupRefundPercent: 3.5,        // plus this % of the refunded top-up, on top of topupRefundFee
   walletServiceChargeEnabled: false, // master switch for the wallet service charge
-  walletServiceChargePercent: 3.3,   // added to the price of anything paid from the wallet
+  walletServiceChargePercent: 3.5,   // added to the price of anything paid from the wallet
 };
 export type FinanceConfig = typeof FINANCE_DEFAULTS;
 

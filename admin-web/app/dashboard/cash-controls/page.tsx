@@ -13,7 +13,7 @@ const FIELDS: { key: string; label: string; hint: string }[] = [
   { key: 'marketPayoutCostPerOrder', label: 'Market order payout cost (RWF)', hint: 'Folded into market product prices (two payouts per order).' },
   { key: 'topupRefundFee', label: 'Top-up refund fee: flat part (RWF)', hint: 'Kept when a customer refunds a top-up to mobile money.' },
   { key: 'topupRefundPercent', label: 'Top-up refund fee: percentage (%)', hint: 'Added to the flat part, as a % of the refunded top-up.' },
-  { key: 'walletServiceChargePercent', label: 'Wallet service charge (%)', hint: 'Added to the price of anything paid from the wallet, when switched on below.' },
+  { key: 'walletServiceChargePercent', label: 'Processing fee on wallet purchases (%)', hint: 'Added to the price of anything paid from the wallet, when switched on below.' },
   { key: 'pinMaxAttempts', label: 'Wrong PIN tries before lock', hint: '' },
   { key: 'pinLockMinutes', label: 'PIN lock minutes', hint: '' },
   { key: 'pinResetCooldownHours', label: 'Wait after PIN reset (hours)', hint: 'Withdrawals stay closed this long after a reset.' },

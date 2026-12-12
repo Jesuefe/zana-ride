@@ -12,23 +12,20 @@ describe('top-up refund fee', () => {
 });
 
 describe('wallet service charge', () => {
-  const on = { walletServiceChargeEnabled: true, walletServiceChargePercent: 3.3 };
+  const on = { walletServiceChargeEnabled: true, walletServiceChargePercent: 3.5 };
   it('is zero while the switch is off', () => {
     expect(serviceChargeFor(1000, FINANCE_DEFAULTS)).toBe(0);
   });
-  it('is 3.3% rounded to whole francs when on', () => {
-    expect(serviceChargeFor(1000, on)).toBe(33);
-    expect(serviceChargeFor(2000, on)).toBe(66);
-    expect(serviceChargeFor(500, on)).toBe(17);
+  it('is 3.5% rounded to whole francs when on', () => {
+    expect(serviceChargeFor(1000, on)).toBe(35);
+    expect(serviceChargeFor(2000, on)).toBe(70);
+    expect(serviceChargeFor(500, on)).toBe(18);
   });
-  it('spending a whole RWF 5,000 wallet recovers about the RWF 160 processing fee', () => {
-    // base price B with B + 3.3% = 5,000  ->  B = 4,840
-    const base = 4840;
+  it('spending a whole RWF 5,000 wallet recovers more than the ~RWF 156 Zana absorbed on the top-up', () => {
+    const base = 4831; // base price B with B + 3.5% about 5,000
     const charge = serviceChargeFor(base, on);
-    expect(base + charge).toBeGreaterThanOrEqual(4999);
-    expect(base + charge).toBeLessThanOrEqual(5001);
-    expect(charge).toBeGreaterThanOrEqual(159);
-    expect(charge).toBeLessThanOrEqual(161);
+    expect(base + charge).toBeLessThanOrEqual(5000);
+    expect(charge).toBeGreaterThanOrEqual(156);
   });
   it('ignores zero or negative amounts', () => {
     expect(serviceChargeFor(0, on)).toBe(0);

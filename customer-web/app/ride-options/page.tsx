@@ -518,7 +518,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
                               : `${t('Balance:')} ${walletBalance.toLocaleString()} RWF`}
                           </p>
                           {paymentMethod === 'WALLET' && sc.enabled && sc.chargeFor(selectedFare) > 0 && (
-                            <p className="text-[11px] font-semibold text-gray-500">{t('Service charge')} ({sc.percent}%): {sc.chargeFor(selectedFare).toLocaleString()} RWF · {t('Total from wallet')}: {(selectedFare + sc.chargeFor(selectedFare)).toLocaleString()} RWF</p>
+                            <p className="text-[11px] font-semibold text-gray-500">{t('Processing fee')} ({sc.percent}%): {sc.chargeFor(selectedFare).toLocaleString()} RWF · {t('Total from wallet')}: {(selectedFare + sc.chargeFor(selectedFare)).toLocaleString()} RWF</p>
                           )}
                         </>
                       ) : (
