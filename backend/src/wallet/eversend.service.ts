@@ -167,20 +167,21 @@ export class EversendService {
     let collect = entered;
     try {
       const first = await this.collectionFee(entered);
-      collect = Math.floor(entered / (1 + (entered > 0 ? first.charges / entered : 0)));
-      for (let i = 0; i < 3; i++) {
-        const q = await this.collectionFee(collect);
-        const diff = entered - q.totalToPay;
-        if (diff === 0) break;
-        collect += diff;
+      // Start just under the estimate, then step up one franc at a time while the customer's total stays within what they typed.
+      collect = Math.max(1, Math.floor(entered / (1 + (entered > 0 ? first.charges / entered : 0))) - 1);
+      for (let i = 0; i < 6; i++) {
+        const next = await this.collectionFee(collect + 1);
+        if (next.totalToPay > entered || collect + 1 > entered) break;
+        collect += 1;
       }
       const check = await this.collectionFee(collect);
-      if (check.totalToPay > entered) collect -= check.totalToPay - entered;
+      while (check.totalToPay > entered && collect > 1) { collect -= 1; check.totalToPay = (await this.collectionFee(collect)).totalToPay; }
     } catch (e: any) {
       // Never fall back to charging the customer more than they typed: use the published 3.2% rate.
       this.logger.warn(`Eversend fee quote failed (${e?.message}); using 3.2% estimate`);
       collect = Math.floor(entered / 1.032);
     }
+    collect = Math.round(collect);
     return Math.max(1, Math.min(entered, Math.max(collect, Math.min(entered, MIN_COLLECT))));
   }
 
