@@ -88,9 +88,15 @@ export class MarketsService {
         quantity,
         unitPrice,
         lineTotal: unitPrice * quantity,
+        // The price shown in the market list, before the payout handling cost is folded in.
+        baseUnitPrice: product.price,
+        baseLineTotal: product.price * quantity,
       };
     });
     const itemsSubtotal = quotedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+    // Payout handling cost folded into the line prices above, so the checkout can show it as its own line
+    // and the items there match the prices in the market list.
+    const handlingFee = quotedItems.reduce((sum, item) => sum + (item.lineTotal - item.baseLineTotal), 0);
 
     const distanceKm = haversineKm(market.lat, market.lng, dropoffLat, dropoffLng);
     const deliveryFee = calcDeliveryFee(distanceKm);
@@ -99,6 +105,7 @@ export class MarketsService {
       distanceKm: Math.round(distanceKm * 10) / 10,
       items: quotedItems,
       itemsSubtotal,
+      handlingFee,
       deliveryFee,
       total: itemsSubtotal + deliveryFee,
     };

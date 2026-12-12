@@ -31,7 +31,7 @@ function MarketContent() {
   const [validatingPromo, setValidatingPromo] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
-  const [quote, setQuote] = useState<{ items: { productId: string; name: string; quantity: number; unitPrice: number; lineTotal: number }[]; itemsSubtotal: number; deliveryFee: number; total: number; distanceKm: number } | null>(null);
+  const [quote, setQuote] = useState<{ items: { productId: string; name: string; quantity: number; unitPrice: number; lineTotal: number; baseLineTotal?: number }[]; itemsSubtotal: number; handlingFee?: number; deliveryFee: number; total: number; distanceKm: number } | null>(null);
   const [quoting, setQuoting] = useState(false);
 
   useEffect(() => {
@@ -241,9 +241,15 @@ function MarketContent() {
               }))).map(item => (
                 <div key={item.productId} className="flex justify-between text-sm">
                   <span className="text-gray-600">{item.name} ×{item.quantity}</span>
-                  <span className="font-semibold">{item.lineTotal.toLocaleString()} RWF</span>
+                  <span className="font-semibold">{((item as any).baseLineTotal ?? item.lineTotal).toLocaleString()} RWF</span>
                 </div>
               ))}
+              {(quote?.handlingFee ?? 0) > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">{t('Market handling')}</span>
+                  <span className="font-semibold">{quote!.handlingFee!.toLocaleString()} RWF</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm pt-2 border-t border-gray-100">
                 <span className="text-gray-600">{t('Delivery')}</span>
                 <span className="font-semibold">{quoting ? '…' : `${deliveryFee.toLocaleString()} RWF`}</span>
