@@ -1,5 +1,6 @@
 import { BusinessModule } from './business/business.module';
 import { Module } from '@nestjs/common';
+import { DiscoveryModule } from './discovery/discovery.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { RedisModule } from './redis/redis.module';
@@ -59,6 +60,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     TripsModule,
     WalletModule,
     MerchantModule,
+    DiscoveryModule,
     DeliveriesModule,
     FoodPartnerModule,
     AdminModule,

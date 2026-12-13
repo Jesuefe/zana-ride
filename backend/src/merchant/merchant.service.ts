@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ForbiddenException, BadRequestException 
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../deliveries/storage.service';
 import { ProductStatus, MerchantCategory } from '@prisma/client';
+import { isValidCoordinate, isWithinServiceBounds } from '../common/geo';
 
 @Injectable()
 export class MerchantService {
@@ -146,9 +147,15 @@ export class MerchantService {
 
   async updateLocation(userId: string, lat: number, lng: number, address?: string) {
     const merchant = await this.findByUserId(userId);
+    if (!isValidCoordinate(lat, lng) || !isWithinServiceBounds(lat, lng)) throw new BadRequestException('INVALID_COORDINATES');
+    // A merchant-submitted point is only a proposal: it stays out of nearby
+    // discovery until an admin verifies it.
     return this.prisma.merchant.update({
       where: { id: merchant.id },
-      data: { businessLat: lat, businessLng: lng, businessAddress: address },
+      data: {
+        businessLat: lat, businessLng: lng, businessAddress: address,
+        locationStatus: 'PENDING_VERIFICATION', locationVerifiedAt: null, locationVerifiedById: null,
+      },
     });
   }
 
