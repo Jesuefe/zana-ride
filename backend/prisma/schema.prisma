@@ -1692,3 +1692,19 @@ model SavedMomoNumber {
   @@unique([userId, phone])
   @@index([userId])
 }
+
+
+model WaitlistEntry {
+  id                       String   @id @default(uuid())
+  fullName                 String
+  phone                    String   @unique
+  city                     String   @default("Kigali")
+  preferredNotificationChannel String @default("WHATSAPP")
+  referralCode             String   @unique
+  referredByCode           String?
+  marketingConsent         Boolean  @default(true)
+  createdAt                DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([referredByCode])
+}

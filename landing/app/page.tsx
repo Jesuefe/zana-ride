@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 const APP = 'https://app.zanaride.rw';
+const WAITLIST = '/waitlist';
 const DRIVER = 'https://driver.zanaride.rw';
 const MERCHANT = '/merchants';
 const DOWNLOADS = 'https://cloud.173-212-255-134.sslip.io';
@@ -43,7 +44,7 @@ export default function Landing() {
           <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
           <a href="#business" onClick={() => setMenuOpen(false)}>For business</a>
           <a href="/contact" onClick={() => setMenuOpen(false)}>Contact</a>
-          <a className="nav-cta" href={APP}>Open Zana <span aria-hidden="true">↗</span></a>
+          <a className="nav-cta" href={WAITLIST}>Join the waitlist <span aria-hidden="true">↗</span></a>
         </nav>
       </header>
 
@@ -53,7 +54,7 @@ export default function Landing() {
           <h1>Your city.<br /><span>Your way.</span></h1>
           <p className="hero-lede">A meal you love. Market essentials for the week. A parcel on its way or a gift for someone special. One simple way to get it there.</p>
           <div className="hero-actions">
-            <a className="button button-primary" href={APP}>Get moving <span aria-hidden="true">↗</span></a>
+            <a className="button button-primary" href={WAITLIST}>Join the waitlist <span aria-hidden="true">↗</span></a>
             <a className="button button-dark" href={`${DOWNLOADS}/driver/zana-driver.apk`}>Get the Driver App <span aria-hidden="true">↓</span></a>
             <a className="button button-light" href={`${DOWNLOADS}/merchant/zana-merchant.apk`}>Get the Merchant App <span aria-hidden="true">↓</span></a>
             <a className="text-link" href="#services">Explore Zana <span aria-hidden="true">↓</span></a>
@@ -120,7 +121,7 @@ export default function Landing() {
 
       <section className="final-cta">
         <div className="cta-spark spark-one">✳</div><div className="cta-spark spark-two">+</div>
-        <p className="eyebrow">LET'S GET THERE</p><h2>Ready when<br />you are<span className="yellow-dot">.</span></h2><p>Make more room for the things that matter. Let Zana take care of getting you there.</p><a className="button button-light" href={APP}>Open Zana <span aria-hidden="true">↗</span></a>
+        <p className="eyebrow">LET'S GET THERE</p><h2>Ready when<br />you are<span className="yellow-dot">.</span></h2><p>Make more room for the things that matter. Let Zana take care of getting you there.</p><a className="button button-light" href={WAITLIST}>Get early access <span aria-hidden="true">↗</span></a>
       </section>
 
       <footer className="site-footer">

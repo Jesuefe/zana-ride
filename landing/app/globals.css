@@ -216,3 +216,28 @@ button{font:inherit}
 .business-actions{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .business-actions .text-link{font-size:13px;font-weight:750;color:var(--ink)}
 .business-actions .text-link:hover{color:var(--green)}
+
+/* Zana pre-launch waitlist */
+.waitlist-page{min-height:100vh;background:#f7f8f3;color:#10221d}
+.waitlist-nav{height:82px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dce5df}
+.waitlist-nav img{width:48px;height:48px;object-fit:contain}.waitlist-nav span,.waitlist-eyebrow,.waitlist-card-head{font-size:10px;font-weight:850;letter-spacing:2px;color:#00a082}
+.waitlist-hero{min-height:calc(100vh - 150px);padding:78px 9vw;display:grid;grid-template-columns:1fr minmax(340px,470px);gap:8vw;align-items:center;background:radial-gradient(ellipse at 25% 40%,rgba(0,160,130,.09),transparent 45%),#f7f8f3}
+.waitlist-copy{max-width:650px}.waitlist-eyebrow{display:flex;align-items:center;gap:10px}.waitlist-eyebrow i{width:8px;height:8px;border-radius:50%;background:#00a082;box-shadow:0 0 0 5px rgba(0,160,130,.12)}
+.waitlist-copy h1{font-size:clamp(58px,7.2vw,100px);font-weight:850;line-height:.94;letter-spacing:-.08em;margin-top:25px}.waitlist-copy h1 em{font-style:normal;color:#00a082}
+.waitlist-lede{max-width:490px;font-size:17px;line-height:1.75;color:#687770;margin-top:25px}
+.waitlist-proof{display:flex;flex-wrap:wrap;gap:20px;margin-top:38px;color:#00a082;font-size:10px;font-weight:850;letter-spacing:1px}.waitlist-proof span{display:flex;align-items:center;gap:8px}.waitlist-proof b{color:#687770;font-weight:650;letter-spacing:0}
+.waitlist-count{margin-top:48px;color:#84928a;font-size:12px}.waitlist-count strong{font-size:25px;color:#10221d;letter-spacing:-1px}
+.waitlist-card{background:#fff;border:1px solid #e1e9e3;border-radius:26px;padding:31px;box-shadow:0 24px 65px rgba(16,34,29,.08)}
+.waitlist-card-head{display:flex;justify-content:space-between}.waitlist-card-head span:last-child{font-size:24px;color:#ffc244}
+.waitlist-card h2,.waitlist-success h2{font-size:34px;letter-spacing:-1.7px;line-height:1.05;margin-top:17px}.waitlist-card-intro{font-size:12px;color:#85938b;margin-top:7px}
+.waitlist-form{display:grid;gap:15px;margin-top:22px}.waitlist-form>label:not(.waitlist-consent){font-size:11px;font-weight:750;color:#46564e;display:grid;gap:7px}
+.waitlist-form input:not([type=checkbox]),.waitlist-form select{width:100%;height:47px;border:1px solid #dce5df;border-radius:11px;padding:0 13px;background:#fff;color:#10221d;font:inherit;font-size:13px;outline:none}
+.waitlist-form input:focus,.waitlist-form select:focus{border-color:#00a082;box-shadow:0 0 0 3px rgba(0,160,130,.1)}
+.waitlist-form fieldset{border:0}.waitlist-form legend{font-size:11px;font-weight:750;color:#46564e;margin-bottom:8px}
+.waitlist-channel{display:grid;grid-template-columns:1fr 1fr;gap:8px}.waitlist-channel button{border:1px solid #dce5df;border-radius:10px;padding:10px;background:#fff;text-align:left;font-size:12px;font-weight:750;color:#65756c}.waitlist-channel button.selected{border-color:#00a082;background:#e9f7f0;color:#087d68}.waitlist-channel small{display:block;font-size:9px;font-weight:500;margin-top:2px}
+.waitlist-consent{display:flex;align-items:flex-start;gap:9px;font-size:10px;line-height:1.55;color:#75827b}.waitlist-consent input{margin-top:2px;accent-color:#00a082}
+.waitlist-submit{width:100%;height:52px;border:0;border-radius:99px;background:#00a082;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;cursor:pointer}.waitlist-submit:hover{background:#087d68}.waitlist-submit:disabled{opacity:.55;cursor:not-allowed}.waitlist-submit span{font-size:19px}
+.waitlist-privacy{font-size:9px;color:#96a29b;line-height:1.6}.waitlist-privacy a{text-decoration:underline;color:#52665b}.waitlist-error{font-size:11px;color:#b42318;background:#fff0ee;padding:10px;border-radius:9px}
+.waitlist-success{text-align:center;padding:20px 0 5px}.waitlist-check{width:55px;height:55px;border-radius:50%;background:#e2f5e9;color:#008c70;display:grid;place-items:center;font-size:27px;margin:0 auto 20px}.waitlist-success .waitlist-eyebrow{justify-content:center}.waitlist-success>p:not(.waitlist-eyebrow){font-size:13px;color:#718078;line-height:1.7;margin-top:13px}.referral-code{margin:23px 0;padding:16px;border:1px dashed #b7d8c8;border-radius:13px;background:#f4faf6}.referral-code small,.referral-code strong{display:block}.referral-code small{font-size:9px;letter-spacing:1.6px;color:#82938a;font-weight:800}.referral-code strong{font-size:24px;letter-spacing:3px;margin-top:4px}.waitlist-home{display:inline-block;margin-top:17px;font-size:11px;font-weight:750;color:#718078}
+.waitlist-bottom{padding:24px 9vw;background:#102b23;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:15px}.waitlist-bottom span{font-size:9px;letter-spacing:1.5px;color:#a8c2b5}.waitlist-bottom p{font-size:14px;font-weight:750}.waitlist-bottom a{font-size:11px;color:#ffc244;font-weight:750}
+@media(max-width:850px){.waitlist-hero{grid-template-columns:1fr;gap:40px;padding:56px 24px}.waitlist-copy h1{font-size:clamp(58px,14vw,82px)}.waitlist-lede{font-size:15px}.waitlist-proof{gap:12px}.waitlist-count{margin-top:25px}.waitlist-card{max-width:520px;width:100%;margin:0 auto;padding:25px}.waitlist-bottom{padding:23px 24px;flex-wrap:wrap}.waitlist-bottom p{order:3;width:100%}}
