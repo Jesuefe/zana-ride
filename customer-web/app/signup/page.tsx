@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import PasswordField from '../../components/PasswordField';
 import CountryCodePicker from '../../components/CountryCodePicker';
-import { DEFAULT_COUNTRY, Country } from '../../lib/countries';
+import { COUNTRIES, DEFAULT_COUNTRY, Country } from '../../lib/countries';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
@@ -36,6 +36,28 @@ export default function SignupPage() {
     confirmedAdult &&
     acceptedLegal &&
     marketingConsent;
+
+  // When the number does not fit the selected country, find the country it does fit
+  // (a Nigerian 0807… typed under Rwanda, for example) so the person can fix it in one tap.
+  const phoneDigits = phone.replace(/\D/g, '');
+  const phoneInvalid = phoneDigits.length >= 6 && !isValidPhoneNumber(phone, country.code);
+  const suggestedCountry = phoneInvalid
+    ? COUNTRIES.find((c) => c.code !== country.code && isValidPhoneNumber(phone, c.code))
+    : undefined;
+
+  const handlePhoneInput = (raw: string) => {
+    // A pasted international number (+234…) picks its own country.
+    if (raw.trim().startsWith('+')) {
+      const intl = parsePhoneNumberFromString(raw.trim());
+      const match = intl?.country ? COUNTRIES.find((c) => c.code === intl.country) : undefined;
+      if (intl && match) {
+        setCountry(match);
+        setPhone(intl.nationalNumber);
+        return;
+      }
+    }
+    setPhone(raw.replace(/\D/g, '').slice(0, Math.max(1, 15 - country.dial.length)));
+  };
 
   const handleSignup = async () => {
     if (!valid || loading) return;
@@ -98,12 +120,26 @@ export default function SignupPage() {
           <CountryCodePicker value={country} onChange={setCountry} />
           <input
             value={phone}
-            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, Math.max(1, 15 - country.dial.length)))}
+            onChange={(e) => handlePhoneInput(e.target.value)}
             placeholder="Phone number"
-            inputMode="numeric"
+            inputMode="tel"
             className="flex-1 border border-zana-border rounded-lg px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
           />
         </div>
+        {phoneInvalid && (
+          <p className="text-xs text-red-600">
+            {suggestedCountry ? (
+              <>
+                This looks like a {suggestedCountry.name} (+{suggestedCountry.dial}) number.{' '}
+                <button type="button" onClick={() => setCountry(suggestedCountry)} className="font-bold underline">
+                  Use {suggestedCountry.name}
+                </button>
+              </>
+            ) : (
+              <>That is not a valid {country.name} (+{country.dial}) number. Check the country and the digits.</>
+            )}
+          </p>
+        )}
         <PasswordField
           value={password}
           onChange={(e) => setPassword(e.target.value)}
