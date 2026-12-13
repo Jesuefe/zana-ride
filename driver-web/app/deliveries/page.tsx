@@ -6,6 +6,7 @@ import { Package, MapPin, AlertTriangle, Clock, Layers } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import DriverBottomNav from '../../components/DriverBottomNav';
 import { useLang } from '../../lib/LangContext';
+import { weightLabel, cashDue } from '../../lib/deliveryInfo';
 
 type Pending = {
   id: string;
@@ -21,6 +22,9 @@ type Pending = {
   canAccept: boolean;
   blockedReason: string | null;
   merchant?: { businessName?: string } | null;
+  weight?: string | null;
+  paymentMethod?: string | null;
+  promoDiscount?: number | null;
 };
 
 type Active = {
@@ -69,7 +73,10 @@ export default function DeliveryPoolPage() {
     setAccepting(id);
     setError('');
     try {
+      const firstOne = active.length === 0;
       await api.post(`/driver/deliveries/${id}/accept`);
+      // First parcel: go straight to it. Adding to a run: stay in the pool.
+      if (firstOne) { router.push('/delivery'); return; }
       load();
     } catch (e: any) {
       const msg = e?.message ?? '';
@@ -195,6 +202,17 @@ export default function DeliveryPoolPage() {
                 <div className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0" />
                 <p className="text-xs text-gray-600 line-clamp-1">{d.dropoffAddress}</p>
               </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {weightLabel(d.weight) && (
+                <span className="text-[10px] font-semibold bg-gray-50 border border-gray-200 text-gray-600 rounded-full px-2 py-0.5">{dt(weightLabel(d.weight) as string)}</span>
+              )}
+              {cashDue(d) !== null ? (
+                <span className="text-[10px] font-bold bg-amber-50 border border-amber-200 text-amber-700 rounded-full px-2 py-0.5">{dt('Cash — customer pays you')}</span>
+              ) : (
+                <span className="text-[10px] font-bold bg-zana-primary-light text-zana-primary rounded-full px-2 py-0.5">{dt('Paid in app')}</span>
+              )}
             </div>
 
             <div className="flex items-center gap-3 text-[11px] text-gray-400 mb-3">
