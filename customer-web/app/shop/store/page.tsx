@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ShoppingCart, Plus, Minus, MapPin, Loader2, Store, Package, Search, Star, Clock3, Tag } from 'lucide-react';
-import { fetchMarketplaceWithLocation, placeOrder, validateOrderPromo, MarketplaceMerchant, MarketplaceProduct, CartItem } from '../../../lib/api/marketplace';
+import { fetchMarketplaceWithLocation, placeOrder, validateOrderPromo, quotePackaging, PackagingQuote, MarketplaceMerchant, MarketplaceProduct, CartItem } from '../../../lib/api/marketplace';
 import { getLivePosition, LOCATION_ERROR_MESSAGE, type Coords } from '../../../lib/location';
 import { reverseGeocode } from '../../../lib/geocode';
 import OrderRecipient, { OrderRecipient as OrderRecipientValue } from '../../../components/OrderRecipient';
@@ -29,6 +29,7 @@ function StoreContent() {
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'MOBILE_MONEY'>('WALLET');
+  const [packaging, setPackaging] = useState<PackagingQuote>({ total: 0, lines: [] });
   const sc = useServiceCharge();
   const [promoCode, setPromoCode] = useState('');
   const [promoDiscount, setPromoDiscount] = useState(0);
@@ -73,10 +74,21 @@ function StoreContent() {
   const selectedPromotion = merchant?.promotions?.find(p => p.id === selectedPromotionId);
   const promotionValid = !!selectedPromotion && selectedPromotion.items.every(item => cart.some(i => i.product.id === item.product.id && i.quantity === 1));
   const promoSavings = promotionValid && selectedPromotion ? Math.max(0, selectedPromotion.items.reduce((sum, item) => sum + item.product.price, 0) - selectedPromotion.comboPrice) : 0;
+  const cartKey = cart.map(i => `${i.product.id}:${i.quantity}`).join(',');
+  useEffect(() => {
+    if (!merchant || !cart.length) { setPackaging({ total: 0, lines: [] }); return; }
+    let live = true;
+    quotePackaging(merchant.id, cart.map(i => ({ productId: i.product.id, quantity: i.quantity })))
+      .then(q => { if (live) setPackaging(q); })
+      .catch(() => { if (live) setPackaging({ total: 0, lines: [] }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [merchant?.id, cartKey]);
   const cartTotal = rawCartTotal - promoSavings;
   const deliveryFee = merchant?.deliveryFee ?? 0;
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
-  const grandTotal = Math.max(0, cartTotal + deliveryFee - promoDiscount);
+  const packagingFee = packaging.total;
+  const grandTotal = Math.max(0, cartTotal + deliveryFee - promoDiscount) + packagingFee;
   const walletFee = paymentMethod === 'WALLET' ? sc.chargeFor(grandTotal) : 0;
   const payTotal = grandTotal + walletFee;
   const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
@@ -157,6 +169,7 @@ function StoreContent() {
         paymentMethod,
         promoCode: promoDiscount > 0 ? promoCode.trim() : undefined,
         deliveryFee,
+        expectedPackagingFee: packagingFee,
         receiverName: recipient.forSomeoneElse ? recipient.name.trim() : undefined,
         receiverPhone: recipient.forSomeoneElse ? recipient.phone.trim() : undefined,
         note: recipient.note.trim() || undefined,
@@ -165,7 +178,9 @@ function StoreContent() {
       router.push(`/orders?highlight=${order.id}`);
     } catch (e: any) {
       const msg = e?.message ?? '';
-      if (msg.includes('INSUFFICIENT_WALLET_BALANCE')) {
+      if (msg.includes('PACKAGING_CHANGED')) {
+        setError(t('Packaging charges changed. Please review your total and try again.'));
+      } else if (msg.includes('INSUFFICIENT_WALLET_BALANCE')) {
         const parts = msg.split(':');
         const bal = Number(parts[1] ?? 0);
         const need = Number(parts[2] ?? 0);
@@ -400,6 +415,7 @@ function StoreContent() {
                 <span className="text-gray-600">{t("Delivery")}</span>
                 <span className="font-semibold">{deliveryFee.toLocaleString()} RWF</span>
               </div>
+              {packaging.lines.map(l => <div key={l.name + l.quantity} className="flex justify-between text-sm"><span className="text-gray-600">{t('Packaging')}: {l.name} × {l.quantity}</span><span className="font-semibold">{l.lineTotal.toLocaleString()} RWF</span></div>)}
               {walletFee > 0 && <div className="flex justify-between text-sm"><span className="text-gray-600">{t('Processing fee')} ({sc.percent}%)</span><span className="font-semibold">{walletFee.toLocaleString()} RWF</span></div>}
               <div className="flex justify-between pt-2 border-t border-gray-100">
                 <span className="font-black text-gray-900">{t('Total')}</span>

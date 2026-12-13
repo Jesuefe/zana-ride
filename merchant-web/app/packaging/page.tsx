@@ -1,0 +1,158 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Box, Plus, Trash2 } from 'lucide-react';
+import Topbar from '../../components/Topbar';
+import {
+  PackagingOverview, PackagingCatalogItem, fetchPackaging, fetchPackagingCatalog, savePackagingRule,
+  togglePackagingRule, deletePackagingRule, requestPackagingSupply, cancelPackagingRequest,
+} from '../../lib/api/merchant';
+
+const rwf = (n: number) => `${n.toLocaleString()} RWF`;
+
+export default function PackagingPage() {
+  const [data, setData] = useState<PackagingOverview | null>(null);
+  const [catalog, setCatalog] = useState<PackagingCatalogItem[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [rule, setRule] = useState({ scope: 'ORDER', productId: '', packagingProductId: '', customName: '', customUnitPrice: '', quantityPer: '1' });
+  const [qty, setQty] = useState<Record<string, string>>({});
+
+  const load = async () => {
+    try {
+      const d = await fetchPackaging();
+      setData(d);
+      if (d.merchantType === 'RESTAURANT') setCatalog(await fetchPackagingCatalog());
+    } catch (e: any) { setError(e?.message ?? 'Could not load packaging.'); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true); setError('');
+    try { await fn(); await load(); } catch (e: any) { setError(String(e?.message ?? 'Something went wrong').replace(/_/g, ' ').toLowerCase()); }
+    setBusy(false);
+  };
+
+  if (!data) return <div className="pb-24"><Topbar title="Packaging" />{error ? <p className="text-sm text-red-600">{error}</p> : <p className="text-sm text-gray-400">Loading…</p>}</div>;
+  const restaurant = data.merchantType === 'RESTAURANT';
+
+  const addRule = () => run(async () => {
+    await savePackagingRule({
+      scope: rule.scope, quantityPer: Number(rule.quantityPer || 1),
+      ...(rule.scope === 'ITEM' ? { productId: rule.productId } : {}),
+      ...(restaurant ? { packagingProductId: rule.packagingProductId } : { customName: rule.customName, customUnitPrice: Number(rule.customUnitPrice) }),
+    });
+    setRule(r => ({ ...r, packagingProductId: '', customName: '', customUnitPrice: '', productId: '' }));
+  });
+
+  const sendRequest = () => {
+    const items = Object.entries(qty).filter(([, v]) => Number(v) > 0).map(([id, v]) => ({ packagingProductId: id, quantity: Number(v) }));
+    if (!items.length) { setError('Enter a quantity for at least one item.'); return; }
+    run(async () => { await requestPackagingSupply(items); setQty({}); });
+  };
+
+  return (
+    <div className="pb-24">
+      <Topbar title="Packaging" />
+      {error && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</p>}
+
+      <div className="mb-4 rounded-2xl bg-white p-5 shadow-sm">
+        <div className="mb-1 flex items-center gap-2"><Box size={18} className="text-zana-primary" /><h2 className="text-sm font-bold text-gray-900">How packaging works for you</h2></div>
+        <p className="text-xs text-gray-500">
+          {restaurant
+            ? 'Packaging comes from Zana. Choose what each dish or order needs. Customers see it as a separate line at checkout, and the packaging charge goes to Zana, not to your settlement.'
+            : 'You supply your own packaging. Set your own packaging charges below; they are paid to you with each order. Customers see them as a separate line at checkout.'}
+        </p>
+      </div>
+
+      <div className="mb-4 rounded-2xl bg-white p-5 shadow-sm">
+        <h2 className="mb-3 text-sm font-bold text-gray-900">Packaging used on orders</h2>
+        {data.rules.length === 0 && <p className="mb-3 text-xs text-gray-400">No packaging set up yet. Orders are charged no packaging.</p>}
+        <ul className="mb-4 space-y-2">
+          {data.rules.map(r => (
+            <li key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3 text-sm">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-gray-900">{r.packagingProduct?.name ?? r.customName} × {r.quantityPer}</p>
+                <p className="text-[11px] text-gray-500">
+                  {r.scope === 'ORDER' ? 'Once per order' : `Per unit of ${r.product?.name ?? 'item'}`} · {rwf(r.packagingProduct?.unitPrice ?? r.customUnitPrice ?? 0)} each
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1 text-[11px] text-gray-500">
+                  <input type="checkbox" checked={r.enabled} disabled={busy} onChange={e => run(() => togglePackagingRule(r.id, e.target.checked))} /> On
+                </label>
+                <button onClick={() => run(() => deletePackagingRule(r.id))} disabled={busy} aria-label="Remove" className="text-gray-400 hover:text-red-600"><Trash2 size={16} /></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div className="grid gap-2 rounded-xl bg-gray-50 p-3 text-sm">
+          <select value={rule.scope} onChange={e => setRule({ ...rule, scope: e.target.value })} className="rounded-lg border border-gray-200 p-2">
+            <option value="ORDER">Once for every order</option>
+            <option value="ITEM">For each unit of a menu item</option>
+          </select>
+          {rule.scope === 'ITEM' && (
+            <select value={rule.productId} onChange={e => setRule({ ...rule, productId: e.target.value })} className="rounded-lg border border-gray-200 p-2">
+              <option value="">Choose menu item…</option>
+              {data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+          {restaurant ? (
+            <select value={rule.packagingProductId} onChange={e => setRule({ ...rule, packagingProductId: e.target.value })} className="rounded-lg border border-gray-200 p-2">
+              <option value="">Choose Zana packaging…</option>
+              {catalog.map(c => <option key={c.id} value={c.id}>{c.name} — {rwf(c.unitPrice)}</option>)}
+            </select>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <input placeholder="Packaging name" value={rule.customName} onChange={e => setRule({ ...rule, customName: e.target.value })} className="rounded-lg border border-gray-200 p-2" />
+              <input placeholder="Price (RWF)" inputMode="numeric" value={rule.customUnitPrice} onChange={e => setRule({ ...rule, customUnitPrice: e.target.value.replace(/\D/g, '') })} className="rounded-lg border border-gray-200 p-2" />
+            </div>
+          )}
+          <input placeholder="Quantity" inputMode="numeric" value={rule.quantityPer} onChange={e => setRule({ ...rule, quantityPer: e.target.value.replace(/\D/g, '') })} className="rounded-lg border border-gray-200 p-2" />
+          <button onClick={addRule} disabled={busy} className="flex items-center justify-center gap-1 rounded-lg bg-zana-primary p-2 font-bold text-white disabled:opacity-50"><Plus size={16} /> Add packaging</button>
+        </div>
+      </div>
+
+      {restaurant && (
+        <>
+          <div className="mb-4 rounded-2xl bg-white p-5 shadow-sm">
+            <h2 className="mb-3 text-sm font-bold text-gray-900">Request supplies from Zana</h2>
+            <ul className="mb-3 space-y-2">
+              {catalog.map(c => (
+                <li key={c.id} className="flex items-center justify-between gap-3 text-sm">
+                  <div className="min-w-0"><p className="truncate font-semibold text-gray-900">{c.name}</p><p className="text-[11px] text-gray-500">{rwf(c.unitPrice)} · min {c.minSupplyQty}</p></div>
+                  <input inputMode="numeric" placeholder="0" value={qty[c.id] ?? ''} onChange={e => setQty({ ...qty, [c.id]: e.target.value.replace(/\D/g, '') })} className="w-20 rounded-lg border border-gray-200 p-2 text-right" />
+                </li>
+              ))}
+              {catalog.length === 0 && <p className="text-xs text-gray-400">Zana has not listed any packaging yet.</p>}
+            </ul>
+            <button onClick={sendRequest} disabled={busy || !catalog.length} className="w-full rounded-lg bg-zana-primary p-2.5 text-sm font-bold text-white disabled:opacity-50">Send request</button>
+          </div>
+
+          <div className="mb-4 rounded-2xl bg-white p-5 shadow-sm">
+            <h2 className="mb-3 text-sm font-bold text-gray-900">My requests</h2>
+            {data.requests.length === 0 && <p className="text-xs text-gray-400">No requests yet.</p>}
+            <ul className="space-y-2">
+              {data.requests.map(r => (
+                <li key={r.id} className="rounded-xl border border-gray-100 p-3 text-sm">
+                  <div className="flex items-center justify-between"><span className="font-bold text-gray-900">{r.status}</span><span className="text-[11px] text-gray-400">{new Date(r.createdAt).toLocaleDateString()}</span></div>
+                  <p className="text-xs text-gray-500">{r.items.map(i => `${i.packagingProduct.name} × ${i.quantity}`).join(', ')}</p>
+                  {r.adminNote && <p className="mt-1 text-xs text-gray-600">Zana: {r.adminNote}</p>}
+                  {r.status === 'PENDING' && <button onClick={() => run(() => cancelPackagingRequest(r.id))} className="mt-1 text-xs font-bold text-red-600">Cancel</button>}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="rounded-2xl bg-white p-5 shadow-sm">
+            <h2 className="mb-3 text-sm font-bold text-gray-900">Packaging in stock</h2>
+            {data.stock.length === 0 ? <p className="text-xs text-gray-400">Nothing delivered yet.</p> : (
+              <ul className="space-y-1 text-sm">{data.stock.map(s => <li key={s.id} className="flex justify-between"><span>{s.packagingProduct.name}</span><b>{s.quantity}</b></li>)}</ul>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { quotePackaging } from '../packaging/packaging.quote';
 import { bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
 import { debitWalletForPurchase } from '../wallet/service-charge.util';
 import { creditCancelledOrder, settleOrderPayment } from '../wallet/order-refund.util';
@@ -94,6 +95,7 @@ export class OrdersService {
     note?: string;
     paymentMethod?: 'WALLET' | 'MOBILE_MONEY' | 'CASH';
     deliveryFee?: number;
+    expectedPackagingFee?: number;
     promoCode?: string;
   }) {
     // Validate all products exist, are approved, and belong to the merchant.
@@ -212,7 +214,15 @@ export class OrdersService {
       ? await this.promoCodes.validate(customerId, data.promoCode, (await this.prisma.promoCode.findUnique({ where: { code: String(data.promoCode).trim().toUpperCase() }, select: { serviceScope: true } }))?.serviceScope === 'DELIVERIES' ? 'DELIVERIES' : serviceScope, promoBase)
       : null;
     const promoDiscount = promo?.discountAmount ?? 0;
-    const grandTotal = Math.max(0, originalGrandTotal - promoDiscount);
+    // Packaging is priced here from the merchant's rules and Zana's catalog - never from the client.
+    // It sits outside the promo base, so existing promo and commission maths are unchanged.
+    const packaging = data.merchantId
+      ? await quotePackaging(this.prisma, data.merchantId, data.items.map(i => ({ productId: i.productId, quantity: i.quantity, productName: products.find(p => p.id === i.productId)?.name })))
+      : { lines: [], total: 0, merchantType: null };
+    if (data.expectedPackagingFee != null && data.expectedPackagingFee !== packaging.total) {
+      throw new BadRequestException(`PACKAGING_CHANGED:${packaging.total}`);
+    }
+    const grandTotal = Math.max(0, originalGrandTotal - promoDiscount) + packaging.total;
     const paymentMethod = data.paymentMethod ?? 'WALLET';
 
     // Food, shop and gift orders are online-payment only.
@@ -245,6 +255,7 @@ export class OrdersService {
           promoCode: promo?.promo.code ?? null,
           promoDiscount,
           deliveryFee,
+          packagingFee: packaging.total,
           status: OrderStatus.PENDING,
           prepMinutes,
           paymentMethod,
@@ -265,6 +276,9 @@ export class OrdersService {
       } as any,
         include: { items: { include: { product: true } }, merchant: true },
       });
+      if (packaging.lines.length) {
+        await tx.orderPackagingLine.createMany({ data: packaging.lines.map(l => ({ ...l, orderId: createdOrder.id })) });
+      }
       if (promo) {
         await this.promoCodes.reserve(tx, {
           promo: promo.promo, userId: customerId, serviceScope: promo.promo.serviceScope,

@@ -312,3 +312,14 @@ export async function resendAssistedCredentials(userId: string) { return api.pos
 export async function getPromoCodes() { return api.get<any[]>('/admin/promo-codes'); }
 export async function createPromoCode(data: any) { return api.post<any>('/admin/promo-codes', data); }
 export async function updatePromoCodeStatus(id: string, status: string) { return api.patch<any>(`/admin/promo-codes/${encodeURIComponent(id)}/status`, { status }); }
+
+// ── Packaging ───────────────────────────────────────────────────────────────
+export const getPackagingCatalog = () => api.get<any[]>('/admin/packaging/catalog');
+export const createPackagingProduct = (b: Record<string, unknown>) => api.post('/admin/packaging/catalog', b);
+export const updatePackagingProduct = (id: string, b: Record<string, unknown>) => api.patch(`/admin/packaging/catalog/${id}`, b);
+export const restockPackaging = (id: string, quantity: number, unitCost?: number) => api.post(`/admin/packaging/catalog/${id}/restock`, { quantity, unitCost });
+export const getPackagingRequests = (status?: string) => api.get<any[]>(`/admin/packaging/requests${status ? `?status=${status}` : ''}`);
+export const decidePackagingRequest = (id: string, approve: boolean, adminNote?: string) => api.post(`/admin/packaging/requests/${id}/${approve ? 'approve' : 'reject'}`, { adminNote });
+export const fulfilPackagingRequest = (id: string) => api.post(`/admin/packaging/requests/${id}/fulfil`, {});
+export const setMerchantType = (id: string, merchantType: 'RESTAURANT' | 'RETAIL_STORE') => api.patch(`/admin/packaging/merchants/${id}/type`, { merchantType });
+export const getPackagingReport = (from?: string, to?: string) => api.get<any>(`/admin/packaging/report?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`);

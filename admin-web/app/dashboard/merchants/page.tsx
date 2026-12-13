@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pause, RefreshCw, Download } from 'lucide-react';
 import AdminShell from '../../../components/AdminShell';
-import { getMerchants, approveMerchant, suspendMerchant, setMerchantFeatured, verifyMerchantLocation, unverifyMerchantLocation } from '../../../lib/api/admin';
+import { getMerchants, approveMerchant, suspendMerchant, setMerchantFeatured, verifyMerchantLocation, unverifyMerchantLocation, setMerchantType } from '../../../lib/api/admin';
 
 export default function MerchantsPage() {
   const router = useRouter();
@@ -152,6 +152,15 @@ export default function MerchantsPage() {
                         className={`rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50 ${m.featured ? 'bg-amber-100 text-amber-800' : 'border border-slate-200 bg-white text-slate-700 hover:border-zana-primary'}`}
                       >
                         {m.featured ? '★ Featured' : '☆ Feature'}
+                      </button>
+                    )}
+                    {m.status === 'APPROVED' && (
+                      <button
+                        onClick={() => act(m.id, () => setMerchantType(m.id, m.merchantType === 'RETAIL_STORE' ? 'RESTAURANT' : 'RETAIL_STORE'), `${m.businessName} is now a ${m.merchantType === 'RETAIL_STORE' ? 'restaurant' : 'retail store'}`)}
+                        disabled={acting === m.id}
+                        className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:border-zana-primary disabled:opacity-50"
+                      >
+                        {m.merchantType === 'RETAIL_STORE' ? 'Retail store · switch' : 'Restaurant · switch'}
                       </button>
                     )}
                     {m.status === 'APPROVED' && m.businessLat != null && m.locationStatus !== 'VERIFIED' && (

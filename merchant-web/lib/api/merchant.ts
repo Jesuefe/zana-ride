@@ -265,3 +265,25 @@ export async function fetchMyBranches() { return api.get<MyBranch[]>('/merchant/
 export async function declineOrder(id: string, reason: string) {
   return api.patch(`/merchant/orders/${id}/status`, { status: 'CANCELLED', reason });
 }
+
+// ── Packaging ───────────────────────────────────────────────────────────────
+export type PackagingCatalogItem = { id: string; name: string; description: string | null; category: string; imageUrl: string | null; unitPrice: number; minSupplyQty: number; stock: number };
+export type PackagingRuleRow = {
+  id: string; scope: 'ITEM' | 'ORDER'; productId: string | null; quantityPer: number; enabled: boolean;
+  customName: string | null; customUnitPrice: number | null;
+  packagingProduct: { id: string; name: string; unitPrice: number } | null; product: { id: string; name: string } | null;
+};
+export type PackagingOverview = {
+  merchantType: 'RESTAURANT' | 'RETAIL_STORE';
+  rules: PackagingRuleRow[];
+  stock: { id: string; quantity: number; packagingProduct: { name: string } }[];
+  requests: { id: string; status: string; createdAt: string; adminNote: string | null; items: { id: string; quantity: number; packagingProduct: { name: string } }[] }[];
+  products: { id: string; name: string }[];
+};
+export const fetchPackaging = () => api.get<PackagingOverview>('/merchant/packaging');
+export const fetchPackagingCatalog = () => api.get<PackagingCatalogItem[]>('/merchant/packaging/catalog');
+export const savePackagingRule = (b: Record<string, unknown>) => api.put('/merchant/packaging/rules', b);
+export const togglePackagingRule = (id: string, enabled: boolean) => api.patch(`/merchant/packaging/rules/${id}`, { enabled });
+export const deletePackagingRule = (id: string) => api.delete(`/merchant/packaging/rules/${id}`);
+export const requestPackagingSupply = (items: { packagingProductId: string; quantity: number }[], note?: string) => api.post('/merchant/packaging/requests', { items, note });
+export const cancelPackagingRequest = (id: string) => api.post(`/merchant/packaging/requests/${id}/cancel`, {});
