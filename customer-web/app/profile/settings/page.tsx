@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, User, Phone, Mail, Save, Loader2 } from 'lucide-react';
 import { fetchMe, ApiUser } from '../../../lib/api/auth';
 import { api, clearToken } from '../../../lib/api/client';
+import { forgetTrustedDevice } from '../../../lib/api/trustedDevice';
 import { ApiError } from '../../../lib/api/client';
 
 export default function AccountSettingsPage() {
@@ -47,7 +48,7 @@ export default function AccountSettingsPage() {
     setDeleting(true); setDeleteError('');
     try {
       await api.delete('/users/me');
-      clearToken();
+      forgetTrustedDevice(); clearToken();
       router.replace('/login');
     } catch (err) {
       setDeleteError(err instanceof ApiError ? err.message : t('Could not delete your account. Please contact support.'));

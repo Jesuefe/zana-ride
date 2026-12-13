@@ -31,4 +31,24 @@ export class VerifyOtpDto {
   @IsOptional()
   @IsBoolean()
   confirmedAdult?: boolean;
+
+  // Trust this phone/browser for 30 days so the next sign-in skips the code.
+  @IsOptional()
+  @IsBoolean()
+  rememberDevice?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 80)
+  deviceLabel?: string;
+}
+
+export class DeviceLoginDto {
+  @IsString()
+  @Matches(/^\+?[0-9]{7,15}$/)
+  phone: string;
+
+  @IsString()
+  @Length(32, 128)
+  deviceToken: string;
 }

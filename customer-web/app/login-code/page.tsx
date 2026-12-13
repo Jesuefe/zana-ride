@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { requestLoginCode, loginWithCode } from '../../lib/api/auth';
+import { tryDeviceLogin } from '../../lib/api/trustedDevice';
 import { useLang } from '../../lib/LangContext';
 import { ApiError } from '../../lib/api/client';
 
@@ -21,6 +22,7 @@ export default function LoginWithCode() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [cooldown, setCooldown] = useState(0);
+  const [remember, setRemember] = useState(true);
 
   // Stops people hammering the resend button and burning SMS credit.
   useEffect(() => {
@@ -38,6 +40,13 @@ export default function LoginWithCode() {
     setBusy(true);
     setError('');
     try {
+      if (step === 'phone') {
+        const trusted = await tryDeviceLogin<{ token?: string; user?: { mustChangePassword?: boolean } }>(fullPhone());
+        if (trusted) {
+          router.replace(trusted?.user?.mustChangePassword ? '/change-password' : '/');
+          return;
+        }
+      }
       await requestLoginCode(fullPhone());
       setStep('code');
       setCooldown(30);
@@ -54,7 +63,7 @@ export default function LoginWithCode() {
     setBusy(true);
     setError('');
     try {
-      const result = await loginWithCode(fullPhone(), code.trim());
+      const result = await loginWithCode(fullPhone(), code.trim(), remember);
       router.replace(result?.user?.mustChangePassword ? '/change-password' : '/');
     } catch (e: any) {
       const msg = e instanceof ApiError ? e.message : '';
@@ -132,6 +141,11 @@ export default function LoginWithCode() {
             placeholder="000000"
             className="w-full border-2 border-gray-100 rounded-2xl px-4 py-4 text-2xl font-mono tracking-[0.4em] text-center focus:border-zana-primary focus:outline-none"
           />
+
+          <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-gray-600">
+            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="h-4 w-4 accent-[var(--zana-primary,#16a34a)]" />
+            Remember this device for 30 days
+          </label>
 
           {error && <p className="text-xs text-red-600 mt-3">{error}</p>}
 
