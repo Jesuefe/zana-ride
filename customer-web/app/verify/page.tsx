@@ -16,11 +16,9 @@ function VerifyForm() {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Previously the only delivery channel was SMS — a traveller on a
-  // foreign SIM that Africa's Talking's African-carrier routing can't
-  // reliably reach had no way in at all. Switches the code's delivery
-  // channel to the same email already given at signup.
-  const [usingEmail, setUsingEmail] = useState(true);
+  // How the current code was delivered. Empty when we don't know (for example
+  // after reopening the app), so the page doesn't claim a channel.
+  const [channel, setChannel] = useState(params.get('via') ?? '');
   const [cooldown, setCooldown] = useState(0);
   const [resendNotice, setResendNotice] = useState('');
 
@@ -44,23 +42,32 @@ function VerifyForm() {
   };
 
   const handleResend = async (viaEmail: boolean) => {
-    setUsingEmail(viaEmail);
     setResendNotice('');
+    setError(null);
     try {
-      await resendVerification(viaEmail);
-      setResendNotice(viaEmail ? `${t('Code sent to')} ${email || t('your email')}.` : `${t('Code sent to')} ${phone}.`);
+      const result = await resendVerification(viaEmail);
+      if (!result.sent) throw new Error('not sent');
+      setChannel(result.channel ?? '');
+      setCode('');
+      setResendNotice(result.channel === 'whatsapp'
+        ? `${t('Code sent on WhatsApp to')} ${phone}.`
+        : `${t('Code sent to')} ${result.channel === 'email' ? email || t('your email') : phone}.`);
       setCooldown(30);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('Could not send a new code.'));
     }
   };
 
+  const description = channel === 'whatsapp'
+    ? `${t('Sent on WhatsApp to')} ${phone}`
+    : channel === 'email'
+      ? `${t('Sent by email to')} ${email || t('your email')}`
+      : t('Enter the six-digit code we sent you.');
+
   return (
     <div className="zana-page-enter zana-auth-page p-6">
-      <h1 className="text-2xl font-bold text-gray-900">{t('Enter the code')}</h1>
-      <p className="text-sm text-zana-muted mt-1">
-        {`${t('Sent by email to')} ${email || t('your email')}`}
-      </p>
+      <h1 className="text-2xl font-bold text-gray-900">{t('Verify your number')}</h1>
+      <p className="text-sm text-zana-muted mt-1">{description}</p>
 
       <input
         value={code}
@@ -82,16 +89,25 @@ function VerifyForm() {
         {loading ? t('Verifying…') : t('Verify')}
       </button>
 
-      <div className="flex items-center justify-between mt-4">
+      <div className="flex items-center justify-between gap-3 mt-4">
         <button
-          onClick={() => handleResend(true)}
+          onClick={() => handleResend(channel === 'email' && !!email)}
           disabled={cooldown > 0}
           className="text-xs text-gray-400 disabled:opacity-50"
         >
           {cooldown > 0 ? `${t('Resend in')} ${cooldown}s` : t('Resend code')}
         </button>
-        <p className="text-xs text-gray-400">{t('Check your spam folder if it isn’t in your inbox.')}</p>
+        {channel === 'email' ? (
+          <button onClick={() => handleResend(false)} disabled={cooldown > 0} className="text-xs font-semibold text-zana-primary disabled:opacity-50">
+            {t('Try WhatsApp again')}
+          </button>
+        ) : (
+          <button onClick={() => handleResend(true)} className="text-xs font-semibold text-zana-primary">
+            {t('Email me the code instead')}
+          </button>
+        )}
       </div>
+      {channel === 'email' && <p className="text-xs text-gray-400 mt-3">{t('Check your spam folder if it isn’t in your inbox.')}</p>}
     </div>
   );
 }

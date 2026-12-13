@@ -9,7 +9,7 @@ import { useLang } from '../../lib/LangContext';
 import { ApiError } from '../../lib/api/client';
 
 /**
- * Signing in with an SMS code. Most people here do not want to remember a
+ * Signing in with a one-time code (WhatsApp first, email as backup). Most people here do not want to remember a
  * password for a moto app, and a code they already receive during signup is
  * a familiar pattern.
  */
@@ -24,7 +24,7 @@ export default function LoginWithCode() {
   const [cooldown, setCooldown] = useState(0);
   const [remember, setRemember] = useState(true);
 
-  // Stops people hammering the resend button and burning SMS credit.
+  // Stops people hammering the resend button and burning message credit.
   useEffect(() => {
     if (cooldown <= 0) return;
     const t = setTimeout(() => setCooldown(c => c - 1), 1000);
@@ -59,6 +59,20 @@ export default function LoginWithCode() {
     }
   };
 
+  const sendByEmail = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await requestLoginCode(fullPhone(), true);
+    } catch {
+      // Same silence as above: never reveal whether an account exists.
+    } finally {
+      setCode('');
+      setCooldown(30);
+      setBusy(false);
+    }
+  };
+
   const verify = async () => {
     setBusy(true);
     setError('');
@@ -88,7 +102,7 @@ export default function LoginWithCode() {
         <>
           <h1 className="text-2xl font-black text-gray-900">{t('Sign in with a code')}</h1>
           <p className="text-sm text-gray-500 mt-1.5 mb-7">
-            No password needed. We&rsquo;ll text you a six-digit code.
+            {t('No password needed. We’ll send a six-digit code to your WhatsApp.')}
           </p>
 
           <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">
@@ -128,7 +142,7 @@ export default function LoginWithCode() {
         <>
           <h1 className="text-2xl font-black text-gray-900">{t('Enter your code')}</h1>
           <p className="text-sm text-gray-500 mt-1.5 mb-7">
-            {t('We emailed a code to the address on this account. Valid for five minutes.')}
+            {t('Check WhatsApp. If WhatsApp can’t reach your number, we email the code instead. Valid for five minutes.')}
           </p>
 
           <input
@@ -155,6 +169,14 @@ export default function LoginWithCode() {
             className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl mt-6 disabled:opacity-40"
           >
             {busy ? 'Checking…' : 'Sign in'}
+          </button>
+
+          <button
+            onClick={sendByEmail}
+            disabled={busy}
+            className="w-full text-sm font-semibold text-zana-primary pt-3 disabled:opacity-50"
+          >
+            {t('Email me the code instead')}
           </button>
 
           <button

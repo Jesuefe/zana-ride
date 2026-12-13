@@ -9,7 +9,8 @@ import { RedisService } from '../redis/redis.service';
 import { EmailService } from '../email/email.service';
 import { StorageService } from '../deliveries/storage.service';
 
-type OtpEntry = { code: string; expiresAt: number; email?: string };
+export type OtpChannel = 'whatsapp' | 'email' | 'sms';
+type OtpEntry = { code: string; expiresAt: number; email?: string; channel?: OtpChannel };
 
 const OTP_TTL_SECONDS = 5 * 60;
 const otpKey = (phone: string) => `otp:${phone}`;
@@ -55,7 +56,40 @@ export class AuthService {
     private storage: StorageService,
   ) {}
 
-  async requestOtp(phone: string, email?: string) {
+  private whatsappEnabled() {
+    return (this.config.get<string>('OTP_PROVIDER') || '').toLowerCase() === 'otpbird'
+      && !!this.config.get<string>('OTPBIRD_API_KEY')
+      && !!this.config.get<string>('OTPBIRD_BRAND_ID');
+  }
+
+  // OtpBird reports numbers it cannot reach on WhatsApp as unsuccessful, so
+  // trying the send is also the "is this number on WhatsApp?" check.
+  private async sendWhatsappCode(phone: string, code: string): Promise<boolean> {
+    try {
+      const response = await fetch('https://api.otpbird.com/api/send_otp', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.config.get<string>('OTPBIRD_API_KEY')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ phone, otp: code, brand_id: this.config.get<string>('OTPBIRD_BRAND_ID') }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const result: any = await response.json().catch(() => null);
+      if (!response.ok || result?.success !== true || result?.simulated === true) {
+        console.log(`[OTP] WhatsApp not delivered (HTTP ${response.status}); using fallback.`);
+        return false;
+      }
+      return true;
+    } catch (err: any) {
+      console.error('[OTP] OtpBird request failed:', err?.name || 'network error');
+      return false;
+    }
+  }
+
+  // WhatsApp first. Email is used when WhatsApp cannot deliver, or when the
+  // person asks for it (preferEmail).
+  async requestOtp(phone: string, email?: string, preferEmail = false): Promise<{ sent: boolean; channel?: OtpChannel }> {
     // Was previously unlimited — nothing stopped repeatedly requesting a
     // code for the same number, which costs real SMS money and enables
     // flooding a number with texts. Five requests per 10 minutes is
@@ -66,10 +100,8 @@ export class AuthService {
       throw new UnauthorizedException('Too many code requests — please wait a few minutes and try again.');
     }
 
-    // Email is the only verification channel (SMS is too expensive at
-    // Zana's volumes). Codes go to the address on the account, or the one
-    // the caller supplied for a brand-new signup. SMS can be switched back
-    // on with SMS_ENABLED=true.
+    // Email codes go to the address on the account, or the one the caller
+    // supplied for a brand-new signup. SMS stays off unless SMS_ENABLED=true.
     const smsEnabled = this.config.get<string>('SMS_ENABLED') === 'true';
     // For an existing account the code ALWAYS goes to the account's own
     // email — never to an address the caller typed. Otherwise anyone could
@@ -83,13 +115,22 @@ export class AuthService {
       const emailOwner = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
       if (emailOwner) throw new ConflictException('An account with this email already exists');
     }
-    if (!email && !smsEnabled) {
+    const tryWhatsapp = !preferEmail && this.whatsappEnabled();
+    if (!email && !smsEnabled && !tryWhatsapp) {
       throw new BadRequestException('EMAIL_REQUIRED');
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes
-    await this.saveOtp(phone, { code, expiresAt, email });
+
+    // The email is only recorded on the code if the code is really emailed:
+    // verifyOtp treats it as an address the person has proved they control.
+    if (tryWhatsapp) {
+      await this.saveOtp(phone, { code, expiresAt, channel: 'whatsapp' });
+      if (await this.sendWhatsappCode(phone, code)) return { sent: true, channel: 'whatsapp' };
+      if (!email && !smsEnabled) throw new BadRequestException('EMAIL_REQUIRED');
+    }
+    await this.saveOtp(phone, { code, expiresAt, email, channel: email ? 'email' : 'sms' });
 
     // A traveller on a foreign SIM has a genuinely real phone number —
     // it's just not one Africa's Talking's African-carrier routing can
@@ -100,10 +141,10 @@ export class AuthService {
       const sent = await this.emailService.sendVerificationCode(email, code);
       if (sent) {
         console.log(`[OTP] Email sent to ${email}`);
-        return { sent: true };
+        return { sent: true, channel: 'email' };
       }
       console.log(`[OTP FALLBACK] Email delivery failed for ${phone}; code not logged.`);
-      return { sent: false };
+      return { sent: false, channel: 'email' };
     }
 
     const apiKey = this.config.get<string>('AT_API_KEY');
@@ -132,7 +173,7 @@ export class AuthService {
       console.log(`[OTP DEV] SMS provider not configured for ${phone}; code not logged.`);
     }
 
-    return { sent: true };
+    return { sent: true, channel: 'sms' };
   }
 
   async verifyOtp(phone: string, code: string, role: 'CUSTOMER' | 'DRIVER' | 'ADMIN' | 'MERCHANT' = 'CUSTOMER', email?: string, confirmedAdult?: boolean, device?: { remember?: boolean; label?: string; userAgent?: string; ip?: string }) {
@@ -169,7 +210,7 @@ export class AuthService {
       // itself is what actually identifies this account.
       // Only the address the code was actually delivered to counts.
       let safeEmail = entry.email ?? undefined;
-      if (!safeEmail && this.config.get<string>('SMS_ENABLED') !== 'true') {
+      if (!safeEmail && entry.channel !== 'whatsapp' && this.config.get<string>('SMS_ENABLED') !== 'true') {
         throw new BadRequestException('EMAIL_REQUIRED');
       }
       if (safeEmail) {
@@ -285,10 +326,10 @@ export class AuthService {
       },
     });
 
-    await this.requestOtp(data.phone, data.email);
+    const verification = await this.requestOtp(data.phone, data.email);
 
     const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
-    return { token, user };
+    return { token, user, verification };
   }
 
   // Confirms the code sent by register()'s automatic requestOtp call
@@ -314,14 +355,12 @@ export class AuthService {
     return this.prisma.user.update({ where: { id: userId }, data: { phoneVerified: true } });
   }
 
-  // Lets the just-registered user switch delivery channel without
-  // starting over — this is the actual foreign-SIM path: SMS never
-  // arrives, so they ask for it by email instead using the same
-  // address they already gave at signup.
+  // Resends the signup code. useEmail skips WhatsApp for people who did not
+  // receive it there, using the address they gave at signup.
   async resendVerification(userId: string, useEmail?: boolean) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new UnauthorizedException('Account not found');
-    return this.requestOtp(user.phone, user.email ?? undefined);
+    return this.requestOtp(user.phone, user.email ?? undefined, useEmail === true);
   }
 
   async registerDriver(data: {
@@ -742,10 +781,10 @@ export class AuthService {
    * registered — telling an attacker which numbers have accounts is a gift,
    * and the client flow is identical either way.
    */
-  async requestLoginCode(phone: string, email?: string) {
+  async requestLoginCode(phone: string, useEmail?: boolean) {
     const user = await this.prisma.user.findUnique({ where: { phone } });
     if (user) {
-      await this.requestOtp(phone, email);
+      await this.requestOtp(phone, undefined, useEmail === true);
     } else {
       console.log(`[LOGIN CODE] no account for ${phone} — nothing sent`);
     }

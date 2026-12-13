@@ -1031,3 +1031,14 @@ Object.assign(UI, {
   'Rate restaurant': { en: 'Rate restaurant', fr: 'Évaluer le restaurant', rw: 'Tanga amanota kuri resitora' },
   'How was the restaurant?': { en: 'How was the restaurant?', fr: 'Comment était le restaurant ?', rw: 'Resitora yakugendekeye ite?' },
 });
+
+Object.assign(UI, {
+  'Verify your number': { en: 'Verify your number', fr: 'Vérifiez votre numéro', rw: 'Emeza nimero yawe' },
+  'Sent on WhatsApp to': { en: 'Sent on WhatsApp to', fr: 'Envoyé sur WhatsApp au', rw: 'Yoherejwe kuri WhatsApp kuri' },
+  'Code sent on WhatsApp to': { en: 'Code sent on WhatsApp to', fr: 'Code envoyé sur WhatsApp au', rw: 'Kode yoherejwe kuri WhatsApp kuri' },
+  'Enter the six-digit code we sent you.': { en: 'Enter the six-digit code we sent you.', fr: 'Saisissez le code à six chiffres que nous vous avons envoyé.', rw: 'Andika kode y’imibare itandatu twakoherereje.' },
+  'Try WhatsApp again': { en: 'Try WhatsApp again', fr: 'Réessayer sur WhatsApp', rw: 'Ongera ugerageze WhatsApp' },
+  'Email me the code instead': { en: 'Email me the code instead', fr: 'Recevoir le code par e-mail', rw: 'Nyoherereza kode kuri imeyili' },
+  'No password needed. We’ll send a six-digit code to your WhatsApp.': { en: 'No password needed. We’ll send a six-digit code to your WhatsApp.', fr: 'Aucun mot de passe nécessaire. Nous enverrons un code à six chiffres sur votre WhatsApp.', rw: 'Nta jambo ry’ibanga rikenewe. Turakoherereza kode y’imibare itandatu kuri WhatsApp yawe.' },
+  'Check WhatsApp. If WhatsApp can’t reach your number, we email the code instead. Valid for five minutes.': { en: 'Check WhatsApp. If WhatsApp can’t reach your number, we email the code instead. Valid for five minutes.', fr: 'Consultez WhatsApp. Si WhatsApp ne peut pas joindre votre numéro, nous envoyons le code par e-mail. Valable cinq minutes.', rw: 'Reba kuri WhatsApp. Niba WhatsApp itagera kuri nimero yawe, kode tuyohereza kuri imeyili. Imara iminota itanu.' },
+});
