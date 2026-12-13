@@ -5,6 +5,7 @@ import { Phone, PhoneOff } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import { api, getToken } from '../lib/api/client';
 import VoiceCall from './VoiceCall';
+import { registerNativePush } from '../lib/nativePush';
 
 type Incoming = { callId:string; callerName:string; rideId:string; expiresAt?:string };
 type CallData = { callId:string; roomName:string; wsUrl:string; token:string };
@@ -20,6 +21,30 @@ export default function GlobalCallNotification() {
     ringtoneRef.current = null;
     try { (window as any).__zanaRingtone?.pause(); } catch {}
   };
+
+  // Opened from the ringing call notification (/?call=<id>&caller=<name>[&answer=1]).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const callId = params.get('call');
+    if (!callId) return;
+    const callerName = params.get('caller') || 'Zana customer';
+    const answerNow = params.get('answer') === '1';
+    params.delete('call'); params.delete('caller'); params.delete('answer');
+    const qs = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+    if (answerNow) {
+      api.post<CallData>(`/calls/${callId}/accept`).then(setCall).catch(() => {});
+    } else {
+      api.get<{ status: string }>(`/calls/${callId}`)
+        .then((c) => { if (c?.status === 'RINGING') setIncoming({ callId, callerName, rideId: '' }); })
+        .catch(() => setIncoming({ callId, callerName, rideId: '' }));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (getToken()) void registerNativePush();
+  }, []);
 
   useEffect(() => {
     const token = getToken();

@@ -1,4 +1,5 @@
 import { WebPushService } from '../push/web-push.service';
+import { PushService } from '../push/push.service';
 import {
   Injectable, ForbiddenException, NotFoundException,
   BadRequestException, ConflictException,
@@ -22,6 +23,7 @@ export class CallsService {
     private gateway: ZanaGateway,
     private scheduler: SchedulerRegistry,
     private webPush: WebPushService,
+    private push: PushService,
   ) {}
 
   async getCallStatus(callId: string, userId: string) {
@@ -69,6 +71,7 @@ export class CallsService {
         this.gateway.sendToUser(call.callerId, 'call:missed', { callId: call.id });
         this.gateway.sendToUser(call.receiverId, 'call:missed', { callId: call.id });
         this.webPush.sendToUser(call.receiverId, { type: 'call-ended', callId: call.id }, { ttl: 30, topic: 'call' }).catch(() => undefined);
+        this.push.sendCallToUser(call.receiverId, { type: 'call_ended', callId: call.id }, 30).catch(() => undefined);
       }
     }
     const stale = await this.prisma.call.findMany({
@@ -120,6 +123,7 @@ export class CallsService {
         // Notify receiver — cancel their ringing UI
         this.gateway.sendToUser(call.receiverId, 'call:missed', { callId });
         this.webPush.sendToUser(call.receiverId, { type: 'call-ended', callId: callId }, { ttl: 30, topic: 'call' }).catch(() => undefined);
+        this.push.sendCallToUser(call.receiverId, { type: 'call_ended', callId: callId }, 30).catch(() => undefined);
         console.log(`[CALL] ${callId} MISSED — no answer in ${RING_TIMEOUT_MS / 1000}s`);
       } catch (err) {
         console.error('[CALL] Ring timeout error:', err);
@@ -255,6 +259,11 @@ export class CallsService {
       .sendToUser(receiverId, { type: 'call', callId, callerName, context, contextId, expiresAt: expiresAt.toISOString() }, { ttl: 30, urgency: 'high', topic: 'call' })
       .catch(() => undefined);
 
+    // And ring the installed Android app (FCM), even when it is closed.
+    this.push
+      .sendCallToUser(receiverId, { type: 'incoming_call', callId, callerName, context: String(context ?? ''), contextId: String(contextId ?? ''), expiresAt: expiresAt.toISOString() })
+      .catch(() => undefined);
+
     // Schedule ring timeout
     this.scheduleRingTimeout(callId);
 
@@ -294,6 +303,7 @@ export class CallsService {
     if (!accepted.count) throw new ConflictException('CALL_ALREADY_HANDLED');
 
     console.log(`[CALL] ACCEPTED ${callId} by ${userId}`);
+    this.push.sendCallToUser(userId, { type: 'call_ended', callId }, 30).catch(() => undefined);
 
     // Notify caller — accepted, they should join LiveKit now
     this.gateway.sendToUser(call.callerId, 'call:accepted', {
@@ -328,6 +338,7 @@ export class CallsService {
     });
 
     console.log(`[CALL] DECLINED ${callId}`);
+    this.push.sendCallToUser(userId, { type: 'call_ended', callId }, 30).catch(() => undefined);
     this.gateway.sendToUser(call.callerId, 'call:declined', { callId });
 
     return { callId, status: 'DECLINED' };
@@ -353,6 +364,7 @@ export class CallsService {
     console.log(`[CALL] CANCELLED ${callId}`);
     this.gateway.sendToUser(call.receiverId, 'call:cancelled', { callId });
         this.webPush.sendToUser(call.receiverId, { type: 'call-ended', callId: callId }, { ttl: 30, topic: 'call' }).catch(() => undefined);
+        this.push.sendCallToUser(call.receiverId, { type: 'call_ended', callId: callId }, 30).catch(() => undefined);
 
     return { callId, status: 'CANCELLED' };
   }

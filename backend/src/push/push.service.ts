@@ -145,6 +145,43 @@ export class PushService {
     return { sent };
   }
 
+  /**
+   * Ring a phone for an incoming call. Data-only and high priority so the Zana
+   * app's own service wakes the phone (full-screen call notification) even
+   * when the app is closed. Expires with the ring so a late push never rings
+   * for a call that is already over.
+   */
+  async sendCallToUser(userId: string, data: Record<string, string>, ttlSeconds = 30): Promise<{ sent: number }> {
+    if (!this.isConfigured) return { sent: 0 };
+    const tokens = await this.prisma.pushToken.findMany({ where: { userId } });
+    if (tokens.length === 0) return { sent: 0 };
+    let sent = 0;
+    try {
+      const auth = await this.authenticate();
+      const project = this.config.get<string>('FCM_PROJECT_ID');
+      for (const t of tokens) {
+        const res = await fetch(`https://fcm.googleapis.com/v1/projects/${project}/messages:send`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: {
+              token: t.token,
+              data,
+              android: { priority: 'HIGH', ttl: `${ttlSeconds}s` },
+            },
+          }),
+        });
+        if (res.ok) sent++;
+        else if (res.status === 404 || res.status === 400) {
+          await this.prisma.pushToken.deleteMany({ where: { token: t.token } });
+        }
+      }
+    } catch (e: any) {
+      this.logger.error(`Call push to ${userId} failed: ${e?.message}`);
+    }
+    return { sent };
+  }
+
   /** Fan out to several people, e.g. every agent staffing a market. */
   async sendToUsers(
     userIds: string[],

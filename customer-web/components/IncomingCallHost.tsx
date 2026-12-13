@@ -9,6 +9,7 @@ import { useLang } from '../lib/LangContext';
 import { haptic, stopHaptic } from '../lib/haptics';
 import VoiceCall from './VoiceCall';
 import { callAlertsPermission, ensureCallAlerts } from '../lib/webPush';
+import { registerNativePush } from '../lib/nativePush';
 
 // One place in the whole app that answers incoming calls. It lives in the
 // root layout, so a driver's call rings on whatever screen the passenger is
@@ -130,6 +131,7 @@ export default function IncomingCallHost() {
     socket.on('trip:cancelled', () => { clear(); setActive(null); });
 
     void ensureCallAlerts(false);
+    void registerNativePush();
 
     return () => { socket.disconnect(); socketRef.current = null; stopRinging(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,9 +162,17 @@ export default function IncomingCallHost() {
     const callId = params.get('call');
     if (!callId) return;
     const callerName = params.get('caller') || t('Your driver');
-    params.delete('call'); params.delete('caller');
+    const answerNow = params.get('answer') === '1';
+    params.delete('call'); params.delete('caller'); params.delete('answer');
     const qs = params.toString();
     window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+    // Answer pressed on the ringing notification: go straight into the call.
+    if (answerNow) {
+      api.post<{ callId: string; roomName: string; wsUrl: string; token: string }>(`/calls/${callId}/accept`)
+        .then((res) => setActive({ ...res, label: callerName }))
+        .catch(() => showIncoming({ callId, callerName }));
+      return;
+    }
     // Only ring if the call is still waiting to be answered.
     api.get<{ status: string }>(`/calls/${callId}`)
       .then((c) => { if (c?.status === 'RINGING') showIncoming({ callId, callerName }); })
