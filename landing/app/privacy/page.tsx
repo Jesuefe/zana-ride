@@ -70,6 +70,8 @@ export default function Privacy() {
         <li>Records of trips, deliveries and orders</li>
         <li>Records of calls made through the app — the fact of the call and its duration, never its content</li>
         <li>Error reports when something goes wrong</li>
+        <li>A notification token that identifies your phone to Google&rsquo;s Firebase Cloud Messaging service, so we can deliver call and order alerts even when the app is closed</li>
+        <li>If you choose &ldquo;Remember this device&rdquo;, a random sign-in token for that device (we keep only a scrambled hash of it), with the device name, IP address and last-used time. It expires after 30 days without use, and signing out removes it</li>
       </ul>
 
       <h2>What we do with it</h2>
@@ -109,6 +111,14 @@ export default function Privacy() {
           verification codes and, if you opted in, launch updates.
         </li>
         <li>
+          <strong>Google (Firebase Cloud Messaging)</strong> receives your
+          notification token and the text of an alert so it can reach your phone.
+        </li>
+        <li>
+          <strong>Our call provider (LiveKit)</strong> carries the audio of
+          calls between you and your driver. We do not record calls.
+        </li>
+        <li>
           <strong>Our email provider</strong> receives your email address to send
           verification messages and, if you opted in, launch updates.
         </li>
@@ -124,6 +134,7 @@ export default function Privacy() {
         <li>Trip and order history, for seven years, because tax law requires it</li>
         <li>Package photographs, for 30 days, then deleted automatically</li>
         <li>Location traces, for 90 days</li>
+        <li>Notification tokens, until you sign out, uninstall the app or the token stops working</li>
       </ul>
 
       <h2>Your choices</h2>
