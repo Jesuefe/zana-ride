@@ -12,7 +12,6 @@ import { Lang, LANG_LABELS } from '../../lib/lang';
 import Link from 'next/link';
 import { fetchMe, ApiUser } from '../../lib/api/auth';
 import { clearToken } from '../../lib/api/client';
-import { forgetTrustedDevice } from '../../lib/api/trustedDevice';
 
 const LANGS: Lang[] = ['en', 'fr', 'rw'];
 
@@ -59,7 +58,7 @@ export default function ProfilePage() {
 
   const handleLogout = () => {
     setLoggingOut(true);
-    forgetTrustedDevice(); clearToken();
+    clearToken();
     router.replace('/login');
   };
 

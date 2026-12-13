@@ -1,8 +1,8 @@
-import { api, setToken } from './client';
+import { api, ApiError, setToken } from './client';
 
-// "Remember this device": after a code login the server hands back a long random
-// token that is only valid for this person's phone number, for 30 days. Next time
-// the person opens the app we trade it for a session and skip the code.
+// "Remember this device": after a sign-in the server hands back a long random
+// token that is only valid for this person's phone number, for 30 days. It stays
+// after signing out, so the next sign-in is one tap with no password or code.
 const KEY = 'zana.trustedDevice.v1';
 
 type Stored = { phone: string; token: string };
@@ -35,9 +35,29 @@ export async function tryDeviceLogin<T extends { token?: string }>(phone: string
     const result = await api.post<T>('/auth/device-login', { phone, deviceToken: saved.token });
     if (result?.token) { setToken(result.token); return result; }
     return null;
-  } catch {
-    // Expired, revoked or never valid: forget it and fall back to a code.
-    forgetTrustedDevice();
+  } catch (error) {
+    // Expired, revoked or never valid: forget it. A network or server problem
+    // is not a reason to forget.
+    if (error instanceof ApiError && error.status === 401) forgetTrustedDevice();
     return null;
   }
+}
+
+/** The remembered phone number with its middle hidden, or null. */
+export function rememberedPhone(): string | null {
+  const saved = read();
+  return saved ? `${saved.phone.slice(0, 4)} ••• ••• ${saved.phone.slice(-3)}` : null;
+}
+
+export function tryRememberedLogin<T extends { token?: string }>(): Promise<T | null> {
+  const saved = read();
+  return saved ? tryDeviceLogin<T>(saved.phone) : Promise.resolve(null);
+}
+
+/** After a password sign-in: keep the new token, or drop the old one if the box was unticked. */
+export function rememberSignIn(result: { deviceToken?: string; user?: { phone?: string | null } }, remember: boolean) {
+  const phone = result.user?.phone;
+  if (!phone) return;
+  if (result.deviceToken) storeTrustedDevice(phone, result.deviceToken);
+  else if (!remember && read()?.phone === phone) forgetTrustedDevice();
 }

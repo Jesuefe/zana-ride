@@ -384,6 +384,7 @@ export class AdminService {
     if (target.id === actorId) throw new BadRequestException('USE_ACCOUNT_PASSWORD_CHANGE');
     const hashed = await bcrypt.hash(newPassword, 12);
     await this.prisma.user.update({ where: { id: userId }, data: { password: hashed } });
+    await this.prisma.trustedDevice.updateMany({ where: { userId: userId, revokedAt: null }, data: { revokedAt: new Date() } });
     await this.prisma.auditLog.create({
       data: {
         actorId,

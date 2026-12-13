@@ -1,4 +1,4 @@
-import { Equals, IsBoolean, IsEmail, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { Equals, IsBoolean, IsEmail, IsOptional, IsString, Matches, MinLength, Length } from 'class-validator';
 
 export class RegisterDto {
   @IsString()
@@ -74,6 +74,16 @@ export class LoginDto {
 
   @IsString()
   password: string;
+
+  // Trust this phone/browser for 30 days so the next sign-in is one tap.
+  @IsOptional()
+  @IsBoolean()
+  rememberDevice?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 80)
+  deviceLabel?: string;
 }
 
 

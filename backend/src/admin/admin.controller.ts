@@ -45,6 +45,7 @@ export class AdminController {
     const temporaryPassword = randomBytes(18).toString('base64url');
     const password = await bcrypt.hash(temporaryPassword, 12);
     await this.prisma.user.update({ where: { id: user.id }, data: { password, mustChangePassword: true } });
+    await this.prisma.trustedDevice.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
     const emailSent = await this.emailService.sendAssistedOnboardingCredentials(user.email, user.firstName || 'there', user.role as 'DRIVER' | 'MERCHANT', user.email, temporaryPassword);
     await this.prisma.auditLog.create({ data: {
       actorId: actor.sub, action: 'ASSISTED_ONBOARDING_CREDENTIALS_RESENT', entityType: 'User', entityId: user.id,

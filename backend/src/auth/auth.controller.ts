@@ -84,8 +84,13 @@ export class AuthController {
 
   @Post('login')
   @Throttle({ short: { limit: 3, ttl: 1000 }, long: { limit: 10, ttl: 60000 } })
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto.identifier, dto.password);
+  login(@Body() dto: LoginDto, @Req() req: any) {
+    return this.authService.login(dto.identifier, dto.password, {
+      remember: dto.rememberDevice === true,
+      label: dto.deviceLabel,
+      userAgent: req?.headers?.['user-agent'],
+      ip: req?.ip,
+    });
   }
 
   // Administrator TOTP setup uses a short-lived, one-time opaque token returned

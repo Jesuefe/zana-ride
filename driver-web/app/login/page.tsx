@@ -7,22 +7,25 @@ import { Car } from 'lucide-react';
 import { login } from '../../lib/api/auth';
 import { ApiError } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
+import RememberedSignIn from '../../components/RememberedSignIn';
 
 export default function LoginPage() {
   const router = useRouter();
   const { dt } = useLang();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = identifier.trim().length > 3 && password.length >= 6;
+
+  const enter = (result: any) => router.push(result.user?.mustChangePassword ? '/change-password' : '/');
 
   const handleLogin = async () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await login(identifier.trim(), password);
-      router.push(result.user?.mustChangePassword ? '/change-password' : '/');
+      enter(await login(identifier.trim(), password, remember));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : dt('Could not reach the server.'));
     } finally {
@@ -41,6 +44,8 @@ export default function LoginPage() {
         <h1 className="text-2xl font-bold text-gray-900">{dt('Driver Login')}</h1>
         <p className="text-sm text-zana-muted mt-1">{dt('Log in with your email or phone number.')}</p>
 
+        <RememberedSignIn onSignedIn={enter} />
+
         <div className="mt-6 space-y-3">
           <input
             value={identifier}
@@ -58,6 +63,11 @@ export default function LoginPage() {
             onKeyDown={(e) => e.key === 'Enter' && valid && handleLogin()}
           />
         </div>
+
+        <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-gray-600">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4" />
+          {dt('Remember this device for 30 days')}
+        </label>
 
         {error && <p className="text-xs text-zana-error mt-3">{error}</p>}
 
