@@ -163,6 +163,10 @@ model Merchant {
   businessAddress          String?
   // Storefront controls: the merchant's own open/closed switch and weekly hours
   // (null = always open), plus an admin-chosen featured slot.
+  merchantType             MerchantType         @default(RESTAURANT)
+  packagingRules           PackagingRule[]
+  packagingStock           MerchantPackagingStock[]
+  packagingRequests        PackagingSupplyRequest[]
   isOpen                   Boolean              @default(true)
   openingHours             Json?
   featured                 Boolean              @default(false)
@@ -213,6 +217,7 @@ model MerchantBranch {
 }
 
 model Product {
+  packagingRules PackagingRule[]
   id            String               @id @default(uuid())
   merchantId    String?
   marketId      String?
@@ -706,6 +711,8 @@ model Order {
   prepMinutes              Int?
   cancelReason             String?
   cancelledBy              String?
+  packagingFee             Int                 @default(0)
+  packagingLines           OrderPackagingLine[]
   trackingCode             String?             @unique
   pickupPhotoUrl           String?
   dropoffPhotoUrl          String?
@@ -1776,4 +1783,148 @@ model TrustedDevice {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
+}
+
+
+// ── Packaging ───────────────────────────────────────────────────────────────
+enum MerchantType {
+  RESTAURANT
+  RETAIL_STORE
+}
+
+enum PackagingCategory {
+  FOOD_CONTAINER
+  TAKEAWAY_BOWL
+  PAPER_BAG
+  PLASTIC_BAG
+  CUP_BEVERAGE
+  CUTLERY
+  FOOD_WRAPPING
+  ACCESSORY
+}
+
+enum PackagingRevenueOwner {
+  ZANA
+  MERCHANT
+}
+
+// Zana's central packaging catalog (restaurants buy from it, customers pay unitPrice at checkout).
+model PackagingProduct {
+  id             String            @id @default(uuid())
+  name           String
+  description    String?
+  category       PackagingCategory
+  imageUrl       String?
+  unitPrice      Int               // what the customer pays per unit
+  unitCost       Int               @default(0) // Zana's latest procurement cost per unit
+  stock          Int               @default(0) // Zana's warehouse stock
+  minSupplyQty   Int               @default(1)
+  active         Boolean           @default(true)
+  restaurantEligible Boolean       @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  rules          PackagingRule[]
+  movements      PackagingStockMovement[]
+  requestItems   PackagingSupplyRequestItem[]
+  merchantStock  MerchantPackagingStock[]
+}
+
+// A merchant's packaging requirement: per menu item (ITEM) or once per order (ORDER).
+// Restaurants point at the Zana catalog; retail stores define their own name and price.
+model PackagingRule {
+  id                String            @id @default(uuid())
+  merchantId        String
+  scope             String            // ITEM | ORDER
+  productId         String?           // menu item, for ITEM rules
+  packagingProductId String?          // restaurant: Zana catalog item
+  customName        String?           // retail: own packaging
+  customUnitPrice   Int?              // retail: own price
+  quantityPer       Int               @default(1)
+  enabled           Boolean           @default(true)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  merchant          Merchant          @relation(fields: [merchantId], references: [id])
+  product           Product?          @relation(fields: [productId], references: [id])
+  packagingProduct  PackagingProduct? @relation(fields: [packagingProductId], references: [id])
+
+  @@index([merchantId, enabled])
+}
+
+// What a restaurant has on hand from Zana.
+model MerchantPackagingStock {
+  id                 String           @id @default(uuid())
+  merchantId         String
+  packagingProductId String
+  quantity           Int              @default(0)
+  updatedAt          DateTime         @updatedAt
+  merchant           Merchant         @relation(fields: [merchantId], references: [id])
+  packagingProduct   PackagingProduct @relation(fields: [packagingProductId], references: [id])
+
+  @@unique([merchantId, packagingProductId])
+}
+
+model PackagingSupplyRequest {
+  id          String   @id @default(uuid())
+  merchantId  String
+  status      String   @default("PENDING") // PENDING | APPROVED | REJECTED | FULFILLED | CANCELLED
+  note        String?
+  adminNote   String?
+  decidedById String?
+  decidedAt   DateTime?
+  fulfilledAt DateTime?
+  createdAt   DateTime @default(now())
+  merchant    Merchant @relation(fields: [merchantId], references: [id])
+  items       PackagingSupplyRequestItem[]
+
+  @@index([merchantId, status])
+  @@index([status, createdAt])
+}
+
+model PackagingSupplyRequestItem {
+  id                 String           @id @default(uuid())
+  requestId          String
+  packagingProductId String
+  quantity           Int
+  request            PackagingSupplyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  packagingProduct   PackagingProduct @relation(fields: [packagingProductId], references: [id])
+}
+
+// Every change to Zana's packaging stock, with cost for procurement accounting.
+model PackagingStockMovement {
+  id                 String           @id @default(uuid())
+  packagingProductId String
+  merchantId         String?
+  delta              Int              // + into Zana warehouse, - out of it
+  unitCost           Int?
+  reason             String           // RESTOCK | SUPPLY_FULFILMENT | ADJUSTMENT
+  refId              String?
+  createdById        String?
+  createdAt          DateTime         @default(now())
+  packagingProduct   PackagingProduct @relation(fields: [packagingProductId], references: [id])
+
+  @@index([packagingProductId, createdAt])
+}
+
+// Immutable snapshot of packaging charged on an order. Never updated except refundedAmount.
+model OrderPackagingLine {
+  id                 String                @id @default(uuid())
+  orderId            String
+  sourceKey          String                // rule id; unique per order so a rule can never be charged twice
+  scope              String
+  menuProductId      String?
+  menuProductName    String?
+  packagingProductId String?
+  name               String
+  category           String?
+  quantity           Int
+  unitPrice          Int
+  lineTotal          Int
+  unitCost           Int                   @default(0)
+  revenueOwner       PackagingRevenueOwner
+  refundedAmount     Int                   @default(0)
+  createdAt          DateTime              @default(now())
+  order              Order                 @relation(fields: [orderId], references: [id])
+
+  @@unique([orderId, sourceKey])
+  @@index([orderId])
 }

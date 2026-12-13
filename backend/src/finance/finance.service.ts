@@ -27,13 +27,17 @@ export class FinanceService {
         merchant: { select: { id: true, userId: true } },
         promotion: { include: { items: { select: { productId: true } } } },
         items: { include: { product: true } },
+        packagingLines: true,
       }});
       if (!order) throw new NotFoundException('Order not found');
       if (order.status !== 'DELIVERED') throw new BadRequestException('ORDER_NOT_DELIVERED');
       if (!order.paid) throw new BadRequestException('ORDER_NOT_PAID');
 
       if (order.merchantId) {
-        const gross = Math.max(0, order.total - order.deliveryFee + ((order as any).promoDiscount ?? 0));
+        // Packaging sold by Zana to a restaurant's customers is Zana revenue, not the merchant's.
+        // Retail stores keep their own packaging charges. Commission rate/base are untouched.
+        const zanaPackaging = ((order as any).packagingLines ?? []).filter((l: any) => l.revenueOwner === 'ZANA').reduce((s: number, l: any) => s + l.lineTotal, 0);
+        const gross = Math.max(0, order.total - order.deliveryFee - zanaPackaging + ((order as any).promoDiscount ?? 0));
         const promoProductIds = new Set((order.promotion?.items ?? []).map(item => item.productId));
         // Promotional combo products are commission-free for Zana.
         // Apply the normal 15% rate only to non-promotional product lines.

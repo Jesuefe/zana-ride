@@ -19,6 +19,13 @@ export async function creditCancelledOrder(
   const reference = ORDER_CANCEL_REF + order.id;
   if (await tx.walletTransaction.findFirst({ where: { walletId: wallet.id, reference } })) return 0;
   const after = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: order.total } } });
+  // Packaging is part of order.total, so it is refunded with it; record that against each packaging line.
+  if (tx.orderPackagingLine?.findMany) {
+    const lines = await tx.orderPackagingLine.findMany({ where: { orderId: order.id } });
+    for (const l of lines) {
+      if (l.refundedAmount < l.lineTotal) await tx.orderPackagingLine.update({ where: { id: l.id }, data: { refundedAmount: l.lineTotal } });
+    }
+  }
   await tx.walletTransaction.create({
     data: {
       walletId: wallet.id, amount: order.total, balanceBefore: after.balance - order.total, balanceAfter: after.balance,
