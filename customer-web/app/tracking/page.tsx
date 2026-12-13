@@ -11,6 +11,7 @@ import { getToken } from '../../lib/api/client';
 import { fetchTrip, fetchTripGroup, cancelRide, ApiTrip } from '../../lib/api/trips';
 import { api } from '../../lib/api/client';
 import BrandedMap from '../../components/BrandedMap';
+import TripCompleteBurst from '../../components/TripCompleteBurst';
 import ReportModal from '../../components/ReportModal';
 import { useShakeDetector, requestMotionPermission } from '../../lib/shake';
 import { useLang } from '../../lib/LangContext';
@@ -427,6 +428,7 @@ function TrackingContent() {
 
   return (
     <div className={status === 'SEARCHING_DRIVER' ? 'zana-tracking-page' : 'zana-page-enter zana-tracking-page'}>
+      <TripCompleteBurst show={status === 'RIDE_COMPLETED' || allCompleted} title={t('Trip completed')} />
       {callNotice && (
         <div className="fixed top-4 left-4 right-4 z-[70] bg-gray-900 text-white text-sm text-center py-3 rounded-xl shadow-lg">
           {callNotice}
@@ -498,6 +500,7 @@ function TrackingContent() {
                 : null
             }
             vehicleType={mapSource.serviceType === 'BIKE' ? 'BIKE' : 'ECONOMY'}
+            arrived={status === 'DRIVER_ARRIVED'}
             onRouteInfo={setRouteInfo}
             onRouteDeviation={setRouteDeviation}
             navigationStart={
@@ -592,7 +595,7 @@ function TrackingContent() {
           const paidSeconds = Math.max(0, waitingSeconds - freeSeconds);
           const paidMinutes = Math.ceil(paidSeconds / 60);
           return (
-            <div className="zana-glass-info mt-3 rounded-2xl border border-zana-primary/20 bg-zana-primary-light p-4">
+            <div className="zana-glass-info zm-arrive-banner mt-3 rounded-2xl border border-zana-primary/20 bg-zana-primary-light p-4">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-zana-muted">{t('Waiting time')}</p>

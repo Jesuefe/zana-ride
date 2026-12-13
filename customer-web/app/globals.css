@@ -2951,3 +2951,29 @@ html, body {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
+
+/* ── Zana Motion System V1 ─────────────────────────────────────────────
+   Shared, lightweight animations. Transform/opacity only. Every one is
+   switched off for people who ask their device for reduced motion. */
+@keyframes zmArrivePulse { 0% { transform: scale(.6); opacity: .55; } 100% { transform: scale(2.6); opacity: 0; } }
+@keyframes zmPinDrop { 0% { transform: translateY(-14px); } 40% { transform: translateY(0); } 62% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
+@keyframes zmBannerIn { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes zmRingGrow { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes zmCheckDraw { to { stroke-dashoffset: 0; } }
+@keyframes zmBurstOut { 0% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes zmConfetti { 0% { transform: translate(0,0) scale(.4); opacity: 1; } 100% { transform: translate(var(--zm-x), var(--zm-y)) scale(1); opacity: 0; } }
+.zm-arrive-banner { animation: zmBannerIn .45s cubic-bezier(.2,.8,.2,1) both; position: relative; overflow: hidden; }
+.zm-arrive-banner::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px rgba(0,160,130,.55); animation: zmRingGrow .9s ease-out both, zmBurstOut .6s 2.4s forwards; pointer-events: none; }
+.zm-pin-arrived { animation: zmPinDrop .7s ease-out 1; }
+.zm-pin-arrived::before { content: ""; position: absolute; inset: -10px; border-radius: 50%; border: 3px solid #00A082; animation: zmArrivePulse 1.4s ease-out 3; pointer-events: none; }
+.zm-complete { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255,255,255,.94); animation: zmBurstOut .5s 2.1s forwards; }
+.zm-complete-ring { width: 112px; height: 112px; border-radius: 50%; background: #00A082; display: flex; align-items: center; justify-content: center; animation: zmRingGrow .5s cubic-bezier(.2,.9,.3,1.2) both; box-shadow: 0 10px 30px rgba(0,160,130,.35); }
+.zm-complete-check { stroke-dasharray: 60; stroke-dashoffset: 60; animation: zmCheckDraw .5s .35s ease-out forwards; }
+.zm-complete-title { margin-top: 18px; font-size: 20px; font-weight: 800; color: #0f1a17; animation: zmBannerIn .5s .5s both; }
+.zm-dot { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; border-radius: 50%; animation: zmConfetti 1s .35s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .zm-arrive-banner, .zm-arrive-banner::after, .zm-pin-arrived, .zm-pin-arrived::before, .zm-complete-ring, .zm-complete-title, .zm-dot { animation: none !important; }
+  .zm-complete-check { animation: none !important; stroke-dashoffset: 0; }
+  .zm-complete { animation: zmBurstOut .01ms 1.4s forwards; }
+  .zm-arrive-banner::after { display: none; }
+}
