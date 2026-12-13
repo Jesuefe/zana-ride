@@ -13,8 +13,7 @@ import {
   text,
   wholeNumber,
 } from './packaging.rules';
-
-const OPEN_REQUESTS = ['SUBMITTED', 'APPROVED', 'PREPARING', 'DISPATCHED', 'PARTIALLY_DELIVERED'] as const;
+import { OPEN_REQUESTS } from './packaging-stock.rules';
 
 // Merchants never see Zana's cost, supplier or warehouse levels.
 const MERCHANT_ITEM = {

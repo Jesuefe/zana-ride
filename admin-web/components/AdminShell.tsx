@@ -42,6 +42,7 @@ const SENIOR_NAV = [
   { label: 'Combo Promotions', href: '/dashboard/merchant-promotions', icon: Tag, group: 'Commerce' },
   { label: 'Markets', href: '/dashboard/markets', icon: MapPin, group: 'Commerce' },
   { label: 'Media Library', href: '/dashboard/media', icon: ImageIcon, group: 'Commerce' },
+  { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Commerce' },
   { label: 'Financial Overview', href: '/dashboard/finance-flow', icon: DollarSign, group: 'Finance & system' },
   { label: 'Cash & Withdrawal Controls', href: '/dashboard/cash-controls', icon: ShieldCheck, group: 'Finance & system' },
   { label: 'Top-up Refunds', href: '/dashboard/topup-refunds', icon: DollarSign, group: 'Finance & system' },
@@ -59,7 +60,10 @@ const SENIOR_NAV = [
   { label: 'Settings', href: '/dashboard/settings', icon: Settings, group: 'Finance & system' },
 ];
 
-const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label));
+const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls', 'Packaging'].includes(item.label));
+const PACKAGING_NAV = SENIOR_NAV.filter(item => item.label === 'Packaging');
+// Staff roles the server lets into packaging, besides Finance and Inventory.
+const PACKAGING_WORKERS = ['OPERATIONS', 'CUSTOMER_SUPPORT'];
 
 const WORKER_NAV = [
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'Work queue' },
@@ -95,8 +99,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         api.get<any>('/admin/me').then(me => {
           const accessRole = me?.accessRole || 'OPERATIONS';
           setStaffAccessRole(accessRole);
-          if (accessRole === 'FINANCE') {
-            const financePaths = ['/dashboard/financial', '/dashboard/impact-funds', '/dashboard/expenses', '/dashboard/finance-controls'];
+          if (accessRole === 'INVENTORY_MANAGER') {
+            if (pathname !== '/dashboard/packaging') router.replace('/dashboard/packaging');
+          } else if (accessRole === 'FINANCE') {
+            const financePaths = ['/dashboard/financial', '/dashboard/impact-funds', '/dashboard/expenses', '/dashboard/finance-controls', '/dashboard/packaging'];
             if (pathname === '/dashboard' || !financePaths.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard/financial');
           } else {
             const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones'];
@@ -115,7 +121,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     }
   }, [router, pathname]);
 
-  const nav = mode === 'senior' ? SENIOR_NAV : staffAccessRole === 'FINANCE' ? FINANCE_NAV : WORKER_NAV;
+  const nav = mode === 'senior' ? SENIOR_NAV
+    : staffAccessRole === 'FINANCE' ? FINANCE_NAV
+    : staffAccessRole === 'INVENTORY_MANAGER' ? PACKAGING_NAV
+    : PACKAGING_WORKERS.includes(staffAccessRole) ? [...WORKER_NAV, ...PACKAGING_NAV]
+    : WORKER_NAV;
   const activeItem = nav.find(item => pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))) || nav.find(item => item.href === pathname);
   const pageTitle = pathname === '/dashboard' ? 'Overview' : (activeItem?.label || pathname.split('/').filter(Boolean).pop()?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || 'Workspace');
   const handleLogout = () => { clearToken(); router.push('/login'); };
