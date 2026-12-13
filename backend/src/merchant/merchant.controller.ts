@@ -123,6 +123,12 @@ export class MerchantController {
     return this.merchantService.setHours(user.sub, body.openingHours);
   }
 
+  @Get('branches')
+  async myBranches(@CurrentUser() user: JwtPayload) {
+    const merchant = await this.merchantService.findByUserId(user.sub);
+    return this.merchantService.myBranches(merchant.id);
+  }
+
   @Get('reviews')
   myReviews(@CurrentUser() user: JwtPayload) {
     return this.merchantService.myReviews(user.sub);

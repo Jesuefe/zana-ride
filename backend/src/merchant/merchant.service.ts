@@ -183,6 +183,11 @@ export class MerchantService {
     return this.prisma.merchant.update({ where: { id: merchant.id }, data: { openingHours: parsed as any ?? Prisma.DbNull }, select: { id: true, isOpen: true, openingHours: true } });
   }
 
+  // Extra outlets. Admin creates and verifies them; the shop can see their status.
+  myBranches(merchantId: string) {
+    return this.prisma.merchantBranch.findMany({ where: { merchantId }, orderBy: { createdAt: 'asc' } });
+  }
+
   // Ratings and written reviews for this shop: summary, 1-5 star spread and the latest comments.
   async myReviews(userId: string, take = 50) {
     const merchant = await this.findByUserId(userId);

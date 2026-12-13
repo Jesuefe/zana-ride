@@ -228,16 +228,19 @@ function StoreContent() {
         <div className="p-4">
           <p className="font-black text-xl text-gray-900">{merchant.businessName}</p>
           {merchant.branch && <p className="text-sm text-gray-400">{merchant.branch}</p>}
-          {category === 'FOOD' && (
+          {merchant.isOpenNow === false && (
+            <p role="status" className="mt-2 rounded-xl bg-gray-900 px-3 py-2 text-xs font-bold text-white">{t('This shop is closed right now. You can browse, but ordering is paused until it opens.')}</p>
+          )}
+          {(
             <div className="mt-2 flex items-center gap-1.5 text-xs">
-              {typeof merchant.averageRating === 'number' ? (
+              {typeof merchant.averageRating === 'number' && (merchant.reviewCount ?? 0) > 0 ? (
                 <>
                   <Star size={14} className="fill-amber-400 text-amber-400" />
                   <strong className="text-gray-900">{merchant.averageRating.toFixed(1)}</strong>
                   <span className="text-gray-400">({merchant.reviewCount ?? 0} {t('reviews')})</span>
                 </>
               ) : (
-                <span className="font-semibold text-gray-400">{t('New restaurant — be the first to review')}</span>
+                <span className="font-semibold text-gray-400">{t('New shop — be the first to review')}</span>
               )}
             </div>
           )}
@@ -454,7 +457,7 @@ function StoreContent() {
 
             <button
               onClick={handleOrder}
-              disabled={ordering || walletShort || cart.length === 0 || (!recipient.forSomeoneElse && !myLocation)}
+              disabled={ordering || merchant?.isOpenNow === false || walletShort || cart.length === 0 || (!recipient.forSomeoneElse && !myLocation)}
               className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl mt-4 disabled:opacity-40 flex items-center justify-center gap-2 text-base"
             >
               {ordering

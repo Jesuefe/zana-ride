@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, PackagePlus, PackageSearch, Wallet, Package, ShoppingBag, Tag, Menu, X, LogOut, Sun, Moon, Smartphone } from 'lucide-react';
+import { LayoutDashboard, PackagePlus, PackageSearch, Wallet, Package, ShoppingBag, Tag, Menu, X, LogOut, Sun, Moon, Smartphone, Star } from 'lucide-react';
 import { clearToken } from '../lib/api/client';
 import { useRouter } from 'next/navigation';
 import { useTheme } from '../lib/ThemeContext';
@@ -18,6 +18,7 @@ const merchantNav = [
   { href: '/orders', label: 'Orders', icon: ShoppingBag },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/earnings', label: 'Earnings', icon: Wallet },
+  { href: '/reviews', label: 'Ratings & reviews', icon: Star },
 ];
 
 const agentNav = [
