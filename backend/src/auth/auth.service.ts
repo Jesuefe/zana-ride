@@ -13,6 +13,8 @@ export type OtpChannel = 'whatsapp' | 'email' | 'sms';
 type OtpEntry = { code: string; expiresAt: number; email?: string; channel?: OtpChannel };
 
 const OTP_TTL_SECONDS = 5 * 60;
+// OtpBird's WhatsApp template tells the person the code lasts 10 minutes.
+const WHATSAPP_OTP_TTL_SECONDS = 10 * 60;
 const otpKey = (phone: string) => `otp:${phone}`;
 const otpRequestKey = (phone: string) => `otp:req:${phone}`;
 const otpAttemptKey = (phone: string) => `otp:attempt:${phone}`;
@@ -28,7 +30,8 @@ export class AuthService {
 
   private async saveOtp(phone: string, entry: OtpEntry) {
     try {
-      await this.redis.set(otpKey(phone), JSON.stringify(entry), OTP_TTL_SECONDS);
+      const ttl = Math.ceil((entry.expiresAt - Date.now()) / 1000);
+      await this.redis.set(otpKey(phone), JSON.stringify(entry), ttl);
     } catch {
       this.otpFallback.set(phone, entry);
     }
@@ -121,12 +124,12 @@ export class AuthService {
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes
+    const expiresAt = Date.now() + OTP_TTL_SECONDS * 1000;
 
     // The email is only recorded on the code if the code is really emailed:
     // verifyOtp treats it as an address the person has proved they control.
     if (tryWhatsapp) {
-      await this.saveOtp(phone, { code, expiresAt, channel: 'whatsapp' });
+      await this.saveOtp(phone, { code, expiresAt: Date.now() + WHATSAPP_OTP_TTL_SECONDS * 1000, channel: 'whatsapp' });
       if (await this.sendWhatsappCode(phone, code)) return { sent: true, channel: 'whatsapp' };
       if (!email && !smsEnabled) throw new BadRequestException('EMAIL_REQUIRED');
     }
@@ -181,7 +184,7 @@ export class AuthService {
     // against it — with no limit here, an automated script could try
     // all million combinations well inside the 5-minute expiry window.
     // Five wrong guesses forces a fresh code instead.
-    const attempts = await this.redis.incr(otpAttemptKey(phone), OTP_TTL_SECONDS);
+    const attempts = await this.redis.incr(otpAttemptKey(phone), WHATSAPP_OTP_TTL_SECONDS);
     if (attempts > 5) {
       throw new UnauthorizedException('Too many incorrect attempts — please request a new code.');
     }
@@ -341,7 +344,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new UnauthorizedException('Account not found');
 
-    const attempts = await this.redis.incr(otpAttemptKey(user.phone), OTP_TTL_SECONDS);
+    const attempts = await this.redis.incr(otpAttemptKey(user.phone), WHATSAPP_OTP_TTL_SECONDS);
     if (attempts > 5) {
       throw new UnauthorizedException('Too many incorrect attempts — please request a new code.');
     }

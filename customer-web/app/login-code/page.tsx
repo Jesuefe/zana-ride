@@ -142,7 +142,7 @@ export default function LoginWithCode() {
         <>
           <h1 className="text-2xl font-black text-gray-900">{t('Enter your code')}</h1>
           <p className="text-sm text-gray-500 mt-1.5 mb-7">
-            {t('Check WhatsApp. If WhatsApp can’t reach your number, we email the code instead. Valid for five minutes.')}
+            {t('Check WhatsApp. If WhatsApp can’t reach your number, we email the code instead.')}
           </p>
 
           <input
