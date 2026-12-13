@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { WaitlistService } from './waitlist.service';
 
@@ -30,5 +31,6 @@ export class WaitlistController {
   count() { return this.waitlist.count(); }
 
   @Post()
+  @Throttle({ short: { limit: 5, ttl: 60_000 }, long: { limit: 20, ttl: 60 * 60_000 } })
   join(@Body() dto: JoinWaitlistDto) { return this.waitlist.join(dto); }
 }
