@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLang } from '../lib/LangContext';
 import { ZanaMark } from '../components/ZanaLogo';
 import Link from 'next/link';
-import { Package, Truck, Wallet, ShoppingBag, Plus, TrendingUp, Clock3, RefreshCw } from 'lucide-react';
+import { Package, Truck, Wallet, ShoppingBag, Plus, TrendingUp, Clock3, RefreshCw, Box } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import { fetchMyMerchant, fetchDeliveries, fetchWallet, fetchMyOrders, updateMerchantTimings, ApiMerchant, ApiDelivery } from '../lib/api/merchant';
 import { ApiError, api } from '../lib/api/client';
@@ -310,6 +310,13 @@ export default function OverviewPage() {
           <div className="flex-1">
             <p className="font-semibold text-sm text-gray-900">{t("My Products")}</p>
             <p className="text-xs text-gray-500">{t("Manage your listings")}</p>
+          </div>
+        </Link>
+        <Link href="/packaging" className="flex items-center gap-3 bg-white rounded-xl px-4 py-3.5 shadow-sm">
+          <Box size={18} className="text-zana-primary" />
+          <div className="flex-1">
+            <p className="font-semibold text-sm text-gray-900">{t("Packaging")}</p>
+            <p className="text-xs text-gray-500">{t("Set up and restock your packaging")}</p>
           </div>
         </Link>
         <Link href="/orders" className="flex items-center gap-3 bg-white rounded-xl px-4 py-3.5 shadow-sm">
