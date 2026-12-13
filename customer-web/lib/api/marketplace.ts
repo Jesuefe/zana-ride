@@ -46,6 +46,7 @@ export async function placeOrder(data: {
   paymentMethod: 'WALLET' | 'MOBILE_MONEY';
   promoCode?: string;
   deliveryFee?: number;
+  expectedPackagingFee?: number;
   receiverName?: string;
   receiverPhone?: string;
   note?: string;
@@ -95,4 +96,9 @@ export async function quoteMarketOrder(data: {
 
 export async function fetchMarket(id: string) {
   return api.get<any>(`/markets/${id}`);
+}
+
+export type PackagingQuote = { total: number; lines: { name: string; quantity: number; unitPrice: number; lineTotal: number }[] };
+export async function quotePackaging(merchantId: string, items: { productId: string; quantity: number }[]) {
+  return api.post<PackagingQuote>('/packaging/quote', { merchantId, items });
 }

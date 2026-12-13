@@ -68,6 +68,7 @@ const WORKER_NAV = [
   { label: 'Pending Products', href: '/dashboard/products', icon: Package, group: 'Work queue' },
   { label: 'Orders', href: '/dashboard/orders', icon: ShoppingBag, group: 'Operations' },
   { label: 'Merchants', href: '/dashboard/merchants', icon: Store, group: 'Operations' },
+  { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },
   { label: 'Support', href: '/dashboard/support', icon: MessageCircle, group: 'Operations' },
   { label: 'Ride Dispatch', href: '/dashboard/ride-dispatch', icon: Send, group: 'Operations' },
   { label: 'Dispatch', href: '/dashboard/dispatch', icon: Send, group: 'Operations' },
