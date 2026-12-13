@@ -24,6 +24,35 @@ function distanceToRouteMeters(point: LatLng, path: any[]) {
   return Math.round(minDistance);
 }
 
+// Top-down vehicle icons that point "up"; the wrapper is rotated to the heading.
+const BIKE_SVG = `<svg viewBox="0 0 40 64" width="30" height="48" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))">
+  <rect x="17.5" y="2" width="5" height="14" rx="2.5" fill="#1f2937"/>
+  <rect x="17.5" y="48" width="5" height="14" rx="2.5" fill="#1f2937"/>
+  <path d="M14 16h12l2 10-2 18H14l-2-18z" fill="#00A082" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="8" y="17" width="24" height="3.5" rx="1.75" fill="#1f2937"/>
+  <circle cx="20" cy="30" r="5" fill="#fff"/>
+  <circle cx="20" cy="30" r="3" fill="#FFC244"/>
+  <rect x="16" y="40" width="8" height="6" rx="2" fill="#fff" opacity=".9"/>
+</svg>`;
+const CAR_SVG = `<svg viewBox="0 0 40 64" width="30" height="48" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))">
+  <rect x="6" y="4" width="28" height="56" rx="12" fill="#00A082" stroke="#fff" stroke-width="2"/>
+  <rect x="11" y="15" width="18" height="10" rx="3" fill="#d9f3ee"/>
+  <rect x="11" y="42" width="18" height="8" rx="3" fill="#d9f3ee"/>
+</svg>`;
+
+function headingDegrees(a: LatLng, b: LatLng) {
+  const toRad = Math.PI / 180;
+  const y = Math.sin((b.lng - a.lng) * toRad) * Math.cos(b.lat * toRad);
+  const x = Math.cos(a.lat * toRad) * Math.sin(b.lat * toRad) - Math.sin(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.cos((b.lng - a.lng) * toRad);
+  return (Math.atan2(y, x) / toRad + 360) % 360;
+}
+
+function metersBetween(a: LatLng, b: LatLng) {
+  const dLat = (b.lat - a.lat) * 111320;
+  const dLng = (b.lng - a.lng) * 111320 * Math.cos(a.lat * Math.PI / 180);
+  return Math.hypot(dLat, dLng);
+}
+
 export default function BrandedMap({
   origin,
   destination,
@@ -63,6 +92,13 @@ export default function BrandedMap({
   const [mapError, setMapError] = useState<string | null>(null);
   const mapRef = useRef<any>(null);
   const driverMarkerRef = useRef<any>(null);
+  const driverShownRef = useRef<LatLng | null>(null);
+  const driverRotRef = useRef<HTMLDivElement | null>(null);
+  const driverHeadingRef = useRef(0);
+  const driverAnimRef = useRef<number | null>(null);
+  const driverFixAtRef = useRef(0);
+  const vehicleRef = useRef(vehicleType);
+  vehicleRef.current = vehicleType;
   const originMarkerRef = useRef<any>(null);
   const destMarkerRef = useRef<any>(null);
   const nearbyMarkersRef = useRef<any[]>([]);
@@ -91,6 +127,55 @@ export default function BrandedMap({
     div.innerHTML = `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3)"></div>`;
     try { return new G.marker.AdvancedMarkerElement({ position: pos, map, content: div }); }
     catch { return new G.Marker({ position: pos, map }); }
+  };
+
+  // Builds the moving vehicle: a bike (or car) that turns to face where it is heading.
+  const buildDriverEl = () => {
+    const wrap = document.createElement('div');
+    wrap.id = 'cust-driver-dot';
+    wrap.style.cssText = 'position:relative;width:48px;height:48px;display:flex;align-items:center;justify-content:center';
+    const rot = document.createElement('div');
+    rot.style.cssText = `transition:transform .4s linear;transform:rotate(${driverHeadingRef.current}deg);will-change:transform;line-height:0`;
+    rot.innerHTML = vehicleRef.current?.toUpperCase() === 'BIKE' ? BIKE_SVG : CAR_SVG;
+    wrap.innerHTML = '<div style="position:absolute;inset:4px;border-radius:50%;background:#00A082;opacity:.18;animation:zpulse 2s infinite"></div>';
+    wrap.appendChild(rot);
+    driverRotRef.current = rot;
+    return wrap;
+  };
+
+  const setDriverMarkerPos = (pos: LatLng) => {
+    const m = driverMarkerRef.current;
+    if (!m) return;
+    try { m.position = pos; } catch { m.setPosition?.(pos); }
+  };
+
+  // Glides the vehicle from where it is drawn to the newest GPS fix instead of jumping.
+  const glideDriverTo = (target: LatLng) => {
+    const from = driverShownRef.current;
+    if (driverAnimRef.current) cancelAnimationFrame(driverAnimRef.current);
+    if (!from || metersBetween(from, target) < 0.5 || metersBetween(from, target) > 2000) {
+      driverShownRef.current = target;
+      setDriverMarkerPos(target);
+      return;
+    }
+    if (metersBetween(from, target) > 3 && driverRotRef.current) {
+      driverHeadingRef.current = headingDegrees(from, target);
+      driverRotRef.current.style.transform = `rotate(${driverHeadingRef.current}deg)`;
+    }
+    const start = performance.now();
+    // Glide for about as long as fixes actually arrive apart (3 s polling for
+    // rides, ~15 s for parcels), so the vehicle keeps moving between updates.
+    const gap = driverFixAtRef.current ? start - driverFixAtRef.current : 3000;
+    driverFixAtRef.current = start;
+    const duration = Math.min(15000, Math.max(2500, gap));
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / duration);
+      const cur = { lat: from.lat + (target.lat - from.lat) * k, lng: from.lng + (target.lng - from.lng) * k };
+      driverShownRef.current = cur;
+      setDriverMarkerPos(cur);
+      driverAnimRef.current = k < 1 ? requestAnimationFrame(step) : null;
+    };
+    driverAnimRef.current = requestAnimationFrame(step);
   };
 
   // Centres on a point, then shifts so it lands at focusY of the map height
@@ -216,16 +301,12 @@ export default function BrandedMap({
       }
       if (destination) destMarkerRef.current = makeMarker(G, mapRef.current, destination, '#E6A82E', 16);
 
-      // Driver marker with pulse
+      // Driver vehicle
       if (driverPosition) {
-        const div = document.createElement('div');
-        div.id = 'cust-driver-dot';
-        div.innerHTML = `<div style="position:relative;width:24px;height:24px">
-          <div style="position:absolute;inset:0;border-radius:50%;background:#00A082;opacity:0.3;animation:zpulse 2s infinite"></div>
-          <div style="position:absolute;inset:4px;border-radius:50%;background:#00A082;border:2px solid white"></div>
-        </div>`;
+        const div = buildDriverEl();
         try { driverMarkerRef.current = new G.marker.AdvancedMarkerElement({ position: driverPosition, map: mapRef.current, content: div }); }
         catch { driverMarkerRef.current = new G.Marker({ position: driverPosition, map: mapRef.current }); }
+        driverShownRef.current = { lat: driverPosition.lat, lng: driverPosition.lng };
       }
 
       // Let destination search select a point on the existing map.
@@ -273,19 +354,16 @@ export default function BrandedMap({
     }
 
     if (!driverMarkerRef.current) {
-      const div = document.createElement('div');
-      div.id = 'cust-driver-dot';
-      div.innerHTML = `<div style="position:relative;width:24px;height:24px">
-        <div style="position:absolute;inset:0;border-radius:50%;background:#00A082;opacity:0.3;animation:zpulse 2s infinite"></div>
-        <div style="position:absolute;inset:4px;border-radius:50%;background:#00A082;border:2px solid white"></div>
-      </div>`;
+      const div = buildDriverEl();
       try { driverMarkerRef.current = new G.marker.AdvancedMarkerElement({ position: pos, map, content: div }); }
       catch { driverMarkerRef.current = new G.Marker({ position: pos, map }); }
+      driverShownRef.current = pos;
     } else {
-      try { driverMarkerRef.current.position = pos; }
-      catch { driverMarkerRef.current.setPosition(pos); }
+      glideDriverTo(pos);
     }
   }, [driverPosition?.lat, driverPosition?.lng, onRouteDeviation]);
+
+  useEffect(() => () => { if (driverAnimRef.current) cancelAnimationFrame(driverAnimRef.current); }, []);
 
   // Nearby driver markers (search screen)
   useEffect(() => {
