@@ -63,6 +63,8 @@ model User {
   points               ZanaPoints?          @relation("UserPoints")
   businessMemberships BusinessMember[]
 
+  trustedDevices       TrustedDevice[]
+
   @@index([role, marketingConsent, createdAt])
 }
 
@@ -298,7 +300,6 @@ model Trip {
   startedAt          DateTime?
   completedAt        DateTime?
   calls              Call[]
-  trustedDevices     TrustedDevice[]
   messages           ChatMessage[]
   ratings            Rating[]
   offers             RideOffer[]
