@@ -12,6 +12,7 @@ export type ApiUser = {
   mustChangePassword?: boolean;
   phoneVerified?: boolean;
   marketingConsent?: boolean;
+  waitlistExempt?: boolean;
 };
 
 type AuthResponse = { token: string; user: ApiUser };

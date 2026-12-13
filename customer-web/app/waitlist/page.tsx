@@ -20,6 +20,7 @@ export default function WaitlistWelcomePage() {
         router.replace(`/verify?phone=${encodeURIComponent(profile.phone)}&email=${encodeURIComponent(profile.email || '')}`);
         return;
       }
+      if (profile.waitlistExempt) { router.replace('/'); return; }
       setUser(profile); setEmail(profile.email || ''); setConsent(profile.marketingConsent === true);
     }).catch(() => {
       forgetTrustedDevice(); clearToken();

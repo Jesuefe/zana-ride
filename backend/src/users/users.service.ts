@@ -17,7 +17,7 @@ export class UsersService {
   async findPrelaunchProfile(id: string) {
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, publicId: true, phone: true, email: true, firstName: true, lastName: true, phoneVerified: true, marketingConsent: true },
+      select: { id: true, publicId: true, phone: true, email: true, firstName: true, lastName: true, phoneVerified: true, marketingConsent: true, waitlistExempt: true },
     });
     if (!user) throw new NotFoundException('User not found');
     return user;

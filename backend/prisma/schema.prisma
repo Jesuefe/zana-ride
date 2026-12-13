@@ -16,6 +16,8 @@ model User {
   email                String?              @unique
   marketingConsent     Boolean              @default(false)
   marketingConsentAt   DateTime?
+  waitlistExempt       Boolean              @default(false)
+  waitlistExemptNote   String?
   password             String?
   mustChangePassword   Boolean              @default(false)
   adminTotpSecretEnc   String?
