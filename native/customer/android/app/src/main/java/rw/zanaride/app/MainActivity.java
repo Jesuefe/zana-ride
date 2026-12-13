@@ -3,7 +3,9 @@ package rw.zanaride.app;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,6 +29,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         handleCallIntent(getIntent(), true);
+        askFullScreenCallPermissionOnce();
 
         // QA M-01: on Android 15+ the app draws edge to edge under a transparent status bar
         // and the icons defaulted to white, so on the app's light screens the clock and
@@ -52,6 +55,24 @@ public class MainActivity extends BridgeActivity {
                 runOnUiThread(() -> request.grant(request.getResources()));
             }
         });
+    }
+
+    // Android 14+ can switch off the full-screen call screen for apps not installed
+    // from Play. Without it the call only rings; ask the user once to allow it.
+    private void askFullScreenCallPermissionOnce() {
+        if (Build.VERSION.SDK_INT < 34) return;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null || nm.canUseFullScreenIntent()) return;
+            SharedPreferences sp = getSharedPreferences("zana_prefs", MODE_PRIVATE);
+            if (sp.getBoolean("fsi_asked", false)) return;
+            sp.edit().putBoolean("fsi_asked", true).apply();
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+                } catch (Exception ignored) { }
+            }, 5000);
+        } catch (Exception ignored) { }
     }
 
     // A call notification was tapped (or its Answer button pressed): wake the
