@@ -6,6 +6,7 @@ import { EversendService } from './eversend.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { settleOrderPayment } from './order-refund.util';
+import { notifyOrderPlaced } from '../merchant/order-notify.util';
 
 /**
  * Money reconciliation without webhooks.
@@ -198,6 +199,8 @@ export class ReconcileService {
         const outcome = await settleOrderPayment(this.prisma, order.id);
         if (outcome === 'refunded') this.logger.log(`Order ${order.id} paid after cancellation: refunded to wallet`);
         if (outcome !== 'paid') continue;
+        // Without this the shop never hears of an order the sweep confirmed.
+        await notifyOrderPlaced(this.prisma, this.gateway, order.id);
         this.gateway.sendToUser(order.customerId, 'payment:confirmed', {
           orderId: order.id,
         });

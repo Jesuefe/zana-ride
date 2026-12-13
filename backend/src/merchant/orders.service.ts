@@ -29,6 +29,7 @@ import { OrderStatus } from '@prisma/client';
 import { DeliveriesService } from '../deliveries/deliveries.service';
 import { FinanceService } from '../finance/finance.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
+import { notifyOrderPlaced } from './order-notify.util';
 
 @Injectable()
 export class OrdersService {
@@ -304,7 +305,7 @@ export class OrdersService {
     }
 
     // Ring recipients only after payment is confirmed (wallet now, MoMo once Eversend confirms).
-    if (paymentMethod === 'WALLET') await this.notifyOrderPlaced(order.id);
+    if (paymentMethod === 'WALLET') await notifyOrderPlaced(this.prisma, this.gateway, order.id);
 
     return { ...order, trackingCode, paymentPending };
   }
@@ -324,24 +325,6 @@ export class OrdersService {
   }
 
   /** Tell the seller (or market agents) and admins a paid order has arrived. */
-  private async notifyOrderPlaced(orderId: string) {
-    try {
-      const o = await this.prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
-      if (!o) return;
-      const payload = { orderId: o.id, trackingCode: (o as any).trackingCode, total: o.total, itemCount: o.items.length };
-      if (o.marketId) {
-        const agents = await this.prisma.agent.findMany({ where: { marketId: o.marketId, active: true }, select: { userId: true } });
-        for (const a of agents) this.gateway.sendToUser(a.userId, 'order:new', payload);
-      } else if (o.merchantId) {
-        const merchant = await this.prisma.merchant.findUnique({ where: { id: o.merchantId }, select: { userId: true } });
-        if (merchant?.userId) this.gateway.sendToUser(merchant.userId, 'order:new', payload);
-      }
-      await this.notifyAdmins('order:new', payload);
-    } catch (e: any) {
-      console.error('[ORDER] Merchant notify failed:', e?.message);
-    }
-  }
-
   /** The customer's unpaid MoMo order waiting for them to confirm the payment (if any). */
   async pendingPaymentFor(customerId: string) {
     const o: any = await this.prisma.order.findFirst({
@@ -388,7 +371,7 @@ export class OrdersService {
       const res = await this.eversendPayments.getCollectionStatus(ref);
       if (res.status === 'successful') {
         const outcome = await settleOrderPayment(this.prisma, orderId);
-        if (outcome === 'paid') await this.notifyOrderPlaced(orderId);
+        if (outcome === 'paid') await notifyOrderPlaced(this.prisma, this.gateway, orderId);
         if ((order as any).status === OrderStatus.CANCELLED || outcome === 'refunded') {
           return { paid: false, status: 'refunded' };
         }
