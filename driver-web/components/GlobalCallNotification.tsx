@@ -30,9 +30,14 @@ export default function GlobalCallNotification() {
     if (!callId) return;
     const callerName = params.get('caller') || 'Zana customer';
     const answerNow = params.get('answer') === '1';
-    params.delete('call'); params.delete('caller'); params.delete('answer');
+    const declineNow = params.get('decline') === '1';
+    params.delete('call'); params.delete('caller'); params.delete('answer'); params.delete('decline');
     const qs = params.toString();
     window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+    if (declineNow) {
+      api.post(`/calls/${callId}/decline`).catch(() => {});
+      return;
+    }
     if (answerNow) {
       api.post<CallData>(`/calls/${callId}/accept`).then(setCall).catch(() => {});
     } else {

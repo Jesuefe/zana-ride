@@ -3,7 +3,9 @@ package rw.zanaride.app;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,6 +29,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         handleCallIntent(getIntent(), true);
+        askFullScreenCallPermissionOnce();
 
         // QA M-01: on Android 15+ the app draws edge to edge under a transparent status bar
         // and the icons defaulted to white, so on the app's light screens the clock and
@@ -54,6 +57,24 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    // Android 14+ can switch off the full-screen call screen for apps not installed
+    // from Play. Without it the call only rings; ask the user once to allow it.
+    private void askFullScreenCallPermissionOnce() {
+        if (Build.VERSION.SDK_INT < 34) return;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null || nm.canUseFullScreenIntent()) return;
+            SharedPreferences sp = getSharedPreferences("zana_prefs", MODE_PRIVATE);
+            if (sp.getBoolean("fsi_asked", false)) return;
+            sp.edit().putBoolean("fsi_asked", true).apply();
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+                } catch (Exception ignored) { }
+            }, 5000);
+        } catch (Exception ignored) { }
+    }
+
     // A call notification was tapped (or its Answer button pressed): wake the
     // screen over the lock screen, silence the ring and open the web app on the
     // call link it already knows how to answer.
@@ -77,12 +98,19 @@ public class MainActivity extends BridgeActivity {
 
         final String url = BASE_URL + "/?call=" + Uri.encode(callId)
                 + "&caller=" + Uri.encode(caller == null ? "" : caller)
-                + ("answer".equals(action) ? "&answer=1" : "");
+                + ("answer".equals(action) ? "&answer=1" : "")
+                + ("decline".equals(action) ? "&decline=1" : "");
         // On a cold start Capacitor is still loading its own start page, so wait
         // for it before sending the web view to the call.
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             try { getBridge().getWebView().loadUrl(url); } catch (Exception ignored) { }
         }, coldStart ? 1800 : 0);
+        // Declined from the notification: let the web app tell the server, then step back out of the way.
+        if ("decline".equals(action)) {
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try { moveTaskToBack(true); } catch (Exception ignored) { }
+            }, coldStart ? 5000 : 3000);
+        }
     }
 
     @Override

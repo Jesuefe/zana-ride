@@ -58,6 +58,7 @@ function TripContent() {
       setTimeout(() => router.replace('/'), 3500);
     });
     socket.on('call:ended', () => { setIncomingCall(null); setShowCall(false); });
+    socket.on('call:declined', () => { setShowCall(false); setOutgoingCallId(null); });
     socket.on('chat:message', () => {
       if (!showChatRef.current) setHasUnreadMessage(true);
     });
