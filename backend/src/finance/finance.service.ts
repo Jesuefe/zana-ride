@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { settlePackaging } from '../packaging/packaging-checkout';
 
 @Injectable()
 export class FinanceService {
@@ -33,7 +34,9 @@ export class FinanceService {
       if (!order.paid) throw new BadRequestException('ORDER_NOT_PAID');
 
       if (order.merchantId) {
-        const gross = Math.max(0, order.total - order.deliveryFee + ((order as any).promoDiscount ?? 0));
+        // Packaging Zana supplied is Zana's money, not the merchant's.
+        const zanaPackaging = await settlePackaging(tx, order);
+        const gross = Math.max(0, order.total - order.deliveryFee + ((order as any).promoDiscount ?? 0) - zanaPackaging);
         const promoProductIds = new Set((order.promotion?.items ?? []).map(item => item.productId));
         // Promotional combo products are commission-free for Zana.
         // Apply the normal 15% rate only to non-promotional product lines.

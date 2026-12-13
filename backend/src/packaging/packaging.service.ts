@@ -14,6 +14,7 @@ import {
   wholeNumber,
 } from './packaging.rules';
 import { OPEN_REQUESTS } from './packaging-stock.rules';
+import { CHECKOUT_SETTING, chargingMerchantIds } from './packaging-checkout';
 
 // Merchants never see Zana's cost, supplier or warehouse levels.
 const MERCHANT_ITEM = {
@@ -73,6 +74,7 @@ export class PackagingService {
       this.listedProducts(merchant.id),
     ]);
     return {
+      charging: (await chargingMerchantIds(this.prisma)).includes(merchant.id),
       businessType: type,
       suggestedBusinessType: suggestedBusinessType(merchant.category),
       items,
@@ -246,8 +248,10 @@ export class PackagingService {
       },
       orderBy: { businessName: 'asc' },
     });
+    const charging = new Set(await chargingMerchantIds(this.prisma));
     return merchants.map(({ products, packagingRules, ...merchant }) => ({
       ...merchant,
+      charging: charging.has(merchant.id),
       suggestedBusinessType: suggestedBusinessType(merchant.category),
       setup: setupStatus(merchant, products, packagingRules),
     }));
@@ -272,8 +276,10 @@ export class PackagingService {
             tx.packagingSupplyRequest.count({ where: { merchantId, status: { in: [...OPEN_REQUESTS] } } }),
           ]);
           if (stock || requests) throw new ConflictException('PACKAGING_STOCK_OR_REQUESTS_OUTSTANDING');
-          // Old rules point at the other supplier's items.
+          // Old rules point at the other supplier's items, and charging with
+          // no rules would block every order.
           await tx.packagingRule.deleteMany({ where: { merchantId } });
+          await this.writeCharging(tx, adminId, merchantId, false);
         }
 
         const after = await tx.merchant.update({
@@ -286,6 +292,64 @@ export class PackagingService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+  }
+
+  private async writeCharging(tx: Prisma.TransactionClient, adminId: string, merchantId: string, enabled: boolean) {
+    const current = await chargingMerchantIds(tx);
+    if (current.includes(merchantId) === enabled) return;
+    const merchantIds = enabled ? [...current, merchantId] : current.filter((id) => id !== merchantId);
+    await tx.financeSetting.upsert({
+      where: { key: CHECKOUT_SETTING },
+      create: { key: CHECKOUT_SETTING, value: { merchantIds }, updatedBy: adminId },
+      update: { value: { merchantIds }, updatedBy: adminId },
+    });
+    await this.audit(tx, adminId, 'PACKAGING_CHARGING_CHANGED', 'Merchant', merchantId, { enabled: !enabled }, { enabled });
+  }
+
+  // Turns customer charging on or off for one merchant.
+  async setCharging(adminId: string, merchantId: string, body: unknown) {
+    const enabled = asObject(body).enabled;
+    if (typeof enabled !== 'boolean') throw new BadRequestException('INVALID_ENABLED');
+    return this.prisma.$transaction(
+      async (tx) => {
+        if (enabled) {
+          const merchant = await tx.merchant.findUnique({ where: { id: merchantId }, select: { id: true, businessType: true } });
+          if (!merchant) throw new NotFoundException('MERCHANT_NOT_FOUND');
+          const [products, rules] = await Promise.all([
+            tx.product.findMany({ where: { merchantId, available: true, status: { not: 'REJECTED' } }, select: { id: true, name: true } }),
+            tx.packagingRule.findMany({ where: { merchantId }, include: { packaging: true } }),
+          ]);
+          if (!setupStatus(merchant, products, rules).configured) {
+            throw new ConflictException('MERCHANT_PACKAGING_NOT_CONFIGURED');
+          }
+        }
+        await this.writeCharging(tx, adminId, merchantId, enabled);
+        return { merchantId, enabled };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  // Money from delivered orders, per merchant.
+  async report() {
+    const rows = await this.prisma.packagingTransaction.groupBy({
+      by: ['merchantId', 'type', 'beneficiary'], _sum: { amount: true },
+    });
+    const merchants = await this.prisma.merchant.findMany({
+      where: { id: { in: [...new Set(rows.map((row) => row.merchantId))] } },
+      select: { id: true, businessName: true },
+    });
+    return merchants.map((merchant) => {
+      const sum = (type: string, beneficiary: string) => rows
+        .filter((row) => row.merchantId === merchant.id && row.type === type && row.beneficiary === beneficiary)
+        .reduce((total, row) => total + (row._sum.amount ?? 0), 0);
+      const zanaSales = sum('SALE', 'ZANA');
+      const zanaCost = sum('COST', 'ZANA');
+      return {
+        merchantId: merchant.id, businessName: merchant.businessName,
+        zanaSales, zanaCost, zanaMargin: zanaSales - zanaCost, merchantSales: sum('SALE', 'MERCHANT'),
+      };
+    });
   }
 
   // ─── Shared ───────────────────────────────────────────────────────────

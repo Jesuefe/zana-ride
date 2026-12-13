@@ -4,6 +4,9 @@ import { creditCancelledOrder, settleOrderPayment } from '../wallet/order-refund
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
+import { planPackaging, releasePackaging, reservePackaging } from '../packaging/packaging-checkout';
+
+const PACKAGING_SHOWN = { select: { name: true, quantity: true, lineTotal: true } } as const;
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -29,6 +32,24 @@ import { OrderStatus } from '@prisma/client';
 import { DeliveriesService } from '../deliveries/deliveries.service';
 import { FinanceService } from '../finance/finance.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
+
+type OrderInput = {
+  merchantId?: string;
+  marketId?: string;
+  promotionId?: string;
+  items: { productId: string; quantity: number }[];
+  dropoffAddress?: string;
+  dropoffLat?: number;
+  dropoffLng?: number;
+  locationCode?: string;
+  receiverPhone?: string;
+  note?: string;
+  paymentMethod?: 'WALLET' | 'MOBILE_MONEY' | 'CASH';
+  deliveryFee?: number;
+  promoCode?: string;
+  packagingOptions?: string[];
+  expectedTotal?: number;
+};
 
 @Injectable()
 export class OrdersService {
@@ -77,21 +98,25 @@ export class OrdersService {
     return { code: result.promo.code, discountAmount: result.discountAmount, originalAmount: result.originalAmount, payableAmount: result.payableAmount };
   }
 
-  async create(customerId: string, data: {
-    merchantId?: string;
-    marketId?: string;
-    promotionId?: string;
-    items: { productId: string; quantity: number }[];
-    dropoffAddress?: string;
-    dropoffLat?: number;
-    dropoffLng?: number;
-    locationCode?: string;
-    receiverPhone?: string;
-    note?: string;
-    paymentMethod?: 'WALLET' | 'MOBILE_MONEY' | 'CASH';
-    deliveryFee?: number;
-    promoCode?: string;
-  }) {
+  /** The exact amounts create() would charge, for showing before the customer pays. */
+  async quote(customerId: string, data: OrderInput) {
+    const priced = await this.price(customerId, data);
+    return {
+      itemsTotal: priced.total,
+      deliveryFee: priced.deliveryFee,
+      promoDiscount: priced.promoDiscount,
+      packaging: {
+        enabled: priced.packaging.enabled,
+        total: priced.packaging.total,
+        lines: priced.packaging.lines.map(({ packagingId, name, quantity, unitPrice, lineTotal, mandatory }) =>
+          ({ packagingId, name, quantity, unitPrice, lineTotal, mandatory })),
+        optional: priced.packaging.optional,
+      },
+      total: priced.grandTotal,
+    };
+  }
+
+  private async price(customerId: string, data: OrderInput) {
     // Validate all products exist, are approved, and belong to the merchant.
     if (!data.merchantId && !data.marketId) {
       throw new BadRequestException('MERCHANT_OR_MARKET_REQUIRED');
@@ -207,7 +232,25 @@ export class OrdersService {
       ? await this.promoCodes.validate(customerId, data.promoCode, (await this.prisma.promoCode.findUnique({ where: { code: String(data.promoCode).trim().toUpperCase() }, select: { serviceScope: true } }))?.serviceScope === 'DELIVERIES' ? 'DELIVERIES' : serviceScope, promoBase)
       : null;
     const promoDiscount = promo?.discountAmount ?? 0;
-    const grandTotal = Math.max(0, originalGrandTotal - promoDiscount);
+    // Promo codes never discount packaging, so it is added after the discount.
+    const packaging = data.merchantId
+      ? await planPackaging(this.prisma, data.merchantId, data.items, data.packagingOptions)
+      : { enabled: false, lines: [], optional: [], total: 0 };
+    const grandTotal = Math.max(0, originalGrandTotal - promoDiscount) + packaging.total;
+    return {
+      merchantCategory, products, itemPriceOverrides, total, prepMinutes, sellerName,
+      deliveryFee, promo, promoDiscount, packaging, grandTotal,
+    };
+  }
+
+  async create(customerId: string, data: OrderInput) {
+    const {
+      products, itemPriceOverrides, prepMinutes, sellerName, deliveryFee, promo, promoDiscount, packaging, grandTotal,
+    } = await this.price(customerId, data);
+    // Packaging is only charged on a total the customer has been shown.
+    if (data.expectedTotal !== undefined ? data.expectedTotal !== grandTotal : packaging.total > 0) {
+      throw new BadRequestException(`ORDER_TOTAL_CHANGED:${grandTotal}`);
+    }
     const paymentMethod = data.paymentMethod ?? 'WALLET';
 
     // Food, shop and gift orders are online-payment only.
@@ -267,6 +310,12 @@ export class OrdersService {
           payableAmount: promo.payableAmount, orderId: createdOrder.id,
         });
       }
+      if (packaging.lines.length) {
+        await tx.orderPackagingLine.createMany({
+          data: packaging.lines.map(line => ({ ...line, orderId: createdOrder.id })),
+        });
+        await reservePackaging(tx, data.merchantId!, createdOrder.id, packaging.lines);
+      }
       return createdOrder;
     }, { isolationLevel: 'Serializable' });
 
@@ -297,6 +346,7 @@ export class OrdersService {
             console.log(`[ORDER] ${trackingCode} waiting for the customer to confirm payment (code needed)`);
           } else {
             console.error('[ORDER] MoMo charge failed:', e?.message);
+            if (packaging.lines.length) await this.prisma.$transaction(tx => releasePackaging(tx, order.id));
             throw new BadRequestException('MOMO_CHARGE_FAILED');
           }
         }
@@ -404,6 +454,7 @@ export class OrdersService {
     return this.prisma.order.findMany({
       where: { customerId },
       include: {
+        packagingLines: PACKAGING_SHOWN,
         items: { include: { product: true } },
         merchant: true,
         delivery: {
@@ -421,6 +472,7 @@ export class OrdersService {
       // An order paid by mobile money is not the merchant's until the payment is confirmed.
       where: { merchantId, NOT: { paymentMethod: 'MOBILE_MONEY', paid: false } } as any,
       include: {
+        packagingLines: PACKAGING_SHOWN,
         items: { include: { product: true } },
         customer: true,
         merchant: { select: { businessName: true, prepMinutes: true, deliveryMinutes: true } },
@@ -595,6 +647,7 @@ export class OrdersService {
       if (current.paid && ['WALLET', 'MOBILE_MONEY'].includes(current.paymentMethod)) {
         await creditCancelledOrder(tx, current);
       }
+      if (current.merchantId) await releasePackaging(tx, id);
       return tx.order.update({ where: { id }, data: { paid: false, updatedAt: new Date() } as any, include: { items: { include: { product: true } }, customer: true, market: true, merchant: true } });
     });
     await this.promoCodes.cancelReservation(undefined, id).catch(() => {});
@@ -663,12 +716,16 @@ export class OrdersService {
   async merchantStats(merchantId: string) {
     const orders = await this.prisma.order.findMany({
       where: { merchantId },
-      select: { status: true, total: true, deliveryFee: true, createdAt: true } as any,
+      select: {
+        status: true, total: true, deliveryFee: true, createdAt: true,
+        packagingLines: { where: { owner: 'ZANA' }, select: { lineTotal: true } },
+      } as any,
     });
 
     const delivered = orders.filter((o: any) => o.status === 'DELIVERED');
-    // The merchant keeps the goods value; the delivery fee is Zana's.
-    const goodsValue = (o: any) => (o.total ?? 0) - (o.deliveryFee ?? 0);
+    // The merchant keeps the goods value; the delivery fee and Zana's packaging are Zana's.
+    const goodsValue = (o: any) => (o.total ?? 0) - (o.deliveryFee ?? 0)
+      - (o.packagingLines ?? []).reduce((s: number, line: any) => s + line.lineTotal, 0);
 
     const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
     const startOfWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);

@@ -6,6 +6,7 @@ import { EversendService } from './eversend.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { settleOrderPayment } from './order-refund.util';
+import { releaseUnpaidPackaging } from '../packaging/packaging-checkout';
 
 /**
  * Money reconciliation without webhooks.
@@ -51,6 +52,7 @@ export class ReconcileService {
       this.settleTopUps(),
       this.settleOrders(),
       this.settleDeliveries(),
+      releaseUnpaidPackaging(this.prisma).catch((e) => this.logger.error(`Packaging release failed: ${e?.message}`)),
     ]);
   }
 
