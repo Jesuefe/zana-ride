@@ -611,16 +611,18 @@ export class OrdersService {
     });
 
     return merchants.map(m => {
-      const distKm = (customerLat && customerLng && m.businessLat && m.businessLng)
-        ? haversineKm(customerLat, customerLng, m.businessLat, m.businessLng)
-        : 3; // default 3km if no merchant location set
-      const deliveryFee = calcDeliveryFee(distKm);
-      const distanceText = distKm < 1 ? `${Math.round(distKm * 1000)}m` : `${distKm.toFixed(1)}km`;
+      // Real coordinates only: no merchant location (or no customer location) means no distance.
+      const hasDistance = Number.isFinite(customerLat) && Number.isFinite(customerLng) && m.businessLat != null && m.businessLng != null;
+      const distKm = hasDistance ? haversineKm(customerLat!, customerLng!, m.businessLat!, m.businessLng!) : null;
+      // deliveryFee stays a number (existing apps format it); without a distance it is the minimum fare.
+      const deliveryFee = calcDeliveryFee(distKm ?? 0);
+      const distanceText = distKm == null ? '' : distKm < 1 ? `${Math.round(distKm * 1000)}m` : `${distKm.toFixed(1)}km`;
       return {
         ...m,
         deliveryFee,
         distanceText,
-        distKm: Math.round(distKm * 10) / 10,
+        distKm: distKm == null ? null : Math.round(distKm * 10) / 10,
+        deliveryFeeIsMinimum: distKm == null,
         prepMinutes: m.prepMinutes ?? 20,
         deliveryMinutes: m.deliveryMinutes ?? 25,
         etaMinutes: (m.prepMinutes ?? 20) + (m.deliveryMinutes ?? 25),

@@ -161,6 +161,10 @@ model Merchant {
   businessLat              Float?
   businessLng              Float?
   businessAddress          String?
+  locationStatus           LocationStatus       @default(UNSET)
+  locationVerifiedAt       DateTime?
+  locationVerifiedById     String?
+  branches                 MerchantBranch[]
   createdAt                DateTime             @default(now())
   businessCertificateUrl   String?
   businessPremisesPhotoKey String?
@@ -177,6 +181,29 @@ model Merchant {
   orders                   Order[]              @relation("MerchantOrders")
   products                 Product[]
   reviews                  Review[]
+
+  @@index([locationStatus, status])
+}
+
+// A merchant's extra outlet. Discovery only ever uses coordinates an admin
+// has VERIFIED; nothing here is guessed or defaulted.
+model MerchantBranch {
+  id                 String         @id @default(uuid())
+  merchantId         String
+  name               String
+  address            String?
+  lat                Float?
+  lng                Float?
+  locationStatus     LocationStatus @default(UNSET)
+  locationVerifiedAt DateTime?
+  locationVerifiedById String?
+  active             Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  merchant           Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId])
+  @@index([locationStatus, active, lat, lng])
 }
 
 model Product {
@@ -1198,6 +1225,12 @@ enum MerchantCategory {
   FOOD
   GIFTS
   GOODS
+}
+
+enum LocationStatus {
+  UNSET
+  PENDING_VERIFICATION
+  VERIFIED
 }
 
 enum MerchantStatus {
