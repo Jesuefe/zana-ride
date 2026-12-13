@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { calculateMonthlyZifContribution } from '../finance/monthly-profit.util';
 import { calculateRwandaPayroll } from '../finance/rwanda-payroll.util';
 
+const STAFF_ACCESS_ROLES = ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE', 'INVENTORY_MANAGER'];
+
 @Injectable()
 export class FinancialService {
   constructor(private prisma: PrismaService) {}
@@ -151,7 +153,7 @@ export class FinancialService {
     if (!data.password || data.password.length < 8) throw new BadRequestException('STAFF_PASSWORD_TOO_SHORT');
     if (!Number.isSafeInteger(Number(data.salary)) || Number(data.salary) <= 0) throw new BadRequestException('STAFF_MONTHLY_SALARY_MUST_BE_POSITIVE_RWF');
     if (data.employmentType && !['EMPLOYEE', 'CONTRACTOR'].includes(data.employmentType)) throw new BadRequestException('INVALID_EMPLOYMENT_TYPE');
-    if (data.accessRole && !['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'].includes(data.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
+    if (data.accessRole && !STAFF_ACCESS_ROLES.includes(data.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
     const phone = data.phone.trim();
     const email = data.email?.trim() || undefined;
     const existing = await this.prisma.user.findFirst({ where: { OR: [{ phone }, ...(email ? [{ email }] : [])] } });
@@ -206,7 +208,7 @@ export class FinancialService {
     for (const key of ['name', 'role', 'accessRole', 'salary', 'active', 'department', 'employmentType']) if ((data as any)[key] !== undefined) update[key] = key === 'salary' ? Number((data as any)[key]) : (data as any)[key];
     if (update.salary !== undefined && (!Number.isSafeInteger(update.salary) || update.salary <= 0)) throw new BadRequestException('STAFF_MONTHLY_SALARY_MUST_BE_POSITIVE_RWF');
     if (update.employmentType !== undefined && !['EMPLOYEE', 'CONTRACTOR'].includes(update.employmentType)) throw new BadRequestException('INVALID_EMPLOYMENT_TYPE');
-    if (update.accessRole !== undefined && !['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'].includes(update.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
+    if (update.accessRole !== undefined && !STAFF_ACCESS_ROLES.includes(update.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
     if (update.active === false && before.active && !before.endDate) update.endDate = new Date();
     if (update.active === true && !before.active) throw new BadRequestException('Reactivating former staff is not supported by this payroll history version. Create a new employment record through the HR rehire workflow.');
     const result = await this.prisma.$transaction(async tx => {

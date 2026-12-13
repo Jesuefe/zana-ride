@@ -165,6 +165,17 @@ model Merchant {
   locationVerifiedAt       DateTime?
   locationVerifiedById     String?
   branches                 MerchantBranch[]
+  // Who supplies packaging. Unset until an admin confirms it; FOOD/GOODS/GIFTS
+  // alone never decides who receives packaging money.
+  businessType             BusinessType?
+  businessTypeConfirmedAt  DateTime?
+  businessTypeConfirmedById String?
+  packagingProducts        PackagingProduct[]
+  packagingRules           PackagingRule[]
+  packagingStock           PackagingStock[]
+  packagingMovements       PackagingMovement[]
+  packagingRequests        PackagingSupplyRequest[]
+  packagingTransactions    PackagingTransaction[]
   createdAt                DateTime             @default(now())
   businessCertificateUrl   String?
   businessPremisesPhotoKey String?
@@ -225,6 +236,7 @@ model Product {
   priceHistory  MarketPriceHistory[]
   orderItems    OrderItem[]
   promotionItems MerchantPromotionItem[]
+  packagingRules PackagingRule[]
   market        Market?              @relation(fields: [marketId], references: [id])
   merchant      Merchant?            @relation(fields: [merchantId], references: [id])
 
@@ -720,6 +732,8 @@ model Order {
   merchant                 Merchant?           @relation("MerchantOrders", fields: [merchantId], references: [id])
   promotion                MerchantPromotion?   @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   items                    OrderItem[]
+  packagingLines           OrderPackagingLine[]
+  packagingTransactions    PackagingTransaction[]
 
   @@index([merchantId, status, createdAt])
   @@index([promotionId])
@@ -1768,4 +1782,226 @@ model TrustedDevice {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
+}
+
+// ─── PACKAGING ──────────────────────────────────────────────────────────
+// Restaurants use packaging Zana supplies free; retail stores supply their
+// own. Customers pay at checkout in both cases.
+
+enum BusinessType {
+  RESTAURANT
+  RETAIL
+}
+
+enum PackagingMovementType {
+  RECEIVED
+  DISPATCHED
+  RESERVED
+  RELEASED
+  USED
+  DAMAGED
+  RETURNED
+  COUNT
+  ADJUSTMENT
+}
+
+enum PackagingRequestStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PREPARING
+  DISPATCHED
+  PARTIALLY_DELIVERED
+  DELIVERED
+  CANCELLED
+}
+
+enum PackagingOwner {
+  ZANA
+  MERCHANT
+}
+
+enum PackagingTransactionType {
+  SALE
+  REFUND
+  COST
+}
+
+// Zana's catalogue (ownerKey "ZANA") and each retail store's own items
+// (ownerKey = merchant id). ownerKey makes SKU uniqueness work per owner.
+model PackagingProduct {
+  id          String   @id @default(uuid())
+  ownerKey    String   @default("ZANA")
+  merchantId  String?
+  name        String
+  sku         String?
+  category    String?
+  description String?
+  imageUrl    String?
+  size        String?
+  unit        String   @default("piece")
+  costPrice   Int?
+  price       Int?
+  minStock    Int      @default(0)
+  supplier    String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  merchant     Merchant?                @relation(fields: [merchantId], references: [id])
+  rules        PackagingRule[]
+  stock        PackagingStock[]
+  movements    PackagingMovement[]
+  requestItems PackagingSupplyItem[]
+  orderLines   OrderPackagingLine[]
+
+  @@unique([ownerKey, sku])
+  @@index([merchantId])
+}
+
+// scopeKey is the product id, or "ORDER" for the default order package.
+// Product rules count per unit ordered; order rules count once per order.
+model PackagingRule {
+  id          String   @id @default(uuid())
+  merchantId  String
+  productId   String?
+  scopeKey    String
+  packagingId String
+  quantity    Int      @default(1)
+  mandatory   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  merchant  Merchant         @relation(fields: [merchantId], references: [id])
+  product   Product?         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  packaging PackagingProduct @relation(fields: [packagingId], references: [id])
+
+  @@unique([merchantId, scopeKey, packagingId])
+  @@index([productId])
+  @@index([packagingId])
+}
+
+// locationKey is "ZANA" (warehouse) or the merchant id.
+model PackagingStock {
+  id          String   @id @default(uuid())
+  locationKey String
+  merchantId  String?
+  packagingId String
+  onHand      Int      @default(0)
+  reserved    Int      @default(0)
+  minLevel    Int      @default(0)
+  targetLevel Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  merchant  Merchant?        @relation(fields: [merchantId], references: [id])
+  packaging PackagingProduct @relation(fields: [packagingId], references: [id])
+
+  @@unique([locationKey, packagingId])
+  @@index([merchantId])
+}
+
+// Append-only. idempotencyKey stops a retry moving stock twice.
+model PackagingMovement {
+  id             String                @id @default(uuid())
+  locationKey    String
+  merchantId     String?
+  packagingId    String
+  type           PackagingMovementType
+  quantity       Int
+  unitCost       Int?
+  reason         String?
+  actorId        String?
+  requestId      String?
+  orderId        String?
+  idempotencyKey String                @unique
+  createdAt      DateTime              @default(now())
+
+  merchant  Merchant?        @relation(fields: [merchantId], references: [id])
+  packaging PackagingProduct @relation(fields: [packagingId], references: [id])
+
+  @@index([locationKey, packagingId, createdAt])
+  @@index([orderId])
+  @@index([requestId])
+}
+
+model PackagingSupplyRequest {
+  id            String                 @id @default(uuid())
+  merchantId    String
+  status        PackagingRequestStatus @default(DRAFT)
+  note          String?
+  overCapReason String?
+  createdById   String
+  submittedAt   DateTime?
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  merchant Merchant              @relation(fields: [merchantId], references: [id])
+  items    PackagingSupplyItem[]
+
+  @@index([merchantId, status])
+  @@index([status, createdAt])
+}
+
+model PackagingSupplyItem {
+  id          String @id @default(uuid())
+  requestId   String
+  packagingId String
+  requested   Int
+  approved    Int?
+  dispatched  Int    @default(0)
+  received    Int    @default(0)
+
+  request   PackagingSupplyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  packaging PackagingProduct       @relation(fields: [packagingId], references: [id])
+
+  @@unique([requestId, packagingId])
+}
+
+// What the customer was charged, frozen at order time.
+model OrderPackagingLine {
+  id               String         @id @default(uuid())
+  orderId          String
+  orderItemId      String?
+  packagingId      String
+  name             String
+  quantity         Int
+  unitPrice        Int
+  unitCost         Int?
+  lineTotal        Int
+  owner            PackagingOwner
+  mandatory        Boolean        @default(true)
+  refundedQuantity Int            @default(0)
+  createdAt        DateTime       @default(now())
+
+  order        Order                  @relation(fields: [orderId], references: [id])
+  packaging    PackagingProduct       @relation(fields: [packagingId], references: [id])
+  transactions PackagingTransaction[]
+
+  @@index([orderId])
+  @@index([packagingId])
+}
+
+// Append-only packaging money, kept apart from product settlement.
+model PackagingTransaction {
+  id             String                   @id @default(uuid())
+  orderId        String
+  lineId         String
+  merchantId     String
+  type           PackagingTransactionType
+  beneficiary    PackagingOwner
+  amount         Int
+  idempotencyKey String                   @unique
+  createdAt      DateTime                 @default(now())
+
+  order    Order              @relation(fields: [orderId], references: [id])
+  line     OrderPackagingLine @relation(fields: [lineId], references: [id])
+  merchant Merchant           @relation(fields: [merchantId], references: [id])
+
+  @@index([merchantId, createdAt])
+  @@index([beneficiary, type, createdAt])
+  @@index([orderId])
 }

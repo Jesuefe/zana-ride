@@ -51,6 +51,22 @@ export class RolesGuard implements CanActivate {
 
     const matches = (prefixes: string[]) => prefixes.some(p => path === p || path.startsWith(p));
 
+    // Packaging has its own matrix, and anything not listed is refused.
+    // ADMIN (all of it) never reaches this point.
+    // Lower-cased first: Express matches routes regardless of case, so
+    // ".../PRICING" must be judged as the pricing route it reaches.
+    const lower = path.toLowerCase();
+    if (lower === '/admin/packaging' || lower.startsWith('/admin/packaging/')) {
+      const viewers = ['OPERATIONS', 'INVENTORY_MANAGER', 'FINANCE', 'CUSTOMER_SUPPORT'];
+      if (readOnly) return viewers.includes(accessRole);
+      if (/^\/admin\/packaging\/catalogue\/[^/]+\/pricing\/?$/.test(lower)) return accessRole === 'FINANCE';
+      if (/^\/admin\/packaging\/(catalogue|inventory)(\/|$)/.test(lower)) return accessRole === 'INVENTORY_MANAGER';
+      if (/^\/admin\/packaging\/requests(\/|$)/.test(lower)) return accessRole === 'OPERATIONS';
+      return false;
+    }
+
+    if (accessRole === 'INVENTORY_MANAGER') return readOnly && path === '/admin/me';
+
     if (accessRole === 'OPERATIONS') {
       return (readOnly && (matches(commonReads) || matches(operationReads) || matches(marketReads))) ||
         (!readOnly && matches(['/admin/notifications']));

@@ -1,0 +1,325 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  MAX_PRICE,
+  asObject,
+  isUsableItem,
+  itemDetails,
+  optionalText,
+  ruleItems,
+  setupStatus,
+  suggestedBusinessType,
+  text,
+  wholeNumber,
+} from './packaging.rules';
+
+const OPEN_REQUESTS = ['SUBMITTED', 'APPROVED', 'PREPARING', 'DISPATCHED', 'PARTIALLY_DELIVERED'] as const;
+
+// Merchants never see Zana's cost, supplier or warehouse levels.
+const MERCHANT_ITEM = {
+  id: true, name: true, sku: true, category: true, description: true,
+  imageUrl: true, size: true, unit: true, price: true, active: true,
+} as const;
+
+@Injectable()
+export class PackagingService {
+  constructor(private prisma: PrismaService) {}
+
+  // ─── Merchant ─────────────────────────────────────────────────────────
+
+  private async merchantOf(userId: string) {
+    const merchant = await this.prisma.merchant.findUnique({ where: { userId } });
+    if (!merchant) throw new NotFoundException('MERCHANT_NOT_FOUND');
+    return merchant;
+  }
+
+  private async confirmedMerchantOf(userId: string) {
+    const merchant = await this.merchantOf(userId);
+    if (!merchant.businessType) throw new ConflictException('BUSINESS_TYPE_NOT_CONFIRMED');
+    return merchant;
+  }
+
+  private async retailMerchantOf(userId: string) {
+    const merchant = await this.confirmedMerchantOf(userId);
+    if (merchant.businessType !== 'RETAIL') throw new ConflictException('RESTAURANTS_USE_ZANA_PACKAGING');
+    return merchant;
+  }
+
+  private listedProducts(merchantId: string) {
+    return this.prisma.product.findMany({
+      where: { merchantId, available: true, status: { not: 'REJECTED' } },
+      select: { id: true, name: true },
+    });
+  }
+
+  async merchantOverview(userId: string) {
+    const merchant = await this.merchantOf(userId);
+    const type = merchant.businessType;
+    const [items, rules, products] = await Promise.all([
+      type === null
+        ? Promise.resolve([])
+        : this.prisma.packagingProduct.findMany({
+            where:
+              type === 'RESTAURANT'
+                ? { ownerKey: 'ZANA', active: true, price: { not: null } }
+                : { ownerKey: merchant.id },
+            select: MERCHANT_ITEM,
+            orderBy: { name: 'asc' },
+          }),
+      this.prisma.packagingRule.findMany({
+        where: { merchantId: merchant.id },
+        include: { packaging: { select: { ...MERCHANT_ITEM, ownerKey: true } } },
+      }),
+      this.listedProducts(merchant.id),
+    ]);
+    return {
+      businessType: type,
+      suggestedBusinessType: suggestedBusinessType(merchant.category),
+      items,
+      rules: rules.map(({ packaging, ...rule }) => ({
+        ...rule,
+        packaging,
+        usable: isUsableItem(packaging, merchant),
+      })),
+      setup: setupStatus(merchant, products, rules),
+    };
+  }
+
+  async createOwnItem(userId: string, body: unknown) {
+    const merchant = await this.retailMerchantOf(userId);
+    const { price: rawPrice, ...rest } = asObject(body);
+    const price = wholeNumber(rawPrice, 'INVALID_PRICE', 0, MAX_PRICE);
+    const details = itemDetails(rest);
+    const name = text(details.name, 'INVALID_NAME');
+    return this.saveItem(() =>
+      this.prisma.$transaction(async (tx) => {
+        const item = await tx.packagingProduct.create({
+          data: { ...details, name, price, ownerKey: merchant.id, merchantId: merchant.id },
+          select: MERCHANT_ITEM,
+        });
+        await this.audit(tx, userId, 'PACKAGING_ITEM_CREATED', 'PackagingProduct', item.id, null, item);
+        return item;
+      }),
+    );
+  }
+
+  async updateOwnItem(userId: string, id: string, body: unknown) {
+    const merchant = await this.retailMerchantOf(userId);
+    const { price: rawPrice, ...rest } = asObject(body);
+    const data = itemDetails(rest);
+    if (rawPrice !== undefined) data.price = wholeNumber(rawPrice, 'INVALID_PRICE', 0, MAX_PRICE);
+    // Filtering by ownerKey makes another merchant's item look absent.
+    const before = await this.prisma.packagingProduct.findFirst({
+      where: { id, ownerKey: merchant.id },
+      select: MERCHANT_ITEM,
+    });
+    if (!before) throw new NotFoundException('PACKAGING_NOT_FOUND');
+    return this.saveItem(() =>
+      this.prisma.$transaction(async (tx) => {
+        const item = await tx.packagingProduct.update({ where: { id }, data, select: MERCHANT_ITEM });
+        await this.audit(tx, userId, 'PACKAGING_ITEM_UPDATED', 'PackagingProduct', id, before, item);
+        return item;
+      }),
+    );
+  }
+
+  private async ownProduct(merchantId: string, productId: string) {
+    const product = await this.prisma.product.findFirst({ where: { id: productId, merchantId }, select: { id: true } });
+    if (!product) throw new NotFoundException('PRODUCT_NOT_FOUND');
+    return product;
+  }
+
+  async productRules(userId: string, productId: string) {
+    const merchant = await this.merchantOf(userId);
+    await this.ownProduct(merchant.id, productId);
+    return this.prisma.packagingRule.findMany({
+      where: { merchantId: merchant.id, scopeKey: productId },
+      include: { packaging: { select: MERCHANT_ITEM } },
+    });
+  }
+
+  // Replaces the default order package (productId null) or one product's packaging.
+  async setRules(userId: string, productId: string | null, body: unknown) {
+    const merchant = await this.confirmedMerchantOf(userId);
+    if (productId !== null) await this.ownProduct(merchant.id, productId);
+    const items = ruleItems(body);
+    const scopeKey = productId ?? 'ORDER';
+
+    const found = await this.prisma.packagingProduct.findMany({
+      where: { id: { in: items.map((item) => item.packagingId) } },
+    });
+    const usable = new Set(found.filter((item) => isUsableItem(item, merchant)).map((item) => item.id));
+    if (items.some((item) => !usable.has(item.packagingId))) {
+      throw new BadRequestException('PACKAGING_NOT_AVAILABLE');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const where = { merchantId: merchant.id, scopeKey };
+      const before = await tx.packagingRule.findMany({
+        where,
+        select: { packagingId: true, quantity: true, mandatory: true },
+      });
+      await tx.packagingRule.deleteMany({ where });
+      if (items.length) {
+        await tx.packagingRule.createMany({
+          data: items.map((item) => ({ ...item, merchantId: merchant.id, productId, scopeKey })),
+        });
+      }
+      await this.audit(tx, userId, 'PACKAGING_RULES_SET', 'Merchant', merchant.id, { scopeKey, items: before }, { scopeKey, items });
+      return tx.packagingRule.findMany({ where, include: { packaging: { select: MERCHANT_ITEM } } });
+    });
+  }
+
+  // ─── Admin ────────────────────────────────────────────────────────────
+
+  listCatalogue() {
+    return this.prisma.packagingProduct.findMany({ where: { ownerKey: 'ZANA' }, orderBy: { name: 'asc' } });
+  }
+
+  private warehouseFields(input: Record<string, unknown>) {
+    const { supplier, minStock, ...rest } = input;
+    const extra: { supplier?: string | null; minStock?: number } = {};
+    if (supplier !== undefined) extra.supplier = optionalText(supplier, 'INVALID_SUPPLIER', 120);
+    if (minStock !== undefined) extra.minStock = wholeNumber(minStock, 'INVALID_MIN_STOCK', 0, 1_000_000);
+    return { extra, rest };
+  }
+
+  async createCatalogueItem(actorId: string, body: unknown) {
+    const { extra, rest } = this.warehouseFields(asObject(body));
+    const details = itemDetails(rest);
+    const name = text(details.name, 'INVALID_NAME');
+    const sku = text(details.sku, 'SKU_REQUIRED', 40);
+    return this.saveItem(() =>
+      this.prisma.$transaction(async (tx) => {
+        const item = await tx.packagingProduct.create({ data: { ...details, ...extra, name, sku, ownerKey: 'ZANA' } });
+        await this.audit(tx, actorId, 'PACKAGING_CATALOGUE_CREATED', 'PackagingProduct', item.id, null, item);
+        return item;
+      }),
+    );
+  }
+
+  private async catalogueItem(id: string) {
+    const item = await this.prisma.packagingProduct.findFirst({ where: { id, ownerKey: 'ZANA' } });
+    if (!item) throw new NotFoundException('PACKAGING_NOT_FOUND');
+    return item;
+  }
+
+  async updateCatalogueItem(actorId: string, id: string, body: unknown) {
+    const { extra, rest } = this.warehouseFields(asObject(body));
+    const details = itemDetails(rest);
+    if (details.sku === null) throw new BadRequestException('SKU_REQUIRED');
+    const before = await this.catalogueItem(id);
+    return this.saveItem(() =>
+      this.prisma.$transaction(async (tx) => {
+        const item = await tx.packagingProduct.update({ where: { id }, data: { ...details, ...extra } });
+        await this.audit(tx, actorId, 'PACKAGING_CATALOGUE_UPDATED', 'PackagingProduct', id, before, item);
+        return item;
+      }),
+    );
+  }
+
+  async setPricing(actorId: string, id: string, body: unknown) {
+    const input = asObject(body);
+    const data: { price?: number; costPrice?: number } = {};
+    if (input.price !== undefined) data.price = wholeNumber(input.price, 'INVALID_PRICE', 0, MAX_PRICE);
+    if (input.costPrice !== undefined) data.costPrice = wholeNumber(input.costPrice, 'INVALID_COST_PRICE', 0, MAX_PRICE);
+    if (!Object.keys(data).length) throw new BadRequestException('NO_PRICE_GIVEN');
+    const before = await this.catalogueItem(id);
+    return this.prisma.$transaction(async (tx) => {
+      const item = await tx.packagingProduct.update({ where: { id }, data });
+      await this.audit(
+        tx, actorId, 'PACKAGING_PRICE_CHANGED', 'PackagingProduct', id,
+        { price: before.price, costPrice: before.costPrice },
+        { price: item.price, costPrice: item.costPrice },
+      );
+      return item;
+    });
+  }
+
+  async listMerchants() {
+    const merchants = await this.prisma.merchant.findMany({
+      select: {
+        id: true, businessName: true, category: true, status: true,
+        businessType: true, businessTypeConfirmedAt: true,
+        products: { where: { available: true, status: { not: 'REJECTED' } }, select: { id: true, name: true } },
+        packagingRules: { select: { productId: true, packaging: { select: { active: true, price: true, ownerKey: true } } } },
+      },
+      orderBy: { businessName: 'asc' },
+    });
+    return merchants.map(({ products, packagingRules, ...merchant }) => ({
+      ...merchant,
+      suggestedBusinessType: suggestedBusinessType(merchant.category),
+      setup: setupStatus(merchant, products, packagingRules),
+    }));
+  }
+
+  async confirmBusinessType(adminId: string, merchantId: string, body: unknown) {
+    const businessType = asObject(body).businessType;
+    if (businessType !== 'RESTAURANT' && businessType !== 'RETAIL') {
+      throw new BadRequestException('INVALID_BUSINESS_TYPE');
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const select = { id: true, businessType: true, businessTypeConfirmedAt: true, businessTypeConfirmedById: true };
+        const before = await tx.merchant.findUnique({ where: { id: merchantId }, select });
+        if (!before) throw new NotFoundException('MERCHANT_NOT_FOUND');
+        if (before.businessType === businessType) return before;
+
+        if (before.businessType !== null) {
+          // Zana's stock or an open request would be stranded by the change.
+          const [stock, requests] = await Promise.all([
+            tx.packagingStock.count({ where: { merchantId, OR: [{ onHand: { gt: 0 } }, { reserved: { gt: 0 } }] } }),
+            tx.packagingSupplyRequest.count({ where: { merchantId, status: { in: [...OPEN_REQUESTS] } } }),
+          ]);
+          if (stock || requests) throw new ConflictException('PACKAGING_STOCK_OR_REQUESTS_OUTSTANDING');
+          // Old rules point at the other supplier's items.
+          await tx.packagingRule.deleteMany({ where: { merchantId } });
+        }
+
+        const after = await tx.merchant.update({
+          where: { id: merchantId },
+          data: { businessType, businessTypeConfirmedAt: new Date(), businessTypeConfirmedById: adminId },
+          select,
+        });
+        await this.audit(tx, adminId, 'MERCHANT_BUSINESS_TYPE_CONFIRMED', 'Merchant', merchantId, before, after);
+        return after;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  // ─── Shared ───────────────────────────────────────────────────────────
+
+  private async saveItem<T>(save: () => Promise<T>): Promise<T> {
+    try {
+      return await save();
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('SKU_ALREADY_USED');
+      }
+      throw error;
+    }
+  }
+
+  private audit(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    action: string,
+    entityType: string,
+    entityId: string,
+    before: unknown,
+    after: unknown,
+  ) {
+    return tx.auditLog.create({
+      data: {
+        actorId,
+        action,
+        entityType,
+        entityId,
+        beforeJson: before === null ? null : JSON.stringify(before),
+        afterJson: JSON.stringify(after),
+      },
+    });
+  }
+}
