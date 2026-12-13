@@ -13,6 +13,7 @@ import { useServiceCharge } from '../../../lib/serviceCharge';
 
 function packagingProblem(message: string): string | undefined {
   if (message.includes('PACKAGING_OUT_OF_STOCK')) return 'This store has run out of packaging for these items. Order fewer or try later.';
+  if (message.includes('PACKAGING_UNAVAILABLE')) return 'This store cannot pack one of these items right now.';
   if (message.includes('MERCHANT_PACKAGING_NOT_CONFIGURED')) return 'This store cannot sell one of these items yet.';
   if (message.includes('ORDER_TOTAL_CHANGED')) return 'The total has changed. Check it and order again.';
   return undefined;

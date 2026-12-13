@@ -80,6 +80,16 @@ export class AdminPackagingController {
   report() {
     return this.packaging.report();
   }
+
+  @Get('transactions')
+  transactions() {
+    return this.packaging.transactions();
+  }
+
+  @Post('lines/:id/refund')
+  refund(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: unknown) {
+    return this.packaging.refundLine(user.sub, id, body);
+  }
 }
 
 // A restaurant's own stock of Zana packaging and its requests for more.

@@ -27,7 +27,12 @@ export default function PackagingPage() {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [me, value] = await Promise.all([api.get<any>('/admin/me'), api.get<any>(PATHS[tab])]);
+      const [me, first, transactions] = await Promise.all([
+        api.get<any>('/admin/me'),
+        api.get<any>(PATHS[tab]),
+        tab === 'Money' ? api.get<any[]>('/admin/packaging/transactions') : Promise.resolve(null),
+      ]);
+      const value = tab === 'Money' ? { report: first, transactions } : first;
       setAccess(accessFor(me));
       setData({ tab, value });
     } catch (e: any) {
@@ -65,7 +70,7 @@ export default function PackagingPage() {
         {ready && tab === 'Inventory' && <Inventory items={data.value} access={access} reload={load} />}
         {ready && tab === 'Catalogue' && <Catalogue items={data.value} access={access} reload={load} />}
         {ready && tab === 'Merchants' && <Merchants merchants={data.value} access={access} reload={load} />}
-        {ready && tab === 'Money' && <Money rows={data.value} />}
+        {ready && tab === 'Money' && <Money data={data.value} access={access} reload={load} />}
       </div>
     </AdminShell>
   );

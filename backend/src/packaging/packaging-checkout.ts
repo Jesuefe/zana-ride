@@ -2,8 +2,9 @@ import { BadRequestException } from '@nestjs/common';
 import { PackagingOwner } from '@prisma/client';
 import { isUsableItem, setupStatus } from './packaging.rules';
 
-// Packaging in customer orders. Nothing here has any effect on a merchant until
-// an admin adds it to this setting, so checkout is unchanged by default.
+// Packaging in customer orders. Customers are charged only for merchants an
+// admin adds to this setting. A merchant confirmed as RETAIL must also have its
+// packaging set up before it can take orders, charged or not.
 export const CHECKOUT_SETTING = 'PACKAGING_CHECKOUT';
 
 export type PackagingLine = {
@@ -33,15 +34,24 @@ export async function planPackaging(
   items: { productId: string; quantity: number }[],
   selectedOptional: string[] = [],
 ): Promise<PackagingPlan> {
-  if (!(await chargingMerchantIds(db)).includes(merchantId)) return none();
+  const charging = (await chargingMerchantIds(db)).includes(merchantId);
   const merchant = await db.merchant.findUnique({ where: { id: merchantId }, select: { id: true, businessType: true } });
-  if (!merchant?.businessType) return none();
+  if (!merchant?.businessType || (!charging && merchant.businessType !== 'RETAIL')) return none();
 
   const rules = await db.packagingRule.findMany({ where: { merchantId }, include: { packaging: true } });
   const ordered = items.map((item) => ({ id: item.productId, name: item.productId }));
   if (!setupStatus(merchant, ordered, rules).configured) {
     throw new BadRequestException('MERCHANT_PACKAGING_NOT_CONFIGURED');
   }
+  if (!charging) return none();
+
+  // A required item that was switched off or lost its price must not just drop
+  // out of the order.
+  const orderedIds = new Set(items.map((item) => item.productId));
+  const missing = rules.find((rule: any) => rule.mandatory
+    && (rule.productId === null || orderedIds.has(rule.productId))
+    && !isUsableItem(rule.packaging, merchant));
+  if (missing) throw new BadRequestException(`PACKAGING_UNAVAILABLE:${missing.packaging.name}`);
   const usable = rules.filter((rule: any) => isUsableItem(rule.packaging, merchant));
 
   const wanted = new Map<string, { item: any; quantity: number; mandatory: boolean }>();

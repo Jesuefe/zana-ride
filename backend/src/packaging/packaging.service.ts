@@ -15,6 +15,7 @@ import {
 } from './packaging.rules';
 import { OPEN_REQUESTS } from './packaging-stock.rules';
 import { CHECKOUT_SETTING, chargingMerchantIds } from './packaging-checkout';
+import { refundServiceChargeShare } from '../wallet/service-charge.util';
 
 // Merchants never see Zana's cost, supplier or warehouse levels.
 const MERCHANT_ITEM = {
@@ -343,13 +344,96 @@ export class PackagingService {
       const sum = (type: string, beneficiary: string) => rows
         .filter((row) => row.merchantId === merchant.id && row.type === type && row.beneficiary === beneficiary)
         .reduce((total, row) => total + (row._sum.amount ?? 0), 0);
-      const zanaSales = sum('SALE', 'ZANA');
+      // Sales are shown after refunds.
+      const zanaSales = sum('SALE', 'ZANA') - sum('REFUND', 'ZANA');
       const zanaCost = sum('COST', 'ZANA');
       return {
         merchantId: merchant.id, businessName: merchant.businessName,
-        zanaSales, zanaCost, zanaMargin: zanaSales - zanaCost, merchantSales: sum('SALE', 'MERCHANT'),
+        zanaSales, zanaCost, zanaMargin: zanaSales - zanaCost, merchantSales: sum('SALE', 'MERCHANT') - sum('REFUND', 'MERCHANT'),
       };
     });
+  }
+
+  // Delivered packaging charges, newest first, with whether each was refunded.
+  async transactions() {
+    const sales = await this.prisma.packagingTransaction.findMany({
+      where: { type: 'SALE' },
+      include: {
+        line: { select: { name: true, quantity: true } },
+        merchant: { select: { businessName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const refunds = await this.prisma.packagingTransaction.findMany({
+      where: { type: 'REFUND', lineId: { in: sales.map((sale) => sale.lineId) } },
+      select: { lineId: true },
+    });
+    const refunded = new Set(refunds.map((row) => row.lineId));
+    return sales.map((sale) => ({
+      lineId: sale.lineId, orderId: sale.orderId, createdAt: sale.createdAt, amount: sale.amount,
+      beneficiary: sale.beneficiary, name: sale.line.name, quantity: sale.line.quantity,
+      businessName: sale.merchant.businessName, refunded: refunded.has(sale.lineId),
+    }));
+  }
+
+  // Returns one packaging charge to the customer's wallet, once. A store's own
+  // packaging money is taken back from the store's wallet.
+  async refundLine(actorId: string, lineId: string, body: unknown) {
+    const reason = text(asObject(body).reason, 'REASON_REQUIRED', 300);
+    return this.prisma.$transaction(
+      async (tx) => {
+        const sale = await tx.packagingTransaction.findUnique({
+          where: { idempotencyKey: `sale:${lineId}` },
+          include: {
+            order: { select: { id: true, customerId: true, status: true, paid: true } },
+            merchant: { select: { userId: true } },
+          },
+        });
+        if (!sale) throw new NotFoundException('PACKAGING_CHARGE_NOT_FOUND');
+        const { order, amount } = sale;
+        if (order.status !== 'DELIVERED' || !order.paid) throw new ConflictException('ORDER_NOT_DELIVERED_AND_PAID');
+
+        const written = await tx.packagingTransaction.createMany({
+          data: [{
+            orderId: order.id, lineId, merchantId: sale.merchantId, type: 'REFUND',
+            beneficiary: sale.beneficiary, amount, idempotencyKey: `refund:${lineId}`,
+          }],
+          skipDuplicates: true,
+        });
+        if (written.count !== 1) throw new ConflictException('ALREADY_REFUNDED');
+
+        const reference = `PACKAGING_REFUND:${lineId}`;
+        if (sale.beneficiary === 'MERCHANT' && amount > 0) {
+          const taken = await tx.wallet.updateMany({
+            where: { userId: sale.merchant.userId, balance: { gte: amount } },
+            data: { balance: { decrement: amount } },
+          });
+          if (taken.count !== 1) throw new ConflictException('MERCHANT_BALANCE_TOO_LOW');
+          const store = await tx.wallet.findUniqueOrThrow({ where: { userId: sale.merchant.userId } });
+          await tx.walletTransaction.create({
+            data: {
+              walletId: store.id, amount: -amount, balanceBefore: store.balance + amount, balanceAfter: store.balance,
+              reference, description: `Packaging refunded to the customer for order ${order.id}`,
+            },
+          });
+        }
+        const wallet = await tx.wallet.upsert({
+          where: { userId: order.customerId }, create: { userId: order.customerId }, update: {},
+        });
+        const after = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: amount } } });
+        await tx.walletTransaction.create({
+          data: {
+            walletId: wallet.id, amount, balanceBefore: after.balance - amount, balanceAfter: after.balance,
+            reference, description: 'Packaging refund',
+          },
+        });
+        await refundServiceChargeShare(tx, { walletId: wallet.id, reference: order.id, refundedPrice: amount });
+        await this.audit(tx, actorId, 'PACKAGING_CHARGE_REFUNDED', 'Order', order.id, null, { lineId, amount, reason });
+        return { lineId, amount };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   // ─── Shared ───────────────────────────────────────────────────────────

@@ -130,4 +130,49 @@ suite('packaging in customer orders on PostgreSQL', () => {
     await deliver(order.id);
     expect(await balance(s.ownerId)).toBe(6800 + 500);
   });
+
+  it('stops a retail store with no packaging set up from taking orders, even uncharged', async () => {
+    const s = await shop('RETAIL');
+    await catalogue.setRules(s.ownerId, s.productId, { items: [] });
+    await expect(orders.create(s.customerId, basket(s))).rejects.toThrow('MERCHANT_PACKAGING_NOT_CONFIGURED');
+  });
+
+  it('does not silently drop a required item that was switched off', async () => {
+    const s = await shop('RESTAURANT');
+    const bag = await catalogue.createCatalogueItem(admin, { name: 'Bag', sku: `B-${tag}` });
+    await catalogue.setPricing(admin, bag.id, { price: 100 });
+    await catalogue.setRules(s.ownerId, null, { items: [{ packagingId: bag.id }] });
+    await catalogue.setCharging(admin, s.id, { enabled: true });
+    await catalogue.updateCatalogueItem(admin, bag.id, { active: false });
+    await expect(orders.quote(s.customerId, basket(s))).rejects.toThrow('PACKAGING_UNAVAILABLE:Bag');
+  });
+
+  it('refunds one packaging charge after delivery, only once', async () => {
+    const s = await shop('RETAIL');
+    await catalogue.setCharging(admin, s.id, { enabled: true });
+    const quote = await orders.quote(s.customerId, basket(s));
+    const order = await orders.create(s.customerId, { ...basket(s), expectedTotal: quote.total });
+    const line = await prisma.orderPackagingLine.findFirstOrThrow({ where: { orderId: order.id } });
+    await deliver(order.id);
+    const [customer, store] = [await balance(s.customerId), await balance(s.ownerId)];
+
+    await catalogue.refundLine(admin, line.id, { reason: 'bag torn' });
+    expect(await balance(s.customerId)).toBeGreaterThanOrEqual(customer + 500);
+    expect(await balance(s.ownerId)).toBe(store - 500);
+    await expect(catalogue.refundLine(admin, line.id, { reason: 'again' })).rejects.toThrow('ALREADY_REFUNDED');
+    const [row] = (await catalogue.report()).filter((entry) => entry.merchantId === s.id);
+    expect(row.merchantSales).toBe(0);
+    expect((await catalogue.transactions()).find((entry) => entry.lineId === line.id)?.refunded).toBe(true);
+  });
+
+  it('counts held containers as unavailable when judging restaurant stock', async () => {
+    const s = await shop('RESTAURANT');
+    await supply(s, 10);
+    await stock.setLevels(admin, { merchantId: s.id, packagingId: s.packagingId, minLevel: 8, targetLevel: 10 });
+    await catalogue.setCharging(admin, s.id, { enabled: true });
+    const quote = await orders.quote(s.customerId, basket(s));
+    await orders.create(s.customerId, { ...basket(s), expectedTotal: quote.total });
+    const [row] = await stock.restaurantStock(s.ownerId);
+    expect(row).toMatchObject({ onHand: 10, reserved: 2, low: true, canRequest: 2 });
+  });
 });

@@ -62,6 +62,7 @@ export class RolesGuard implements CanActivate {
       if (/^\/admin\/packaging\/catalogue\/[^/]+\/pricing\/?$/.test(lower)) return accessRole === 'FINANCE';
       if (/^\/admin\/packaging\/(catalogue|inventory)(\/|$)/.test(lower)) return accessRole === 'INVENTORY_MANAGER';
       if (/^\/admin\/packaging\/requests(\/|$)/.test(lower)) return accessRole === 'OPERATIONS';
+      if (/^\/admin\/packaging\/lines\/[^/]+\/refund\/?$/.test(lower)) return accessRole === 'FINANCE';
       return false;
     }
 
