@@ -39,6 +39,11 @@
         <service
             android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
             tools:node="remove" />
+        <service
+            android:name=".ZanaOnlineService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <receiver
             android:name=".ZanaCallActionReceiver"
             android:exported="false" />
@@ -67,8 +72,12 @@
     <!-- Explicitly block any library from injecting background/foreground
          location permissions into the Driver V1 merged manifest. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <!-- Online foreground service (driver APK is sideloaded, not on Play). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Lets a new ride request bring the app to the front, and keeps it from being put to sleep. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
 
     <!-- Proof-of-handling photos at pickup and drop-off -->

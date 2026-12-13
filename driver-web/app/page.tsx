@@ -17,6 +17,7 @@ import { io } from 'socket.io-client';
 import { getToken } from '../lib/api/client';
 import { getCurrentPosition, watchPosition, Coords } from '../lib/location';
 import { startRideAlert, stopRideAlert } from '../lib/rideAlert';
+import { setNativeOnline, bringAppToFront } from '../lib/nativeBackground';
 import { api } from '../lib/api/client';
 import { loadGoogleMaps } from '../lib/mapsLoader';
 import { ZANA_MAP_STYLE } from '../lib/mapStyle';
@@ -316,6 +317,7 @@ export default function DriverHome() {
   const [loading, setLoading] = useState(false);
   const [driverMode, setDriverMode] = useState<'RIDES' | 'DELIVERIES' | 'BOTH'>('BOTH');
   const [incomingDelivery, setIncomingDelivery] = useState<PendingDelivery | null>(null);
+  const [acceptingDelivery, setAcceptingDelivery] = useState(false);
   const [earnings, setEarnings] = useState<{ todayEarnings: number; totalTrips: number; walletBalance: number } | null>(null);
   // No notifications feature exists yet — this must not fabricate a
   // count. Remove this line once a real notification source is wired in.
@@ -508,7 +510,7 @@ export default function DriverHome() {
         auth: { token },
         transports: ['websocket'],
       });
-      socket.on('ride:offer', () => load());
+      socket.on('ride:offer', () => { load(); if (document.visibilityState === 'hidden') bringAppToFront(); });
       // Ops phoned this rider and assigned a waiting ride to them. Open the
       // ride straight away; the 5s poll below is the fallback if this push
       // is missed.
@@ -566,19 +568,44 @@ export default function DriverHome() {
     return () => clearInterval(t);
   }, [offers.length]);
 
-  // Poll for deliveries
+  // Poll for deliveries. The latest position and state live in refs so the
+  // timer is NOT recreated on every GPS fix (it used to restart each time
+  // coords changed, so frequent GPS updates could starve it and drivers
+  // missed requests). Checks immediately when going online and whenever the
+  // app comes back to the foreground.
+  const deliveryPollRef = useRef({ coords: null as Coords | null, busy: false });
+  deliveryPollRef.current.coords = coords;
+  deliveryPollRef.current.busy = offers.length > 0 || !!incomingDelivery;
+  const hasCoords = !!coords;
   useEffect(() => {
-    if (!online || !coords || driverMode === 'RIDES') return;
-    const interval = setInterval(async () => {
-      if (offers.length > 0 || incomingDelivery) return;
+    if (!online || !hasCoords || driverMode === 'RIDES') return;
+    let stopped = false;
+    const check = async () => {
+      const { coords: c, busy } = deliveryPollRef.current;
+      if (stopped || busy || !c || document.visibilityState === 'hidden') return;
       try {
-        const dels = await fetchPendingDeliveries(coords.lat, coords.lng);
+        const dels = await fetchPendingDeliveries(c.lat, c.lng);
         const nd = dels.find(d => !seenIds.current.has(d.id));
-        if (nd) { seenIds.current.add(nd.id); setIncomingDelivery(nd); }
+        if (nd && !stopped) { seenIds.current.add(nd.id); setIncomingDelivery(nd); }
       } catch {}
-    }, 5000);
-    return () => clearInterval(interval);
-  }, [online, coords, offers.length, incomingDelivery, driverMode]);
+    };
+    check();
+    const interval = setInterval(check, 4000);
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { stopped = true; clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
+  }, [online, hasCoords, driverMode]);
+
+  // Android: keep the app alive (foreground service) while online.
+  useEffect(() => {
+    setNativeOnline(online);
+  }, [online]);
+
+  // Warm the screens a driver is about to open so accepting feels instant.
+  useEffect(() => {
+    if (!online) return;
+    try { router.prefetch('/trip'); router.prefetch('/delivery'); } catch {}
+  }, [online, router]);
 
 
   const handleSOS = async () => {
@@ -634,7 +661,7 @@ export default function DriverHome() {
       const updated = await goOnline();
       setOnline(true);
       setProfile(updated as any);
-      await new Promise(resolve => setTimeout(resolve, 900));
+      await new Promise(resolve => setTimeout(resolve, 250));
       setOnlineTransition(null);
     } catch (e: any) {
       setOnlineTransition(null);
@@ -662,7 +689,7 @@ export default function DriverHome() {
       setOnline(false);
       setOffers([]);
       setIncomingDelivery(null);
-      await new Promise(resolve => setTimeout(resolve, 900));
+      await new Promise(resolve => setTimeout(resolve, 250));
       setOnlineTransition(null);
     } catch {
       setOnlineTransition(null);
@@ -695,6 +722,28 @@ export default function DriverHome() {
       );
       setTimeout(() => setTopBannerError(''), 4000);
       setOffers(prev => prev.filter(o => o.id !== offer.id));
+    }
+  };
+
+  const handleAcceptDelivery = async (d: PendingDelivery) => {
+    if (acceptingDelivery) return;
+    setAcceptingDelivery(true);
+    try {
+      await acceptDelivery(d.id);
+      setIncomingDelivery(null);
+      router.push('/delivery');
+    } catch (e: any) {
+      // Someone else was faster, or the request did not reach the server:
+      // say so instead of failing silently, and drop the stale card.
+      setIncomingDelivery(null);
+      setTopBannerError(
+        e?.message?.includes('404') || e?.message?.includes('already') || e?.message?.includes('taken')
+          ? dt('Someone else already took this delivery.')
+          : dt('Could not accept — check your connection and try again.')
+      );
+      setTimeout(() => setTopBannerError(''), 4000);
+    } finally {
+      setAcceptingDelivery(false);
     }
   };
 
@@ -1242,8 +1291,8 @@ export default function DriverHome() {
             <div className="flex gap-2">
               <button onClick={() => setIncomingDelivery(null)}
                 className="flex-1 border border-gray-200 text-gray-600 font-semibold py-3 rounded-xl text-sm">{dt("Decline")}</button>
-              <button onClick={async () => { await acceptDelivery(incomingDelivery.id); setIncomingDelivery(null); }}
-                className="flex-1 bg-zana-primary text-white font-bold py-3 rounded-xl text-sm">{dt("Accept")}</button>
+              <button disabled={acceptingDelivery} onClick={() => handleAcceptDelivery(incomingDelivery)}
+                className="flex-1 bg-zana-primary text-white font-bold py-3 rounded-xl text-sm disabled:opacity-60">{acceptingDelivery ? dt("Accepting…") : dt("Accept")}</button>
             </div>
           </div>
         </div>
