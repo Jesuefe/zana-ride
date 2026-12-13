@@ -1,5 +1,6 @@
 import { BusinessModule } from './business/business.module';
 import { Module } from '@nestjs/common';
+import { WaitlistModule } from './waitlist/waitlist.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { RedisModule } from './redis/redis.module';
 import { CommonModule } from './common/common.module';
@@ -38,6 +39,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
+    WaitlistModule,
     RedisModule,
     CommonModule,
     PushModule,
