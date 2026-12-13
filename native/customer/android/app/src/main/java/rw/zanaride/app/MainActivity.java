@@ -1,6 +1,13 @@
 package rw.zanaride.app;
 
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.graphics.Color;
 import android.view.View;
 import android.view.Window;
@@ -14,9 +21,12 @@ import com.getcapacitor.BridgeWebChromeClient;
 
 public class MainActivity extends BridgeActivity {
 
+    private static final String BASE_URL = "https://app.zanaride.rw";
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        handleCallIntent(getIntent(), true);
 
         // QA M-01: on Android 15+ the app draws edge to edge under a transparent status bar
         // and the icons defaulted to white, so on the app's light screens the clock and
@@ -42,5 +52,43 @@ public class MainActivity extends BridgeActivity {
                 runOnUiThread(() -> request.grant(request.getResources()));
             }
         });
+    }
+
+    // A call notification was tapped (or its Answer button pressed): wake the
+    // screen over the lock screen, silence the ring and open the web app on the
+    // call link it already knows how to answer.
+    private void handleCallIntent(Intent intent, boolean coldStart) {
+        if (intent == null) return;
+        final String callId = intent.getStringExtra(ZanaMessagingService.EXTRA_CALL_ID);
+        if (callId == null) return;
+        final String caller = intent.getStringExtra(ZanaMessagingService.EXTRA_CALLER);
+        final String action = intent.getStringExtra(ZanaMessagingService.EXTRA_ACTION);
+        intent.removeExtra(ZanaMessagingService.EXTRA_CALL_ID);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(ZanaMessagingService.notificationId(callId));
+
+        final String url = BASE_URL + "/?call=" + Uri.encode(callId)
+                + "&caller=" + Uri.encode(caller == null ? "" : caller)
+                + ("answer".equals(action) ? "&answer=1" : "");
+        // On a cold start Capacitor is still loading its own start page, so wait
+        // for it before sending the web view to the call.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try { getBridge().getWebView().loadUrl(url); } catch (Exception ignored) { }
+        }, coldStart ? 1800 : 0);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleCallIntent(intent, false);
     }
 }
