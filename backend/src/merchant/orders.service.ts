@@ -1,5 +1,6 @@
 import { bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
-import { debitWalletForPurchase, refundServiceChargeShare } from '../wallet/service-charge.util';
+import { debitWalletForPurchase } from '../wallet/service-charge.util';
+import { creditCancelledOrder, settleOrderPayment } from '../wallet/order-refund.util';
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
@@ -358,6 +359,7 @@ export class OrdersService {
     if (!o) throw new NotFoundException('Order not found');
     if (o.customerId !== customerId) throw new ForbiddenException('Not your order');
     if (o.paid) return { ref: o.momoRef, status: 'already_paid' };
+    if (o.status === OrderStatus.CANCELLED) throw new BadRequestException('ORDER_CANCELLED');
     const chargePhone = phone?.trim() || o.customer?.phone;
     if (!chargePhone) throw new BadRequestException('NO_PHONE_NUMBER');
     try {
@@ -385,10 +387,11 @@ export class OrdersService {
     try {
       const res = await this.eversendPayments.getCollectionStatus(ref);
       if (res.status === 'successful') {
-        const claimed = await this.prisma.order.updateMany({
-          where: { id: orderId, paid: false } as any, data: { paid: true } as any,
-        });
-        if (claimed.count === 1) await this.notifyOrderPlaced(orderId);
+        const outcome = await settleOrderPayment(this.prisma, orderId);
+        if (outcome === 'paid') await this.notifyOrderPlaced(orderId);
+        if ((order as any).status === OrderStatus.CANCELLED || outcome === 'refunded') {
+          return { paid: false, status: 'refunded' };
+        }
         return { paid: true, status: res.status };
       }
       return { paid: false, status: res.status };
@@ -469,10 +472,11 @@ export class OrdersService {
   }
 
   async updateStatus(id: string, status: OrderStatus) {
-    if (status !== OrderStatus.CANCELLED) {
-      const cur: any = await this.prisma.order.findUnique({ where: { id }, select: { paid: true, paymentMethod: true } as any });
-      if (cur && cur.paymentMethod === 'MOBILE_MONEY' && !cur.paid) throw new BadRequestException('ORDER_NOT_PAID');
-    }
+    // Every cancellation, including a merchant rejecting an order, has to
+    // refund: never just write the status.
+    if (status === OrderStatus.CANCELLED) return this.cancelOrder(id);
+    const cur: any = await this.prisma.order.findUnique({ where: { id }, select: { paid: true, paymentMethod: true } as any });
+    if (cur && cur.paymentMethod === 'MOBILE_MONEY' && !cur.paid) throw new BadRequestException('ORDER_NOT_PAID');
     const order = await this.prisma.order.update({
       where: { id },
       data: { status, updatedAt: new Date() },
@@ -570,16 +574,28 @@ export class OrdersService {
     if (!['PENDING', 'CONFIRMED'].includes(order.status)) {
       throw new BadRequestException('ORDER_CAN_NO_LONGER_BE_CANCELLED');
     }
+    // A mobile-money payment can succeed before anything has asked Eversend.
+    // If Eversend cannot be reached, the reconcile sweep refunds it later.
+    const momoRef = (order as any).momoRef;
+    if (!(order as any).paid && order.paymentMethod === 'MOBILE_MONEY' && momoRef) {
+      try {
+        const res = await this.eversendPayments.getCollectionStatus(momoRef);
+        if (res.status === 'successful') await settleOrderPayment(this.prisma, id);
+      } catch { /* left to the sweep */ }
+    }
     const result = await this.prisma.$transaction(async tx => {
-      if ((order as any).paid && order.paymentMethod === 'WALLET') {
-        const wallet = await tx.wallet.findUnique({ where: { userId: order.customerId } });
-        if (!wallet) throw new BadRequestException('WALLET_NOT_FOUND');
-        const updatedWallet = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: order.total } } });
-        await tx.walletTransaction.create({ data: { walletId: wallet.id, amount: order.total, balanceBefore: wallet.balance, balanceAfter: updatedWallet.balance, reference: 'ORDER_CANCEL:' + order.id, description: 'Refund — cancelled order', status: 'COMPLETED' } as any });
-        // The service charge paid on this order goes back with it.
-        await refundServiceChargeShare(tx, { walletId: wallet.id, reference: order.id, refundedPrice: order.total });
+      // Claim first: only one caller can cancel, and the row stays locked
+      // while we read whether it was paid.
+      const claimed = await tx.order.updateMany({
+        where: { id, status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED] } },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      if (claimed.count !== 1) throw new BadRequestException('ORDER_CAN_NO_LONGER_BE_CANCELLED');
+      const current: any = await tx.order.findUnique({ where: { id } });
+      if (current.paid && ['WALLET', 'MOBILE_MONEY'].includes(current.paymentMethod)) {
+        await creditCancelledOrder(tx, current);
       }
-      return tx.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED, paid: false, updatedAt: new Date() } as any, include: { items: { include: { product: true } }, customer: true, market: true, merchant: true } });
+      return tx.order.update({ where: { id }, data: { paid: false, updatedAt: new Date() } as any, include: { items: { include: { product: true } }, customer: true, market: true, merchant: true } });
     });
     await this.promoCodes.cancelReservation(undefined, id).catch(() => {});
     await this.notifyAdmins('order:status', { orderId: id, status: OrderStatus.CANCELLED });

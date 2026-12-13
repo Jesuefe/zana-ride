@@ -13,7 +13,7 @@ import { useLang } from '../lib/LangContext';
 type Kind = 'ride' | 'order' | 'delivery';
 type Req = { kind: Kind; id: string; amount: number; phone?: string; driverName?: string | null };
 const BASE_PATH: Record<Kind, string> = { ride: '/rides', order: '/orders', delivery: '/deliveries' };
-type Stage = 'form' | 'otp' | 'waiting' | 'paid' | 'failed';
+type Stage = 'form' | 'otp' | 'waiting' | 'paid' | 'failed' | 'refunded';
 const PUBLIC = ['/login', '/signup', '/verify', '/onboarding', '/login-code', '/forgot-password'];
 
 export default function PaymentRequestHost() {
@@ -82,6 +82,7 @@ export default function PaymentRequestHost() {
         const r = await api.get<{ paid?: boolean; status?: string }>(url);
         if (r.paid || r.status === 'confirmed') { stopPoll(); setStage('paid'); }
         else if (r.status === 'failed') { stopPoll(); setStage('failed'); }
+        else if (r.status === 'refunded') { stopPoll(); setStage('refunded'); }
       } catch { /* keep polling */ }
       if (n > 60) { stopPoll(); setStage('failed'); setError(t('We could not confirm the payment. If you approved it, it will still be recorded.')); }
     }, 3000);
@@ -154,6 +155,13 @@ export default function PaymentRequestHost() {
             <CheckCircle2 size={44} className="mx-auto mb-3 text-zana-success" />
             <p className="text-lg font-black text-gray-900">{t('Payment received')}</p>
             <p className="mt-1 text-sm text-gray-500">{req.kind === 'ride' ? t('Thank you for riding with Zana.') : t('Thank you! Your order is confirmed.')}</p>
+            <button onClick={close} className="mt-5 w-full rounded-2xl bg-zana-primary py-3.5 font-black text-white">{t('Done')}</button>
+          </div>
+        )}
+        {stage === 'refunded' && (
+          <div className="py-4 text-center">
+            <p className="text-lg font-black text-gray-900">{t('Order cancelled')}</p>
+            <p className="mt-1 text-sm text-gray-500">{t('Your payment is now in your Zana wallet.')}</p>
             <button onClick={close} className="mt-5 w-full rounded-2xl bg-zana-primary py-3.5 font-black text-white">{t('Done')}</button>
           </div>
         )}

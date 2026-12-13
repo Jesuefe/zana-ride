@@ -488,6 +488,7 @@ Object.assign(UI, {
   'Package delivery requests': { en: 'Package delivery requests', fr: 'Demandes de livraison de colis', rw: 'Ubusabe bwo kugeza ibintu' },
   'Rides and deliveries': { en: 'Rides and deliveries', fr: 'Courses et livraisons', rw: 'Ingendo no kugeza ibintu' },
   'Slide to accept ride': { en: 'Slide to accept ride', fr: 'Glissez pour accepter la course', rw: 'Kurura wemere urugendo' },
+  'Someone else already took this delivery.': { en: 'Someone else already took this delivery.', fr: 'Un autre chauffeur a déjà accepté cette livraison.', rw: 'Undi mushoferi yamaze kwemera iyi kohereza.' },
   'Accepting…': { en: 'Accepting…', fr: 'Acceptation…', rw: 'Turabyemera…' },
   'Accepted!': { en: 'Accepted!', fr: 'Acceptée !', rw: 'Byemejwe!' },
   'Could not go offline. Check your connection.': { en: 'Could not go offline. Check your connection.', fr: 'Impossible de se déconnecter. Vérifiez votre connexion.', rw: 'Ntibyashobotse kuva kumurongo. Reba umurongo wa internet.' },

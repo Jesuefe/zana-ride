@@ -38,8 +38,8 @@ export default function ZanaSplash({ onDone, variant = 'customer' }: ZanaSplashP
       const done = setTimeout(() => onDone?.(), 450);
       return () => clearTimeout(done);
     }
-    const out = setTimeout(() => setLeaving(true), 3000);
-    const done = setTimeout(() => onDone?.(), 3480);
+    const out = setTimeout(() => setLeaving(true), 1400);
+    const done = setTimeout(() => onDone?.(), 1880);
     return () => { clearTimeout(out); clearTimeout(done); };
   }, [onDone]);
 

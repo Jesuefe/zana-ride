@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.PowerManager;
+import android.webkit.JavascriptInterface;
 import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
@@ -25,6 +27,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         handleCallIntent(getIntent(), true);
         askFullScreenCallPermissionOnce();
+        getBridge().getWebView().addJavascriptInterface(new ZanaNative(), "ZanaNative");
 
         // No scrollbars or edge-glow in the WebView; content still scrolls.
         getBridge().getWebView().setVerticalScrollBarEnabled(false);
@@ -40,6 +43,66 @@ public class MainActivity extends BridgeActivity {
                 runOnUiThread(() -> request.grant(request.getResources()));
             }
         });
+    }
+
+
+    // Online/background support, called from the web app (window.ZanaNative).
+    private volatile boolean driverOnline = false;
+
+    public class ZanaNative {
+        @JavascriptInterface
+        public void setOnline(boolean online) {
+            driverOnline = online;
+            try {
+                Intent svc = new Intent(MainActivity.this, ZanaOnlineService.class);
+                if (online) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc); else startService(svc);
+                } else {
+                    svc.setAction(ZanaOnlineService.ACTION_STOP);
+                    startService(svc);
+                }
+            } catch (Exception ignored) { }
+        }
+
+        // A new request arrived while the app is in the background: show it.
+        @JavascriptInterface
+        public void bringToFront() {
+            try {
+                Intent i = new Intent(MainActivity.this, MainActivity.class);
+                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(i);
+            } catch (Exception ignored) { }
+        }
+
+        // Asks (once each) for display-over-apps and for exemption from battery saving.
+        @JavascriptInterface
+        public void ensureBackgroundSetup() {
+            runOnUiThread(() -> {
+                try {
+                    SharedPreferences sp = getSharedPreferences("zana_prefs", MODE_PRIVATE);
+                    if (!Settings.canDrawOverlays(MainActivity.this) && !sp.getBoolean("overlay_asked", false)) {
+                        sp.edit().putBoolean("overlay_asked", true).apply();
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                        return;
+                    }
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()) && !sp.getBoolean("battery_asked", false)) {
+                        sp.edit().putBoolean("battery_asked", true).apply();
+                        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                    }
+                } catch (Exception ignored) { }
+            });
+        }
+    }
+
+    // Keep the web app's timers and socket running while a driver is online
+    // and the screen is off or another app is in front.
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (driverOnline) {
+            try { getBridge().getWebView().resumeTimers(); } catch (Exception ignored) { }
+        }
     }
 
     // Android 14+ can switch off the full-screen call screen for apps not installed
