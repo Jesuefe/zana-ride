@@ -57,6 +57,7 @@ export default function BrandedMap({
   navigationDestination,
   onRouteDeviation,
   onMapClick,
+  arrived,
 }: {
   origin?: LatLng;
   destination?: LatLng;
@@ -75,6 +76,8 @@ export default function BrandedMap({
   navigationDestination?: LatLng | null;
   onRouteDeviation?: (info: { offRoute: boolean; distanceMeters: number } | null) => void;
   onMapClick?: (coords: LatLng) => void;
+  /** Driver reached the pickup: the pickup pin drops and pulses. */
+  arrived?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -85,6 +88,8 @@ export default function BrandedMap({
   const driverHeadingRef = useRef(0);
   const driverAnimRef = useRef<number | null>(null);
   const driverFixAtRef = useRef(0);
+  const routeDrawRef = useRef<number | null>(null);
+  const drawnRouteKeyRef = useRef('');
   const vehicleRef = useRef(vehicleType);
   vehicleRef.current = vehicleType;
   const originMarkerRef = useRef<any>(null);
@@ -227,10 +232,31 @@ export default function BrandedMap({
       if (!route?.path?.length) throw new Error('Google returned no road route');
 
       routePolylinesRef.current.forEach(line => line.setMap(null));
-      routePolylinesRef.current = route.createPolylines({
-        polylineOptions: { strokeColor: '#00A082', strokeWeight: 5, strokeOpacity: 0.92 },
-      });
-      routePolylinesRef.current.forEach(line => line.setMap(map));
+      if (routeDrawRef.current) cancelAnimationFrame(routeDrawRef.current);
+      const routeKey = `${routeOrigin.lat.toFixed(4)},${routeOrigin.lng.toFixed(4)}>${routeDestination.lat.toFixed(4)},${routeDestination.lng.toFixed(4)}`;
+      const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const fullPath = route.path.map((p: any) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
+      if (!reduced && drawnRouteKeyRef.current !== routeKey && fullPath.length > 3 && !navStart) {
+        // First time this trip's route appears: it draws itself from pickup to destination.
+        drawnRouteKeyRef.current = routeKey;
+        const line = new G.Polyline({ map, path: [fullPath[0]], strokeColor: '#00A082', strokeWeight: 5, strokeOpacity: 0.92 });
+        routePolylinesRef.current = [line];
+        const t0 = performance.now();
+        const total = 1100;
+        const tick = (now: number) => {
+          const k = Math.min(1, (now - t0) / total);
+          const eased = 1 - Math.pow(1 - k, 3);
+          line.setPath(fullPath.slice(0, Math.max(2, Math.ceil(eased * fullPath.length))));
+          routeDrawRef.current = k < 1 ? requestAnimationFrame(tick) : null;
+        };
+        routeDrawRef.current = requestAnimationFrame(tick);
+      } else {
+        drawnRouteKeyRef.current = routeKey;
+        routePolylinesRef.current = route.createPolylines({
+          polylineOptions: { strokeColor: '#00A082', strokeWeight: 5, strokeOpacity: 0.92 },
+        });
+        routePolylinesRef.current.forEach(line => line.setMap(map));
+      }
 
       // Store Google Maps LatLng objects because route-deviation checks use
       // lat()/lng() accessors.
@@ -352,6 +378,17 @@ export default function BrandedMap({
   }, [driverPosition?.lat, driverPosition?.lng, onRouteDeviation]);
 
   useEffect(() => () => { if (driverAnimRef.current) cancelAnimationFrame(driverAnimRef.current); }, []);
+
+  // Arrival: drop + pulse the pickup pin once when the driver arrives.
+  useEffect(() => {
+    if (!arrived) return;
+    const el: HTMLElement | undefined = originMarkerRef.current?.content;
+    if (!el || !el.classList) return;
+    el.style.position = 'relative';
+    el.classList.remove('zm-pin-arrived');
+    void el.offsetWidth;
+    el.classList.add('zm-pin-arrived');
+  }, [arrived]);
 
   // Nearby driver markers (search screen)
   useEffect(() => {
