@@ -24,21 +24,9 @@ function distanceToRouteMeters(point: LatLng, path: any[]) {
   return Math.round(minDistance);
 }
 
-// Top-down vehicle icons that point "up"; the wrapper is rotated to the heading.
-const BIKE_SVG = `<svg viewBox="0 0 40 64" width="30" height="48" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))">
-  <rect x="17.5" y="2" width="5" height="14" rx="2.5" fill="#1f2937"/>
-  <rect x="17.5" y="48" width="5" height="14" rx="2.5" fill="#1f2937"/>
-  <path d="M14 16h12l2 10-2 18H14l-2-18z" fill="#00A082" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
-  <rect x="8" y="17" width="24" height="3.5" rx="1.75" fill="#1f2937"/>
-  <circle cx="20" cy="30" r="5" fill="#fff"/>
-  <circle cx="20" cy="30" r="3" fill="#FFC244"/>
-  <rect x="16" y="40" width="8" height="6" rx="2" fill="#fff" opacity=".9"/>
-</svg>`;
-const CAR_SVG = `<svg viewBox="0 0 40 64" width="30" height="48" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))">
-  <rect x="6" y="4" width="28" height="56" rx="12" fill="#00A082" stroke="#fff" stroke-width="2"/>
-  <rect x="11" y="15" width="18" height="10" rx="3" fill="#d9f3ee"/>
-  <rect x="11" y="42" width="18" height="8" rx="3" fill="#d9f3ee"/>
-</svg>`;
+// Top-down vehicle artwork (points up); the wrapper is rotated to the heading.
+const BIKE_SVG = `<img src="/vehicles/bike.png" alt="" draggable="false" style="height:58px;width:auto;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))"/>`;
+const CAR_SVG = `<img src="/vehicles/car.png" alt="" draggable="false" style="height:62px;width:auto;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))"/>`;
 
 function headingDegrees(a: LatLng, b: LatLng) {
   const toRad = Math.PI / 180;
@@ -133,11 +121,11 @@ export default function BrandedMap({
   const buildDriverEl = () => {
     const wrap = document.createElement('div');
     wrap.id = 'cust-driver-dot';
-    wrap.style.cssText = 'position:relative;width:48px;height:48px;display:flex;align-items:center;justify-content:center';
+    wrap.style.cssText = 'position:relative;width:64px;height:64px;display:flex;align-items:center;justify-content:center';
     const rot = document.createElement('div');
     rot.style.cssText = `transition:transform .4s linear;transform:rotate(${driverHeadingRef.current}deg);will-change:transform;line-height:0`;
     rot.innerHTML = vehicleRef.current?.toUpperCase() === 'BIKE' ? BIKE_SVG : CAR_SVG;
-    wrap.innerHTML = '<div style="position:absolute;inset:4px;border-radius:50%;background:#00A082;opacity:.18;animation:zpulse 2s infinite"></div>';
+    wrap.innerHTML = '<div style="position:absolute;inset:8px;border-radius:50%;background:#00A082;opacity:.18;animation:zpulse 2s infinite"></div>';
     wrap.appendChild(rot);
     driverRotRef.current = rot;
     return wrap;
