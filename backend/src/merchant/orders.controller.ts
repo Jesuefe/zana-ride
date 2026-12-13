@@ -40,6 +40,11 @@ export class CustomerOrdersController {
     return this.ordersService.validatePromoCode(user.sub, body.code, body.merchantId, body.marketId, Number(body.amount), Number(body.deliveryFee));
   }
 
+  @Post('quote')
+  quote(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    return this.ordersService.quote(user.sub, body);
+  }
+
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() body: any) {
     return this.ordersService.create(user.sub, body);

@@ -1089,6 +1089,7 @@ export class AdminService {
           items: { select: { id: true, productId: true, quantity: true, price: true, status: true, refundedAmount: true, actualPurchasePrice: true } },
           merchantSettlement: { select: { id: true, status: true, merchantNet: true, commissionAmount: true } },
           agentSettlement: { select: { id: true, status: true, agentEarning: true, zanaEarning: true } },
+          packagingLines: { select: { lineTotal: true } },
         },
         orderBy: { createdAt: 'asc' },
       }),
@@ -1141,7 +1142,8 @@ export class AdminService {
         deliveryNotIncurred &&
         deliveryFee > 0 &&
         recordedTotal > effectiveItems;
-      const expectedTotal = effectiveItems + (deliveryFeeRefundRequired ? 0 : deliveryFee);
+      const packaging = ((order as any).packagingLines ?? []).reduce((sum: number, line: any) => sum + line.lineTotal, 0);
+      const expectedTotal = effectiveItems + packaging + (deliveryFeeRefundRequired ? 0 : deliveryFee);
       const variance = recordedTotal - expectedTotal;
       const missingMerchantSettlement = !!order.merchantId && !order.merchantSettlement;
       const missingAgentSettlement = !!order.agentId && !order.agentSettlement;

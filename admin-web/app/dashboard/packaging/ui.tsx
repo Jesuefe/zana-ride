@@ -7,7 +7,7 @@ export const input = 'w-full rounded-xl border border-slate-200 bg-white px-3 py
 export const primary = 'rounded-xl bg-[#008F77] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40';
 export const secondary = 'rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40';
 
-export type Access = { catalogue: boolean; price: boolean; stock: boolean; fulfil: boolean; type: boolean };
+export type Access = { catalogue: boolean; price: boolean; stock: boolean; fulfil: boolean; type: boolean; refund: boolean };
 
 export function accessFor(me: { role: string; accessRole?: string }): Access {
   const admin = me.role === 'ADMIN';
@@ -15,6 +15,7 @@ export function accessFor(me: { role: string; accessRole?: string }): Access {
   return {
     catalogue: admin || role === 'INVENTORY_MANAGER',
     price: admin || role === 'FINANCE',
+    refund: admin || role === 'FINANCE',
     stock: admin || role === 'INVENTORY_MANAGER',
     fulfil: admin || role === 'OPERATIONS',
     type: admin,

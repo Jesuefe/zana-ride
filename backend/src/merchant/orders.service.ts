@@ -1,8 +1,12 @@
 import { bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
-import { debitWalletForPurchase, refundServiceChargeShare } from '../wallet/service-charge.util';
+import { debitWalletForPurchase } from '../wallet/service-charge.util';
+import { creditCancelledOrder, settleOrderPayment } from '../wallet/order-refund.util';
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { getMarketPayoutCost, spreadCostAcrossLines } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
+import { planPackaging, releasePackaging, reservePackaging } from '../packaging/packaging-checkout';
+
+const PACKAGING_SHOWN = { select: { name: true, quantity: true, lineTotal: true } } as const;
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -28,6 +32,24 @@ import { OrderStatus } from '@prisma/client';
 import { DeliveriesService } from '../deliveries/deliveries.service';
 import { FinanceService } from '../finance/finance.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
+
+type OrderInput = {
+  merchantId?: string;
+  marketId?: string;
+  promotionId?: string;
+  items: { productId: string; quantity: number }[];
+  dropoffAddress?: string;
+  dropoffLat?: number;
+  dropoffLng?: number;
+  locationCode?: string;
+  receiverPhone?: string;
+  note?: string;
+  paymentMethod?: 'WALLET' | 'MOBILE_MONEY' | 'CASH';
+  deliveryFee?: number;
+  promoCode?: string;
+  packagingOptions?: string[];
+  expectedTotal?: number;
+};
 
 @Injectable()
 export class OrdersService {
@@ -76,21 +98,25 @@ export class OrdersService {
     return { code: result.promo.code, discountAmount: result.discountAmount, originalAmount: result.originalAmount, payableAmount: result.payableAmount };
   }
 
-  async create(customerId: string, data: {
-    merchantId?: string;
-    marketId?: string;
-    promotionId?: string;
-    items: { productId: string; quantity: number }[];
-    dropoffAddress?: string;
-    dropoffLat?: number;
-    dropoffLng?: number;
-    locationCode?: string;
-    receiverPhone?: string;
-    note?: string;
-    paymentMethod?: 'WALLET' | 'MOBILE_MONEY' | 'CASH';
-    deliveryFee?: number;
-    promoCode?: string;
-  }) {
+  /** The exact amounts create() would charge, for showing before the customer pays. */
+  async quote(customerId: string, data: OrderInput) {
+    const priced = await this.price(customerId, data);
+    return {
+      itemsTotal: priced.total,
+      deliveryFee: priced.deliveryFee,
+      promoDiscount: priced.promoDiscount,
+      packaging: {
+        enabled: priced.packaging.enabled,
+        total: priced.packaging.total,
+        lines: priced.packaging.lines.map(({ packagingId, name, quantity, unitPrice, lineTotal, mandatory }) =>
+          ({ packagingId, name, quantity, unitPrice, lineTotal, mandatory })),
+        optional: priced.packaging.optional,
+      },
+      total: priced.grandTotal,
+    };
+  }
+
+  private async price(customerId: string, data: OrderInput) {
     // Validate all products exist, are approved, and belong to the merchant.
     if (!data.merchantId && !data.marketId) {
       throw new BadRequestException('MERCHANT_OR_MARKET_REQUIRED');
@@ -206,7 +232,25 @@ export class OrdersService {
       ? await this.promoCodes.validate(customerId, data.promoCode, (await this.prisma.promoCode.findUnique({ where: { code: String(data.promoCode).trim().toUpperCase() }, select: { serviceScope: true } }))?.serviceScope === 'DELIVERIES' ? 'DELIVERIES' : serviceScope, promoBase)
       : null;
     const promoDiscount = promo?.discountAmount ?? 0;
-    const grandTotal = Math.max(0, originalGrandTotal - promoDiscount);
+    // Promo codes never discount packaging, so it is added after the discount.
+    const packaging = data.merchantId
+      ? await planPackaging(this.prisma, data.merchantId, data.items, data.packagingOptions)
+      : { enabled: false, lines: [], optional: [], total: 0 };
+    const grandTotal = Math.max(0, originalGrandTotal - promoDiscount) + packaging.total;
+    return {
+      merchantCategory, products, itemPriceOverrides, total, prepMinutes, sellerName,
+      deliveryFee, promo, promoDiscount, packaging, grandTotal,
+    };
+  }
+
+  async create(customerId: string, data: OrderInput) {
+    const {
+      products, itemPriceOverrides, prepMinutes, sellerName, deliveryFee, promo, promoDiscount, packaging, grandTotal,
+    } = await this.price(customerId, data);
+    // Packaging is only charged on a total the customer has been shown.
+    if (data.expectedTotal !== undefined ? data.expectedTotal !== grandTotal : packaging.total > 0) {
+      throw new BadRequestException(`ORDER_TOTAL_CHANGED:${grandTotal}`);
+    }
     const paymentMethod = data.paymentMethod ?? 'WALLET';
 
     // Food, shop and gift orders are online-payment only.
@@ -266,6 +310,12 @@ export class OrdersService {
           payableAmount: promo.payableAmount, orderId: createdOrder.id,
         });
       }
+      if (packaging.lines.length) {
+        await tx.orderPackagingLine.createMany({
+          data: packaging.lines.map(line => ({ ...line, orderId: createdOrder.id })),
+        });
+        await reservePackaging(tx, data.merchantId!, createdOrder.id, packaging.lines);
+      }
       return createdOrder;
     }, { isolationLevel: 'Serializable' });
 
@@ -296,6 +346,7 @@ export class OrdersService {
             console.log(`[ORDER] ${trackingCode} waiting for the customer to confirm payment (code needed)`);
           } else {
             console.error('[ORDER] MoMo charge failed:', e?.message);
+            if (packaging.lines.length) await this.prisma.$transaction(tx => releasePackaging(tx, order.id));
             throw new BadRequestException('MOMO_CHARGE_FAILED');
           }
         }
@@ -358,6 +409,7 @@ export class OrdersService {
     if (!o) throw new NotFoundException('Order not found');
     if (o.customerId !== customerId) throw new ForbiddenException('Not your order');
     if (o.paid) return { ref: o.momoRef, status: 'already_paid' };
+    if (o.status === OrderStatus.CANCELLED) throw new BadRequestException('ORDER_CANCELLED');
     const chargePhone = phone?.trim() || o.customer?.phone;
     if (!chargePhone) throw new BadRequestException('NO_PHONE_NUMBER');
     try {
@@ -385,10 +437,11 @@ export class OrdersService {
     try {
       const res = await this.eversendPayments.getCollectionStatus(ref);
       if (res.status === 'successful') {
-        const claimed = await this.prisma.order.updateMany({
-          where: { id: orderId, paid: false } as any, data: { paid: true } as any,
-        });
-        if (claimed.count === 1) await this.notifyOrderPlaced(orderId);
+        const outcome = await settleOrderPayment(this.prisma, orderId);
+        if (outcome === 'paid') await this.notifyOrderPlaced(orderId);
+        if ((order as any).status === OrderStatus.CANCELLED || outcome === 'refunded') {
+          return { paid: false, status: 'refunded' };
+        }
         return { paid: true, status: res.status };
       }
       return { paid: false, status: res.status };
@@ -401,6 +454,7 @@ export class OrdersService {
     return this.prisma.order.findMany({
       where: { customerId },
       include: {
+        packagingLines: PACKAGING_SHOWN,
         items: { include: { product: true } },
         merchant: true,
         delivery: {
@@ -418,6 +472,7 @@ export class OrdersService {
       // An order paid by mobile money is not the merchant's until the payment is confirmed.
       where: { merchantId, NOT: { paymentMethod: 'MOBILE_MONEY', paid: false } } as any,
       include: {
+        packagingLines: PACKAGING_SHOWN,
         items: { include: { product: true } },
         customer: true,
         merchant: { select: { businessName: true, prepMinutes: true, deliveryMinutes: true } },
@@ -469,10 +524,11 @@ export class OrdersService {
   }
 
   async updateStatus(id: string, status: OrderStatus) {
-    if (status !== OrderStatus.CANCELLED) {
-      const cur: any = await this.prisma.order.findUnique({ where: { id }, select: { paid: true, paymentMethod: true } as any });
-      if (cur && cur.paymentMethod === 'MOBILE_MONEY' && !cur.paid) throw new BadRequestException('ORDER_NOT_PAID');
-    }
+    // Every cancellation, including a merchant rejecting an order, has to
+    // refund: never just write the status.
+    if (status === OrderStatus.CANCELLED) return this.cancelOrder(id);
+    const cur: any = await this.prisma.order.findUnique({ where: { id }, select: { paid: true, paymentMethod: true } as any });
+    if (cur && cur.paymentMethod === 'MOBILE_MONEY' && !cur.paid) throw new BadRequestException('ORDER_NOT_PAID');
     const order = await this.prisma.order.update({
       where: { id },
       data: { status, updatedAt: new Date() },
@@ -570,16 +626,29 @@ export class OrdersService {
     if (!['PENDING', 'CONFIRMED'].includes(order.status)) {
       throw new BadRequestException('ORDER_CAN_NO_LONGER_BE_CANCELLED');
     }
+    // A mobile-money payment can succeed before anything has asked Eversend.
+    // If Eversend cannot be reached, the reconcile sweep refunds it later.
+    const momoRef = (order as any).momoRef;
+    if (!(order as any).paid && order.paymentMethod === 'MOBILE_MONEY' && momoRef) {
+      try {
+        const res = await this.eversendPayments.getCollectionStatus(momoRef);
+        if (res.status === 'successful') await settleOrderPayment(this.prisma, id);
+      } catch { /* left to the sweep */ }
+    }
     const result = await this.prisma.$transaction(async tx => {
-      if ((order as any).paid && order.paymentMethod === 'WALLET') {
-        const wallet = await tx.wallet.findUnique({ where: { userId: order.customerId } });
-        if (!wallet) throw new BadRequestException('WALLET_NOT_FOUND');
-        const updatedWallet = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: order.total } } });
-        await tx.walletTransaction.create({ data: { walletId: wallet.id, amount: order.total, balanceBefore: wallet.balance, balanceAfter: updatedWallet.balance, reference: 'ORDER_CANCEL:' + order.id, description: 'Refund — cancelled order', status: 'COMPLETED' } as any });
-        // The service charge paid on this order goes back with it.
-        await refundServiceChargeShare(tx, { walletId: wallet.id, reference: order.id, refundedPrice: order.total });
+      // Claim first: only one caller can cancel, and the row stays locked
+      // while we read whether it was paid.
+      const claimed = await tx.order.updateMany({
+        where: { id, status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED] } },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      if (claimed.count !== 1) throw new BadRequestException('ORDER_CAN_NO_LONGER_BE_CANCELLED');
+      const current: any = await tx.order.findUnique({ where: { id } });
+      if (current.paid && ['WALLET', 'MOBILE_MONEY'].includes(current.paymentMethod)) {
+        await creditCancelledOrder(tx, current);
       }
-      return tx.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED, paid: false, updatedAt: new Date() } as any, include: { items: { include: { product: true } }, customer: true, market: true, merchant: true } });
+      if (current.merchantId) await releasePackaging(tx, id);
+      return tx.order.update({ where: { id }, data: { paid: false, updatedAt: new Date() } as any, include: { items: { include: { product: true } }, customer: true, market: true, merchant: true } });
     });
     await this.promoCodes.cancelReservation(undefined, id).catch(() => {});
     await this.notifyAdmins('order:status', { orderId: id, status: OrderStatus.CANCELLED });
@@ -647,12 +716,16 @@ export class OrdersService {
   async merchantStats(merchantId: string) {
     const orders = await this.prisma.order.findMany({
       where: { merchantId },
-      select: { status: true, total: true, deliveryFee: true, createdAt: true } as any,
+      select: {
+        status: true, total: true, deliveryFee: true, createdAt: true,
+        packagingLines: { where: { owner: 'ZANA' }, select: { lineTotal: true } },
+      } as any,
     });
 
     const delivered = orders.filter((o: any) => o.status === 'DELIVERED');
-    // The merchant keeps the goods value; the delivery fee is Zana's.
-    const goodsValue = (o: any) => (o.total ?? 0) - (o.deliveryFee ?? 0);
+    // The merchant keeps the goods value; the delivery fee and Zana's packaging are Zana's.
+    const goodsValue = (o: any) => (o.total ?? 0) - (o.deliveryFee ?? 0)
+      - (o.packagingLines ?? []).reduce((s: number, line: any) => s + line.lineTotal, 0);
 
     const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
     const startOfWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);

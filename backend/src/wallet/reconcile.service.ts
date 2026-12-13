@@ -5,6 +5,8 @@ import { EversendPaymentAdapter } from './eversend-payment.adapter';
 import { EversendService } from './eversend.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
+import { settleOrderPayment } from './order-refund.util';
+import { releaseUnpaidPackaging } from '../packaging/packaging-checkout';
 
 /**
  * Money reconciliation without webhooks.
@@ -50,6 +52,7 @@ export class ReconcileService {
       this.settleTopUps(),
       this.settleOrders(),
       this.settleDeliveries(),
+      releaseUnpaidPackaging(this.prisma).catch((e) => this.logger.error(`Packaging release failed: ${e?.message}`)),
     ]);
   }
 
@@ -194,9 +197,9 @@ export class ReconcileService {
         const res = await this.eversendPayments.getCollectionStatus((order as any).momoRef);
         if ((res?.status ?? '').toLowerCase() !== 'successful') continue;
 
-        await this.prisma.order.update({
-          where: { id: order.id }, data: { paid: true } as any,
-        });
+        const outcome = await settleOrderPayment(this.prisma, order.id);
+        if (outcome === 'refunded') this.logger.log(`Order ${order.id} paid after cancellation: refunded to wallet`);
+        if (outcome !== 'paid') continue;
         this.gateway.sendToUser(order.customerId, 'payment:confirmed', {
           orderId: order.id,
         });

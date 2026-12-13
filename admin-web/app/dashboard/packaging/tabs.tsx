@@ -281,17 +281,18 @@ export function Merchants({ merchants, access, reload }: Props & { merchants: an
   return (
     <div className="space-y-4">
       {form}
-      <Table head={['Merchant', 'Registered as', 'Packaging type', 'Setup', '']} empty="No merchants yet.">
+      <Table head={['Merchant', 'Registered as', 'Packaging type', 'Setup', 'Charging', '']} empty="No merchants yet.">
         {merchants.map((merchant) => (
           <tr key={merchant.id} className="border-t border-slate-100">
             <td className="px-4 py-3 font-semibold">{merchant.businessName}<p className="text-xs font-normal text-slate-400">{merchant.status}</p></td>
             <td className="px-4 py-3">{merchant.category}</td>
             <td className="px-4 py-3">{merchant.businessType ? (merchant.businessType === 'RESTAURANT' ? 'Restaurant' : 'Retail') : badge('Not confirmed', 'amber')}</td>
             <td className="px-4 py-3">{merchant.setup.configured ? badge('Ready', 'green') : badge('Incomplete', 'grey')}</td>
+            <td className="px-4 py-3">{merchant.charging ? badge('On', 'green') : badge('Off', 'grey')}</td>
             <td className="px-4 py-3 text-right">
               {access.type && <button className={secondary} onClick={() => setOpen({
                 title: `Packaging type of ${merchant.businessName}`,
-                note: 'Restaurants get packaging from Zana and Zana keeps the charge. Retail stores supply their own and keep it.',
+                note: 'Restaurants get packaging from Zana and Zana keeps the charge. Retail stores supply their own and keep it. A retail store cannot take orders until its packaging is set up.',
                 fields: [{
                   name: 'businessType', label: 'Type', type: 'select',
                   value: merchant.businessType ?? merchant.suggestedBusinessType,
@@ -299,10 +300,60 @@ export function Merchants({ merchants, access, reload }: Props & { merchants: an
                 }],
                 submit: (v) => api.patch(`/admin/merchants/${merchant.id}/business-type`, v),
               })}>{merchant.businessType ? 'Change' : 'Confirm'}</button>}
+              {access.type && merchant.businessType && <button className={`${merchant.charging ? secondary : primary} ml-2`} onClick={() => setOpen({
+                title: `${merchant.charging ? 'Stop' : 'Start'} charging customers at ${merchant.businessName}`,
+                note: merchant.charging
+                  ? 'New orders will no longer include packaging.'
+                  : 'New orders will include packaging in the total the customer pays.',
+                fields: [{ name: 'enabled', label: merchant.charging ? 'Yes, stop charging' : 'Yes, start charging', type: 'checkbox' }],
+                submit: async (v) => {
+                  if (v.enabled) await api.patch(`/admin/merchants/${merchant.id}/packaging-checkout`, { enabled: !merchant.charging });
+                },
+              })}>{merchant.charging ? 'Stop charging' : 'Start charging'}</button>}
             </td>
           </tr>
         ))}
       </Table>
+    </div>
+  );
+}
+
+export function Money({ data, access, reload }: Props & { data: { report: any[]; transactions: any[] } }) {
+  const { form, setOpen } = useForm(reload);
+  return (
+    <div className="space-y-4">
+    {form}
+    <Table head={['Merchant', 'Zana sales', 'Zana cost', 'Zana margin', "Store's own sales"]} empty="No delivered orders with packaging yet.">
+      {data.report.map((row) => (
+        <tr key={row.merchantId} className="border-t border-slate-100">
+          <td className="px-4 py-3 font-semibold">{row.businessName}</td>
+          <td className="px-4 py-3">{money(row.zanaSales)}</td><td className="px-4 py-3">{money(row.zanaCost)}</td>
+          <td className="px-4 py-3">{money(row.zanaMargin)}</td><td className="px-4 py-3">{money(row.merchantSales)}</td>
+        </tr>
+      ))}
+    </Table>
+    <h2 className="font-bold text-slate-900">Packaging charges on delivered orders</h2>
+    <Table head={['Date', 'Merchant', 'Packaging', 'Amount', 'Kept by', '']} empty="No charges yet.">
+      {data.transactions.map((row) => (
+        <tr key={row.lineId} className="border-t border-slate-100">
+          <td className="px-4 py-3">{new Date(row.createdAt).toLocaleDateString()}</td>
+          <td className="px-4 py-3 font-semibold">{row.businessName}<p className="text-xs font-normal text-slate-400">Order {row.orderId.slice(0, 8)}</p></td>
+          <td className="px-4 py-3">{row.name} ×{row.quantity}</td>
+          <td className="px-4 py-3">{money(row.amount)}</td>
+          <td className="px-4 py-3">{row.beneficiary === 'ZANA' ? 'Zana' : 'Store'}</td>
+          <td className="px-4 py-3 text-right">
+            {row.refunded ? badge('Refunded', 'grey') : access.refund && <button className={secondary} onClick={() => setOpen({
+              title: `Refund ${money(row.amount)} to the customer`,
+              note: row.beneficiary === 'ZANA'
+                ? 'The amount goes to the customer’s Zana wallet. This cannot be undone.'
+                : 'The amount moves from the store’s wallet to the customer’s Zana wallet. This cannot be undone.',
+              fields: [{ name: 'reason', label: 'Reason', type: 'text' }],
+              submit: (v) => api.post(`/admin/packaging/lines/${row.lineId}/refund`, v),
+            })}>Refund</button>}
+          </td>
+        </tr>
+      ))}
+    </Table>
     </div>
   );
 }

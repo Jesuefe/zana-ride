@@ -75,6 +75,21 @@ export class AdminPackagingController {
   merchants() {
     return this.packaging.listMerchants();
   }
+
+  @Get('report')
+  report() {
+    return this.packaging.report();
+  }
+
+  @Get('transactions')
+  transactions() {
+    return this.packaging.transactions();
+  }
+
+  @Post('lines/:id/refund')
+  refund(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: unknown) {
+    return this.packaging.refundLine(user.sub, id, body);
+  }
 }
 
 // A restaurant's own stock of Zana packaging and its requests for more.
@@ -205,6 +220,11 @@ export class AdminPackagingStockController {
 @Roles('ADMIN')
 export class AdminBusinessTypeController {
   constructor(private packaging: PackagingService) {}
+
+  @Patch(':id/packaging-checkout')
+  charging(@CurrentUser() admin: JwtPayload, @Param('id') id: string, @Body() body: unknown) {
+    return this.packaging.setCharging(admin.sub, id, body);
+  }
 
   @Patch(':id/business-type')
   confirm(@CurrentUser() admin: JwtPayload, @Param('id') id: string, @Body() body: unknown) {

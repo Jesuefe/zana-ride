@@ -103,15 +103,15 @@ export class PackagingStockService {
       const onHand = item.stock.find((row) => row.locationKey === WAREHOUSE)?.onHand ?? 0;
       const empty = presets
         .filter((p) => p.packagingId === item.id && !item.stock.some((row) => row.merchantId === p.merchantId))
-        .map((p) => ({ merchantId: p.merchantId, businessName: p.merchant.businessName, onHand: 0, minLevel: 0, targetLevel: 0, low: false }));
+        .map((p) => ({ merchantId: p.merchantId, businessName: p.merchant.businessName, onHand: 0, reserved: 0, minLevel: 0, targetLevel: 0, low: false }));
       return {
         id: item.id, name: item.name, sku: item.sku, unit: item.unit, active: item.active,
         onHand, minStock: item.minStock, low: isLow(onHand, item.minStock),
         restaurants: item.stock
           .filter((row) => row.merchant)
           .map((row) => ({
-            merchantId: row.merchantId!, businessName: row.merchant!.businessName, onHand: row.onHand,
-            minLevel: row.minLevel, targetLevel: row.targetLevel, low: isLow(row.onHand, row.minLevel),
+            merchantId: row.merchantId!, businessName: row.merchant!.businessName, onHand: row.onHand, reserved: row.reserved,
+            minLevel: row.minLevel, targetLevel: row.targetLevel, low: isLow(row.onHand - row.reserved, row.minLevel),
           }))
           .concat(empty),
       };
@@ -228,12 +228,13 @@ export class PackagingStockService {
     return items.map((item) => {
       const row = stock.find((entry) => entry.packagingId === item.id);
       const onHand = row?.onHand ?? 0;
+      const reserved = row?.reserved ?? 0;
       const onTheWay = inbound.get(item.id) ?? 0;
       return {
-        ...item, preset: preset.has(item.id), onHand, onTheWay,
+        ...item, preset: preset.has(item.id), onHand, reserved, onTheWay,
         minLevel: row?.minLevel ?? 0, targetLevel: row?.targetLevel ?? 0,
-        canRequest: requestCap(row?.targetLevel ?? 0, onHand, onTheWay),
-        low: isLow(onHand, row?.minLevel ?? 0),
+        canRequest: requestCap(row?.targetLevel ?? 0, onHand - reserved, onTheWay),
+        low: isLow(onHand - reserved, row?.minLevel ?? 0),
       };
     });
   }
@@ -250,7 +251,7 @@ export class PackagingStockService {
     const inbound = await this.inbound(tx, merchantId);
     const over = items.filter((item) => {
       const row = stock.find((entry) => entry.packagingId === item.packagingId);
-      return item.quantity > requestCap(row?.targetLevel ?? 0, row?.onHand ?? 0, inbound.get(item.packagingId) ?? 0);
+      return item.quantity > requestCap(row?.targetLevel ?? 0, (row?.onHand ?? 0) - (row?.reserved ?? 0), inbound.get(item.packagingId) ?? 0);
     });
     if (over.length && !reason) throw new BadRequestException('OVER_CAP_REASON_REQUIRED');
     return over.length > 0;

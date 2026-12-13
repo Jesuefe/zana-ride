@@ -47,7 +47,9 @@ export default function PackagingPage() {
         </p>
       ) : (
         <>
-          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Customers are not charged for packaging yet. Set it up now so it is ready.</p>
+          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+            {overview.charging ? 'Customers are charged for this packaging on new orders.' : 'Customers are not charged for packaging yet. Set it up now so it is ready.'}
+          </p>
           {restaurant && (
             <div className="flex gap-2">
               {(['setup', 'stock'] as const).map((name) => (

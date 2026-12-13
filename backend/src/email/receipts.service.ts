@@ -211,6 +211,7 @@ export class ReceiptsService {
         merchant: { select: { businessName: true, businessAddress: true } },
         market: { select: { name: true, address: true } },
         items: { include: { product: { select: { name: true } } } },
+        packagingLines: { select: { name: true, quantity: true, lineTotal: true } },
         delivery: { select: { deliveredAt: true, dropoffAddress: true, pickupAddress: true, driver: { select: { plate: true, user: { select: { firstName: true } } } } } },
       },
     });
@@ -228,6 +229,9 @@ export class ReceiptsService {
         muted: refunded,
       };
     });
+    for (const line of o.packagingLines ?? []) {
+      breakdown.push({ label: `${line.quantity} × ${line.name}`, value: rwf(line.lineTotal) });
+    }
     if (o.deliveryFee) breakdown.push({ label: 'Delivery', value: rwf(o.deliveryFee) });
     if (o.promoDiscount) breakdown.push({ label: `Promo${o.promoCode ? ' ' + o.promoCode : ''}`, value: `−${rwf(o.promoDiscount)}` });
     const refundedTotal = items.reduce((s, i) => s + (i.refundedAmount ?? 0), 0);
