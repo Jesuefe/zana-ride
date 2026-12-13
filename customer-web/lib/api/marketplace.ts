@@ -9,9 +9,11 @@ export type MarketplaceProduct = {
 export type MarketplaceMerchant = {
   id: string; businessName: string; branch?: string;
   businessAddress?: string; businessLat?: number; businessLng?: number;
-  deliveryFee: number; distanceText: string; distKm: number; prepMinutes: number; deliveryMinutes: number;
+  deliveryFee: number; distanceText: string; distKm: number | null; prepMinutes: number; deliveryMinutes: number;
   etaMinutes?: number; prepTimeSource?: 'RECENT_ORDER_HISTORY' | 'MERCHANT_DEFAULT'; prepSampleCount?: number;
   averageRating?: number | null; reviewCount?: number;
+  deliveryFeeIsMinimum?: boolean; isOpenNow?: boolean; featured?: boolean; featuredRank?: number | null; locationVerified?: boolean;
+  logoUrl?: string | null; coverUrl?: string | null;
   products: MarketplaceProduct[];
   promotions?: { id: string; title: string; description?: string | null; comboPrice: number; startsAt: string; endsAt: string; items: { id: string; product: MarketplaceProduct }[] }[];
 };

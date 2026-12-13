@@ -11,6 +11,10 @@ export type MerchantProfile = {
   prepMinutes?: number | null;
   deliveryMinutes?: number | null;
   promoExempt?: boolean;
+  isOpen?: boolean;
+  openingHours?: Record<string, { open: string; close: string } | null> | null;
+  locationStatus?: 'UNSET' | 'PENDING_VERIFICATION' | 'VERIFIED';
+  featured?: boolean;
 };
 
 export type ApiUser = { id: string; phone: string; firstName: string | null; lastName: string | null; role: string; mustChangePassword?: boolean };
@@ -240,4 +244,24 @@ export async function createMerchantPromotion(data: { title: string; description
 }
 export async function fetchMerchantPromotions() {
   return api.get<MerchantPromotion[]>('/merchant/promotions');
+}
+
+
+export type OpeningHours = Record<string, { open: string; close: string } | null>;
+export async function setShopOpen(isOpen: boolean) { return api.patch('/merchant/open', { isOpen }); }
+export async function setShopHours(openingHours: OpeningHours | null) { return api.patch('/merchant/hours', { openingHours }); }
+
+export type MyReviews = {
+  average: number | null;
+  count: number;
+  distribution: Record<string, number>;
+  reviews: { id: string; rating: number; comment: string | null; createdAt: string; customerName: string; orderId: string | null }[];
+};
+export async function fetchMyReviews() { return api.get<MyReviews>('/merchant/reviews'); }
+
+export type MyBranch = { id: string; name: string; address: string | null; lat: number | null; lng: number | null; active?: boolean };
+export async function fetchMyBranches() { return api.get<MyBranch[]>('/merchant/branches'); }
+
+export async function declineOrder(id: string, reason: string) {
+  return api.patch(`/merchant/orders/${id}/status`, { status: 'CANCELLED', reason });
 }

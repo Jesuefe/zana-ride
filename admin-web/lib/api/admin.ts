@@ -67,6 +67,9 @@ export async function suspendDriver(id: string) { return api.patch(`/admin/drive
 export async function getMerchants(status?: string) {
   return api.get<any[]>(`/admin/merchants${status ? `?status=${status}` : ''}`);
 }
+export async function setMerchantFeatured(id: string, featured: boolean, rank?: number | null) { return api.patch(`/admin/merchants/${id}/featured`, { featured, rank: rank ?? null }); }
+export async function verifyMerchantLocation(id: string) { return api.patch(`/admin/merchants/${id}/location/verify`); }
+export async function unverifyMerchantLocation(id: string) { return api.patch(`/admin/merchants/${id}/location/unverify`); }
 export async function approveMerchant(id: string) { return api.patch(`/admin/merchants/${id}/approve`); }
 export async function suspendMerchant(id: string) { return api.patch(`/admin/merchants/${id}/suspend`); }
 

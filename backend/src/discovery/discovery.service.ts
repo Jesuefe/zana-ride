@@ -173,6 +173,21 @@ export class DiscoveryService {
     return updated;
   }
 
+  // Featured shops appear first on the customer app. Rank 1 is the top slot.
+  async setFeatured(adminId: string, merchantId: string, featured: boolean, rank?: number | null) {
+    const m = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { id: true } });
+    if (!m) throw new NotFoundException('MERCHANT_NOT_FOUND');
+    if (typeof featured !== 'boolean') throw new BadRequestException('FEATURED_REQUIRED');
+    if (rank != null && (!Number.isInteger(rank) || rank < 1 || rank > 99)) throw new BadRequestException('INVALID_RANK');
+    const updated = await this.prisma.merchant.update({
+      where: { id: merchantId },
+      data: { featured, featuredRank: featured ? (rank ?? null) : null },
+      select: { id: true, businessName: true, featured: true, featuredRank: true },
+    });
+    await this.audit(adminId, featured ? 'MERCHANT_FEATURED' : 'MERCHANT_UNFEATURED', merchantId, { rank: rank ?? null });
+    return updated;
+  }
+
   listBranches(merchantId: string) {
     return this.prisma.merchantBranch.findMany({ where: { merchantId }, orderBy: { createdAt: 'asc' } });
   }

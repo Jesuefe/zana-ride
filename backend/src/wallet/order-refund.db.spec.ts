@@ -21,6 +21,7 @@ suite('refunds for cancelled orders', () => {
     {} as any,
     { cancelReservation: async () => undefined } as any,
     {} as any,
+    { sendToUser: async () => ({ sent: 0 }) } as any,
   );
   const tag = Date.now().toString().slice(-6);
   let n = 0;

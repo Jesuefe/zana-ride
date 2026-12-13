@@ -113,6 +113,27 @@ export class MerchantController {
     return this.merchantService.updateProductImage(merchant.id, id, body.imageBase64);
   }
 
+  @Patch('open')
+  setOpen(@CurrentUser() user: JwtPayload, @Body() body: { isOpen: boolean }) {
+    return this.merchantService.setOpen(user.sub, body.isOpen);
+  }
+
+  @Patch('hours')
+  setHours(@CurrentUser() user: JwtPayload, @Body() body: { openingHours: unknown }) {
+    return this.merchantService.setHours(user.sub, body.openingHours);
+  }
+
+  @Get('branches')
+  async myBranches(@CurrentUser() user: JwtPayload) {
+    const merchant = await this.merchantService.findByUserId(user.sub);
+    return this.merchantService.myBranches(merchant.id);
+  }
+
+  @Get('reviews')
+  myReviews(@CurrentUser() user: JwtPayload) {
+    return this.merchantService.myReviews(user.sub);
+  }
+
   @Patch('timings')
   updateTimings(
     @CurrentUser() user: JwtPayload,

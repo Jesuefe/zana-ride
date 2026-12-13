@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pause, RefreshCw, Download } from 'lucide-react';
 import AdminShell from '../../../components/AdminShell';
-import { getMerchants, approveMerchant, suspendMerchant } from '../../../lib/api/admin';
+import { getMerchants, approveMerchant, suspendMerchant, setMerchantFeatured, verifyMerchantLocation, unverifyMerchantLocation } from '../../../lib/api/admin';
 
 export default function MerchantsPage() {
   const router = useRouter();
@@ -137,11 +137,41 @@ export default function MerchantsPage() {
                       {m._count?.products ?? m.products?.length ?? 0} product{(m._count?.products ?? m.products?.length ?? 0) !== 1 ? 's' : ''}
                       {m.branch ? ` · ${m.branch}` : ''}
                     </p>
+                    <p className="text-xs mt-0.5 text-gray-400">
+                      {m.businessLat != null ? `📍 ${Number(m.businessLat).toFixed(5)}, ${Number(m.businessLng).toFixed(5)}` : '📍 No location set'} · {m.locationStatus === 'VERIFIED' ? 'verified' : m.locationStatus === 'PENDING_VERIFICATION' ? 'waiting for verification' : 'not set'}
+                    </p>
                   </div>
 
                   {/* Application review and account actions */}
                   <div className="flex flex-col gap-2 shrink-0">
                     <button onClick={() => router.push('/dashboard/merchant-review?id=' + encodeURIComponent(m.id))} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:border-zana-primary">Review application</button>
+                    {m.status === 'APPROVED' && (
+                      <button
+                        onClick={() => act(m.id, () => setMerchantFeatured(m.id, !m.featured, m.featured ? null : 1), m.featured ? `${m.businessName} removed from featured` : `${m.businessName} is now featured`)}
+                        disabled={acting === m.id}
+                        className={`rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50 ${m.featured ? 'bg-amber-100 text-amber-800' : 'border border-slate-200 bg-white text-slate-700 hover:border-zana-primary'}`}
+                      >
+                        {m.featured ? '★ Featured' : '☆ Feature'}
+                      </button>
+                    )}
+                    {m.status === 'APPROVED' && m.businessLat != null && m.locationStatus !== 'VERIFIED' && (
+                      <button
+                        onClick={() => act(m.id, () => verifyMerchantLocation(m.id), `${m.businessName} location verified`)}
+                        disabled={acting === m.id}
+                        className="rounded-xl bg-zana-primary px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        Verify location
+                      </button>
+                    )}
+                    {m.status === 'APPROVED' && m.locationStatus === 'VERIFIED' && (
+                      <button
+                        onClick={() => act(m.id, () => unverifyMerchantLocation(m.id), `${m.businessName} location un-verified`)}
+                        disabled={acting === m.id}
+                        className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-500 disabled:opacity-50"
+                      >
+                        ✓ Verified · undo
+                      </button>
+                    )}
                     {m.status === 'APPROVED' && (
                       <button
                         onClick={() => act(m.id, () => suspendMerchant(m.id), `${m.businessName} suspended`)}

@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../deliveries/storage.service';
-import { ProductStatus, MerchantCategory } from '@prisma/client';
+import { ProductStatus, MerchantCategory, Prisma } from '@prisma/client';
+import { validateOpeningHours } from './open-hours';
 import { isValidCoordinate, isWithinServiceBounds } from '../common/geo';
 
 @Injectable()
@@ -169,6 +170,44 @@ export class MerchantService {
 
   // Merchant controls how long they need to prepare an order and how long
   // delivery usually takes — the customer sees the sum as an ETA.
+  async setOpen(userId: string, isOpen: boolean) {
+    const merchant = await this.findByUserId(userId);
+    if (typeof isOpen !== 'boolean') throw new BadRequestException('IS_OPEN_REQUIRED');
+    return this.prisma.merchant.update({ where: { id: merchant.id }, data: { isOpen }, select: { id: true, isOpen: true, openingHours: true } });
+  }
+
+  async setHours(userId: string, hours: unknown) {
+    const merchant = await this.findByUserId(userId);
+    let parsed;
+    try { parsed = validateOpeningHours(hours); } catch { throw new BadRequestException('OPENING_HOURS_INVALID'); }
+    return this.prisma.merchant.update({ where: { id: merchant.id }, data: { openingHours: parsed as any ?? Prisma.DbNull }, select: { id: true, isOpen: true, openingHours: true } });
+  }
+
+  // Extra outlets. Admin creates and verifies them; the shop can see their status.
+  myBranches(merchantId: string) {
+    return this.prisma.merchantBranch.findMany({ where: { merchantId }, orderBy: { createdAt: 'asc' } });
+  }
+
+  // Ratings and written reviews for this shop: summary, 1-5 star spread and the latest comments.
+  async myReviews(userId: string, take = 50) {
+    const merchant = await this.findByUserId(userId);
+    const where = { merchantId: merchant.id, target: 'MERCHANT' as any };
+    const [rows, spread] = await Promise.all([
+      this.prisma.review.findMany({ where, orderBy: { createdAt: 'desc' }, take: Math.min(take, 100), include: { fromUser: { select: { firstName: true } } } }),
+      this.prisma.review.groupBy({ by: ['rating'], where, _count: { rating: true } }),
+    ]);
+    const count = spread.reduce((s, r) => s + r._count.rating, 0);
+    const sum = spread.reduce((s, r) => s + r.rating * r._count.rating, 0);
+    const distribution: Record<string, number> = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
+    for (const r of spread) distribution[String(r.rating)] = r._count.rating;
+    return {
+      average: count ? Math.round((sum / count) * 10) / 10 : null,
+      count,
+      distribution,
+      reviews: rows.map(r => ({ id: r.id, rating: r.rating, comment: r.comment, createdAt: r.createdAt, customerName: r.fromUser?.firstName ?? 'Customer', orderId: r.orderId })),
+    };
+  }
+
   async updateTimings(userId: string, prepMinutes?: number, deliveryMinutes?: number) {
     const merchant = await this.findByUserId(userId);
     const data: any = {};

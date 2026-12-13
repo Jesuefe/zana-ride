@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { fetchMyOrders, updateOrderStatus, fetchMerchantEarnings, MerchantEarnings } from '../../lib/api/merchant';
+import { fetchMyOrders, updateOrderStatus, declineOrder, fetchMerchantEarnings, MerchantEarnings } from '../../lib/api/merchant';
 import { Package, ChevronRight, Truck } from 'lucide-react';
 import { useLang } from '../../lib/LangContext';
 
@@ -41,6 +41,17 @@ export default function OrdersPage() { const {t}=useLang();
   const [filter, setFilter] = useState('active');
   const [earnings, setEarnings] = useState<MerchantEarnings | null>(null);
   const [error, setError] = useState('');
+  const [declining, setDeclining] = useState<string | null>(null);
+  const [declineReason, setDeclineReason] = useState('');
+  const [declineBusy, setDeclineBusy] = useState(false);
+
+  const confirmDecline = async () => {
+    if (!declining || !declineReason.trim()) return;
+    setDeclineBusy(true); setError('');
+    try { await declineOrder(declining, declineReason.trim()); setDeclining(null); setDeclineReason(''); await load(); }
+    catch (e: any) { setError(e?.message ?? 'Could not decline the order.'); }
+    finally { setDeclineBusy(false); }
+  };
 
   const load = () => {
     fetchMyOrders().then(setOrders).catch(() => {});
@@ -215,7 +226,7 @@ export default function OrdersPage() { const {t}=useLang();
 
                 {o.status === 'PENDING' && (
                   <button
-                    onClick={() => advance(o.id, 'CANCELLED')}
+                    onClick={() => setDeclining(o.id)}
                     className="w-full mt-2 text-xs text-gray-400 hover:text-red-500 py-1"
                   >
                     Decline order
@@ -226,6 +237,25 @@ export default function OrdersPage() { const {t}=useLang();
           );
         })}
       </div>
+
+      {declining && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/40 sm:items-center sm:justify-center" onClick={() => !declineBusy && setDeclining(null)}>
+          <div className="w-full rounded-t-3xl bg-white p-5 sm:max-w-md sm:rounded-3xl" onClick={e => e.stopPropagation()}>
+            <p className="text-base font-black text-gray-900">{t('Why are you declining?')}</p>
+            <p className="mt-1 text-xs text-gray-500">{t('The customer is told the reason and refunded automatically.')}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {['An item is out of stock', 'We are too busy', 'We are closing soon', 'Cannot deliver to that area'].map(r => (
+                <button key={r} onClick={() => setDeclineReason(r)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${declineReason === r ? 'border-zana-primary bg-zana-primary-light text-zana-primary' : 'border-gray-200 text-gray-600'}`}>{t(r)}</button>
+              ))}
+            </div>
+            <input value={declineReason} onChange={e => setDeclineReason(e.target.value)} maxLength={120} placeholder={t('Or write a reason')} className="mt-3 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm" />
+            <div className="mt-4 flex gap-2">
+              <button onClick={() => setDeclining(null)} disabled={declineBusy} className="flex-1 rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-600">{t('Keep order')}</button>
+              <button onClick={confirmDecline} disabled={declineBusy || !declineReason.trim()} className="flex-1 rounded-xl bg-red-500 py-3 text-sm font-bold text-white disabled:opacity-50">{declineBusy ? '…' : t('Decline order')}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

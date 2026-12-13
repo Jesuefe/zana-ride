@@ -6,6 +6,7 @@ import { ZanaMark } from '../components/ZanaLogo';
 import Link from 'next/link';
 import { Package, Truck, Wallet, ShoppingBag, Plus, TrendingUp, Clock3, RefreshCw } from 'lucide-react';
 import Topbar from '../components/Topbar';
+import StorefrontPanel from '../components/StorefrontPanel';
 import { fetchMyMerchant, fetchDeliveries, fetchWallet, fetchMyOrders, updateMerchantTimings, ApiMerchant, ApiDelivery } from '../lib/api/merchant';
 import { ApiError, api } from '../lib/api/client';
 import { useRouter } from 'next/navigation';
@@ -168,6 +169,8 @@ export default function OverviewPage() {
       </div>
 
       {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+
+      {merchant && <StorefrontPanel merchant={merchant} />}
 
       {/* Storefront branding — what customers see on the shop card */}
       <div className="bg-white rounded-2xl p-4 shadow-sm mb-4">

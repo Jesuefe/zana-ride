@@ -144,7 +144,7 @@ export default function ProductsPage() { const {t}=useLang();
                 <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${STATUS_STYLE[p.status]}`}>{t(p.status.charAt(0)+p.status.slice(1).toLowerCase())}</span>
               </div>
               <p className="text-sm font-bold text-zana-primary mt-0.5">{p.price.toLocaleString()} RWF</p>
-              <p className="text-xs text-gray-500">{t('Stock')}: {p.stock} · {t(p.category === 'FOOD' ? 'Food & Drinks' : p.category === 'GIFTS' ? 'Gifts' : 'General Goods')}</p>
+              <p className={`text-xs ${p.stock <= 0 ? 'font-bold text-red-600' : p.stock <= 3 ? 'font-bold text-amber-600' : 'text-gray-500'}`}>{p.stock <= 0 ? `${t('Out of stock')} · ` : p.stock <= 3 ? `${t('Running low')} · ` : ''}{t('Stock')}: {p.stock} · {t(p.category === 'FOOD' ? 'Food & Drinks' : p.category === 'GIFTS' ? 'Gifts' : 'General Goods')}</p>
               {p.adminNote && <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded mt-1">{p.adminNote}</p>}
             </div>
             <div className="flex flex-col items-center gap-2">

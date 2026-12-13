@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { getToken } from '../lib/api/client';
+import { registerNativePush } from '../lib/nativePush';
 
 /**
  * Listens for new paid orders and raises an audible alarm the merchant
@@ -25,6 +26,9 @@ export default function OrderAlarm() {
   useEffect(() => {
     const token = getToken();
     if (!token) return;
+    // Inside the Android app: give the server this phone's push token so new
+    // orders ring even when the app is closed.
+    void registerNativePush();
 
     const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'https://zana.ajumalink.com';
     const socket = io(BASE, { auth: { token }, transports: ['websocket'] });
