@@ -120,8 +120,8 @@ export class AuthController {
   // ── Sign in with a code instead of a password ─────────────────────────────
 
   @Post('login/request-code')
-  requestLoginCode(@Body() body: { phone: string }) {
-    return this.authService.requestLoginCode(body.phone);
+  requestLoginCode(@Body() body: { phone: string; email?: boolean }) {
+    return this.authService.requestLoginCode(body.phone, body.email === true);
   }
 
   @Post('login/code')

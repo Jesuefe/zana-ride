@@ -16,6 +16,9 @@ export type ApiUser = {
 
 type AuthResponse = { token: string; user: ApiUser };
 
+export type CodeChannel = 'whatsapp' | 'email' | 'sms';
+type CodeDelivery = { sent: boolean; channel?: CodeChannel };
+
 export async function requestOtp(phone: string) {
   return api.post<{ sent: boolean }>('/auth/request-otp', { phone });
 }
@@ -35,7 +38,7 @@ export async function register(data: {
   confirmedAdult: boolean;
   marketingConsent: boolean;
 }) {
-  const result = await api.post<AuthResponse>('/auth/register', data);
+  const result = await api.post<AuthResponse & { verification?: CodeDelivery }>('/auth/register', data);
   setToken(result.token);
   return result;
 }
@@ -47,11 +50,10 @@ export async function verifyPhone(code: string) {
   return api.post<{ id: string; phoneVerified: boolean }>('/auth/verify-phone', { code });
 }
 
-// useEmail switches delivery channel without starting over — the
-// real foreign-SIM path: SMS never arrives, so ask for the same code
-// by email instead, using the address already given at signup.
+// Sends a new code on WhatsApp (email if WhatsApp can't deliver).
+// useEmail goes straight to the address given at signup.
 export async function resendVerification(useEmail?: boolean) {
-  return api.post<{ sent: boolean }>('/auth/resend-verification', { email: useEmail });
+  return api.post<CodeDelivery>('/auth/resend-verification', { email: useEmail });
 }
 
 export async function login(identifier: string, password: string) {
@@ -78,8 +80,8 @@ export async function updatePrelaunchProfile(data: { email: string; marketingCon
 
 // ── Signing in with a code ──────────────────────────────────────────────────
 
-export async function requestLoginCode(phone: string) {
-  return api.post<{ sent: boolean }>('/auth/login/request-code', { phone });
+export async function requestLoginCode(phone: string, useEmail = false) {
+  return api.post<{ sent: boolean }>('/auth/login/request-code', { phone, email: useEmail });
 }
 
 export async function loginWithCode(phone: string, code: string, rememberDevice = false) {

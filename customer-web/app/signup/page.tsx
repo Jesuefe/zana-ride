@@ -67,7 +67,7 @@ export default function SignupPage() {
       const parsedPhone = parsePhoneNumberFromString(phone, country.code);
       if (!parsedPhone?.isValid()) throw new Error('Enter a valid phone number for the selected country.');
       const fullPhone = parsedPhone.number;
-      await register({
+      const { verification } = await register({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         email: email.trim(),
@@ -76,7 +76,7 @@ export default function SignupPage() {
         confirmedAdult: true,
         marketingConsent: true,
       });
-      router.push(`/verify?phone=${encodeURIComponent(fullPhone)}&email=${encodeURIComponent(email.trim())}`);
+      router.push(`/verify?phone=${encodeURIComponent(fullPhone)}&email=${encodeURIComponent(email.trim())}&via=${verification?.sent ? verification.channel ?? '' : ''}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not reach the server.');
     } finally {
