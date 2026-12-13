@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy Policy" updated="9 September 2026">
+    <LegalPage title="Privacy Policy" updated="13 December 2026">
       <p className="legal-intro">
         This policy explains what Zana collects, why, and what you can do about
         it. It is written to be read rather than to satisfy a lawyer, and it
@@ -26,8 +26,8 @@ export default function Privacy() {
 
       <h3>Information you give us</h3>
       <ul>
-        <li>Your name and phone number when you create an account</li>
-        <li>Your email address, if you provide one</li>
+        <li>Your name, phone number and email address when you create an account</li>
+        <li>Your email address, which is required for customer registration</li>
         <li>Addresses you save, such as home or work</li>
         <li>Photographs you take of packages when sending a delivery</li>
         <li>Ratings and comments you leave</li>
@@ -82,6 +82,7 @@ export default function Privacy() {
         <li>Respond to an emergency alert, which shares your location with our safety team</li>
         <li>Investigate a dispute about a delivery, using the pickup and drop-off photographs</li>
         <li>Fix problems and improve the service</li>
+        <li>Send pre-launch, early-access and launch updates to your email and phone number when you have opted in</li>
       </ul>
       <p>
         We do not sell your information. We do not share it with advertisers.
@@ -104,8 +105,12 @@ export default function Privacy() {
           phone number to process a mobile money charge.
         </li>
         <li>
-          <strong>Our SMS provider</strong> receives your phone number to send
-          verification codes.
+          <strong>Our SMS or messaging provider</strong> receives your phone number to send
+          verification codes and, if you opted in, launch updates.
+        </li>
+        <li>
+          <strong>Our email provider</strong> receives your email address to send
+          verification messages and, if you opted in, launch updates.
         </li>
         <li>
           <strong>Authorities</strong>, where we are legally required to
@@ -126,6 +131,7 @@ export default function Privacy() {
         <li>Location permission can be withdrawn in your phone settings at any time</li>
         <li>You can ask for a copy of your data, or ask us to delete your account, by writing to us</li>
         <li>You can correct your details in the app</li>
+        <li>You can opt out of pre-launch and promotional updates at any time by contacting support</li>
       </ul>
       <p>
         Deleting your account removes your personal details. Financial records

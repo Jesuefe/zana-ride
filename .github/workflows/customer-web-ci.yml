@@ -31,4 +31,5 @@ jobs:
       - name: Build customer frontend
         env:
           NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
+          NEXT_PUBLIC_PRELAUNCH_MODE: ${{ vars.NEXT_PUBLIC_PRELAUNCH_MODE || 'true' }}
         run: npm run build

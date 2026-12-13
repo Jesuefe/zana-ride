@@ -10,9 +10,12 @@ datasource db {
 
 model User {
   id                   String               @id @default(uuid())
+  publicId             String               @unique @default(cuid())
   phone                String               @unique
   phoneVerified        Boolean              @default(true)
   email                String?              @unique
+  marketingConsent     Boolean              @default(false)
+  marketingConsentAt   DateTime?
   password             String?
   mustChangePassword   Boolean              @default(false)
   adminTotpSecretEnc   String?
@@ -59,6 +62,8 @@ model User {
   wallet               Wallet?
   points               ZanaPoints?          @relation("UserPoints")
   businessMemberships BusinessMember[]
+
+  @@index([role, marketingConsent, createdAt])
 }
 
 model Driver {

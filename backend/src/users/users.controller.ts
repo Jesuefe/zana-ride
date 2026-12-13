@@ -45,6 +45,16 @@ export class UsersController {
     return this.usersService.findById(user.sub);
   }
 
+  @Get('me/prelaunch')
+  prelaunchProfile(@CurrentUser() user: JwtPayload) {
+    return this.usersService.findPrelaunchProfile(user.sub);
+  }
+
+  @Patch('me/prelaunch')
+  updatePrelaunchProfile(@CurrentUser() user: JwtPayload, @Body() body: { email?: string; marketingConsent?: boolean }) {
+    return this.usersService.updatePrelaunchProfile(user.sub, body);
+  }
+
   @Patch('me')
   update(@CurrentUser() user: JwtPayload, @Body() body: { firstName?: string; lastName?: string; email?: string }) {
     return this.usersService.updateProfile(user.sub, body);
