@@ -51,10 +51,11 @@ jobs:
           sed -i 's/rw\.zanaride\.app/rw.zanaride.admin/g' native/admin/android/app/build.gradle
           sed -i 's/rw\.zanaride\.app/rw.zanaride.admin/g' native/admin/android/app/src/main/AndroidManifest.xml
 
-          mkdir -p native/admin/android/app/src/main/java/rw/zanaride/admin
-          cp native/admin/android/app/src/main/java/rw/zanaride/app/MainActivity.java native/admin/android/app/src/main/java/rw/zanaride/admin/MainActivity.java
-          sed -i 's/package rw\.zanaride\.app;/package rw.zanaride.admin;/' native/admin/android/app/src/main/java/rw/zanaride/admin/MainActivity.java
-          rm -rf native/admin/android/app/src/main/java/rw/zanaride/app
+          # Move every class, not only MainActivity: it uses the others, and the
+          # manifest names them.
+          JAVA=native/admin/android/app/src/main/java/rw/zanaride
+          mv "$JAVA/app" "$JAVA/admin"
+          sed -i 's/rw\.zanaride\.app/rw.zanaride.admin/g' "$JAVA"/admin/*.java
 
           # The Firebase file only knows the customer app's package name, which
           # fails the build. The admin app sends no push, so leave it out.
