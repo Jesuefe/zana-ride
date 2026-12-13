@@ -36,3 +36,64 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zana_test
       - run: npm test -- --runInBand
       - run: npm run build
+
+  database:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      # A pull request that adds migration SQL must take the old schema exactly
+      # to the new one, and any rollback.sql must take it exactly back.
+      - name: Check new migration and rollback SQL
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          DB: postgresql://postgres:postgres@localhost:5432/migration_check
+        run: |
+          set -euo pipefail
+          added=$(git diff --name-only --diff-filter=A "$BASE...HEAD" -- 'prisma/migrations/*/migration.sql' | sed 's#^backend/##' | sort)
+          if [ -z "$added" ]; then echo "No new migrations."; exit 0; fi
+          git show "$(git merge-base "$BASE" HEAD):backend/prisma/schema.prisma" > /tmp/base.prisma
+          createdb -h localhost -U postgres migration_check
+          DATABASE_URL="$DB" npx prisma db push --schema /tmp/base.prisma --skip-generate
+          for file in $added; do
+            psql "$DB" -v ON_ERROR_STOP=1 -q -f "$file"
+            psql "$DB" -v ON_ERROR_STOP=1 -q -f "$file"  # safe to run twice
+          done
+          npx prisma migrate diff --from-url "$DB" --to-schema-datamodel prisma/schema.prisma --script --exit-code
+          for file in $(echo "$added" | sort -r); do
+            rollback="$(dirname "$file")/rollback.sql"
+            [ -f "$rollback" ] || exit 0
+            psql "$DB" -v ON_ERROR_STOP=1 -q -f "$rollback"
+          done
+          npx prisma migrate diff --from-url "$DB" --to-schema-datamodel /tmp/base.prisma --script --exit-code
+      - name: Database tests
+        env:
+          PACKAGING_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/packaging_test
+        run: |
+          set -eu
+          createdb -h localhost -U postgres packaging_test
+          DATABASE_URL="$PACKAGING_TEST_DATABASE_URL" npx prisma db push --skip-generate
+          npx jest packaging --runInBand
