@@ -30,6 +30,8 @@ import { DeliveriesService } from '../deliveries/deliveries.service';
 import { FinanceService } from '../finance/finance.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 import { notifyOrderPlaced } from './order-notify.util';
+import { isOpenNow } from './open-hours';
+import { PushService } from '../push/push.service';
 
 @Injectable()
 export class OrdersService {
@@ -41,6 +43,7 @@ export class OrdersService {
     private finance: FinanceService,
     private promoCodes: PromoCodesService,
     private receipts: ReceiptsService,
+    private push: PushService,
   ) {
     registerDeliveryRatesSource(this.prisma);
   }
@@ -106,11 +109,12 @@ export class OrdersService {
     let merchantCategory = 'GOODS';
     if (data.merchantId) {
       const merchant = await this.prisma.merchant.findUnique({
-        where: { id: data.merchantId }, select: { status: true, category: true },
+        where: { id: data.merchantId }, select: { status: true, category: true, isOpen: true, openingHours: true },
       });
       if (!merchant || merchant.status !== 'APPROVED') {
         throw new BadRequestException('MERCHANT_NOT_AVAILABLE');
       }
+      if (!isOpenNow(merchant)) throw new BadRequestException('MERCHANT_CLOSED');
       merchantCategory = String(merchant.category ?? 'GOODS');
     }
 
@@ -305,7 +309,7 @@ export class OrdersService {
     }
 
     // Ring recipients only after payment is confirmed (wallet now, MoMo once Eversend confirms).
-    if (paymentMethod === 'WALLET') await notifyOrderPlaced(this.prisma, this.gateway, order.id);
+    if (paymentMethod === 'WALLET') await notifyOrderPlaced(this.prisma, this.gateway, order.id, this.push);
 
     return { ...order, trackingCode, paymentPending };
   }
@@ -371,7 +375,7 @@ export class OrdersService {
       const res = await this.eversendPayments.getCollectionStatus(ref);
       if (res.status === 'successful') {
         const outcome = await settleOrderPayment(this.prisma, orderId);
-        if (outcome === 'paid') await notifyOrderPlaced(this.prisma, this.gateway, orderId);
+        if (outcome === 'paid') await notifyOrderPlaced(this.prisma, this.gateway, orderId, this.push);
         if ((order as any).status === OrderStatus.CANCELLED || outcome === 'refunded') {
           return { paid: false, status: 'refunded' };
         }
@@ -454,10 +458,10 @@ export class OrdersService {
     return order;
   }
 
-  async updateStatus(id: string, status: OrderStatus) {
+  async updateStatus(id: string, status: OrderStatus, opts: { reason?: string; by?: 'MERCHANT' | 'CUSTOMER' | 'ADMIN' | 'SYSTEM' } = {}) {
     // Every cancellation, including a merchant rejecting an order, has to
     // refund: never just write the status.
-    if (status === OrderStatus.CANCELLED) return this.cancelOrder(id);
+    if (status === OrderStatus.CANCELLED) return this.cancelOrder(id, opts.reason, opts.by ?? 'SYSTEM');
     const cur: any = await this.prisma.order.findUnique({ where: { id }, select: { paid: true, paymentMethod: true } as any });
     if (cur && cur.paymentMethod === 'MOBILE_MONEY' && !cur.paid) throw new BadRequestException('ORDER_NOT_PAID');
     const order = await this.prisma.order.update({
@@ -551,7 +555,7 @@ export class OrdersService {
     return agent?.userId ?? null;
   }
 
-  async cancelOrder(id: string) {
+  async cancelOrder(id: string, reason?: string, by: 'MERCHANT' | 'CUSTOMER' | 'ADMIN' | 'SYSTEM' = 'SYSTEM') {
     const order = await this.prisma.order.findUnique({ where: { id } });
     if (!order) throw new NotFoundException('Order not found');
     if (!['PENDING', 'CONFIRMED'].includes(order.status)) {
@@ -571,7 +575,7 @@ export class OrdersService {
       // while we read whether it was paid.
       const claimed = await tx.order.updateMany({
         where: { id, status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED] } },
-        data: { status: OrderStatus.CANCELLED },
+        data: { status: OrderStatus.CANCELLED, cancelReason: reason?.slice(0, 200) ?? null, cancelledBy: by } as any,
       });
       if (claimed.count !== 1) throw new BadRequestException('ORDER_CAN_NO_LONGER_BE_CANCELLED');
       const current: any = await tx.order.findUnique({ where: { id } });
@@ -582,6 +586,11 @@ export class OrdersService {
     });
     await this.promoCodes.cancelReservation(undefined, id).catch(() => {});
     await this.notifyAdmins('order:status', { orderId: id, status: OrderStatus.CANCELLED });
+    if (by === 'MERCHANT') {
+      // Tell the customer straight away, with the reason the shop gave.
+      this.push.sendToUser(order.customerId, { title: 'Your order was declined', body: reason ? `The shop could not take your order: ${reason}. You have been refunded.` : 'The shop could not take your order. You have been refunded.' }, { type: 'ORDER_DECLINED', orderId: id }).catch(() => {});
+      this.gateway.sendToUser(order.customerId, 'order:status', { orderId: id, status: 'CANCELLED', reason: reason ?? null });
+    }
     if (order.marketId) {
       const agents = await this.prisma.agent.findMany({ where: { marketId: order.marketId, active: true }, select: { userId: true } });
       for (const a of agents) this.gateway.sendToUser(a.userId, 'order:cancelled', { orderId: id });
@@ -609,6 +618,28 @@ export class OrdersService {
       },
     });
 
+    const ids = merchants.map(m => m.id);
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [ratingRows, recent] = ids.length
+      ? await Promise.all([
+          this.prisma.review.groupBy({ by: ['merchantId'], where: { merchantId: { in: ids }, target: 'MERCHANT' as any }, _avg: { rating: true }, _count: { rating: true } }),
+          this.prisma.order.findMany({
+            where: { merchantId: { in: ids }, status: 'DELIVERED', actualPrepMinutes: { not: null }, createdAt: { gte: since } },
+            select: { merchantId: true, actualPrepMinutes: true },
+            orderBy: { createdAt: 'desc' },
+            take: ids.length * 10,
+          }),
+        ])
+      : [[], []];
+    const ratingByMerchant = new Map<string, { avg: number; count: number }>();
+    for (const r of ratingRows as any[]) if (r.merchantId) ratingByMerchant.set(r.merchantId, { avg: r._avg.rating ?? 0, count: r._count.rating });
+    const prepSamples = new Map<string, number[]>();
+    for (const o of recent as any[]) {
+      const list = prepSamples.get(o.merchantId) ?? [];
+      if (list.length < 10 && o.actualPrepMinutes > 0 && o.actualPrepMinutes <= 240) list.push(o.actualPrepMinutes);
+      prepSamples.set(o.merchantId, list);
+    }
+
     return merchants.map(m => {
       // Real coordinates only: no merchant location (or no customer location) means no distance.
       const hasDistance = Number.isFinite(customerLat) && Number.isFinite(customerLng) && m.businessLat != null && m.businessLng != null;
@@ -616,15 +647,29 @@ export class OrdersService {
       // deliveryFee stays a number (existing apps format it); without a distance it is the minimum fare.
       const deliveryFee = calcDeliveryFee(distKm ?? 0);
       const distanceText = distKm == null ? '' : distKm < 1 ? `${Math.round(distKm * 1000)}m` : `${distKm.toFixed(1)}km`;
+      const rating = ratingByMerchant.get(m.id);
+      const samples = prepSamples.get(m.id) ?? [];
+      // Prep time customers see: what this shop really took lately (3+ recent orders), else what the shop says.
+      const useHistory = samples.length >= 3;
+      const prepMinutes = useHistory ? Math.round(samples.reduce((a, b) => a + b, 0) / samples.length) : (m.prepMinutes ?? 20);
+      const deliveryMinutes = m.deliveryMinutes ?? 25;
       return {
         ...m,
         deliveryFee,
         distanceText,
         distKm: distKm == null ? null : Math.round(distKm * 10) / 10,
         deliveryFeeIsMinimum: distKm == null,
-        prepMinutes: m.prepMinutes ?? 20,
-        deliveryMinutes: m.deliveryMinutes ?? 25,
-        etaMinutes: (m.prepMinutes ?? 20) + (m.deliveryMinutes ?? 25),
+        prepMinutes,
+        deliveryMinutes,
+        etaMinutes: prepMinutes + deliveryMinutes,
+        prepTimeSource: useHistory ? 'RECENT_ORDER_HISTORY' : 'MERCHANT_DEFAULT',
+        prepSampleCount: samples.length,
+        averageRating: rating && rating.count > 0 ? Math.round(rating.avg * 10) / 10 : null,
+        reviewCount: rating?.count ?? 0,
+        isOpenNow: isOpenNow(m),
+        featured: !!(m as any).featured,
+        featuredRank: (m as any).featuredRank ?? null,
+        locationVerified: (m as any).locationStatus === 'VERIFIED',
       };
     });
   }

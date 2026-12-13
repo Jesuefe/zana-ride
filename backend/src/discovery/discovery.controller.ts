@@ -51,6 +51,11 @@ export class AdminDiscoveryController {
     return this.discovery.unverifyMerchantLocation(admin.sub, id);
   }
 
+  @Patch(':id/featured')
+  featured(@CurrentUser() admin: JwtPayload, @Param('id') id: string, @Body() body: { featured: boolean; rank?: number | null }) {
+    return this.discovery.setFeatured(admin.sub, id, body?.featured, body?.rank);
+  }
+
   @Get(':id/branches')
   branches(@Param('id') id: string) { return this.discovery.listBranches(id); }
 

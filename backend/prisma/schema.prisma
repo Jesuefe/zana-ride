@@ -161,6 +161,12 @@ model Merchant {
   businessLat              Float?
   businessLng              Float?
   businessAddress          String?
+  // Storefront controls: the merchant's own open/closed switch and weekly hours
+  // (null = always open), plus an admin-chosen featured slot.
+  isOpen                   Boolean              @default(true)
+  openingHours             Json?
+  featured                 Boolean              @default(false)
+  featuredRank             Int?
   locationStatus           LocationStatus       @default(UNSET)
   locationVerifiedAt       DateTime?
   locationVerifiedById     String?
@@ -698,6 +704,8 @@ model Order {
   paid                     Boolean             @default(false)
   momoRef                  String?
   prepMinutes              Int?
+  cancelReason             String?
+  cancelledBy              String?
   trackingCode             String?             @unique
   pickupPhotoUrl           String?
   dropoffPhotoUrl          String?

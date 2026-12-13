@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
@@ -127,7 +127,7 @@ export class MerchantOrdersController {
   async updateStatus(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
-    @Body() body: { status: OrderStatus },
+    @Body() body: { status: OrderStatus; reason?: string },
   ) {
     // This was the original, explicitly-verified gap — any authenticated
     // merchant could change the status of any order at all, not just
@@ -141,7 +141,11 @@ export class MerchantOrdersController {
     const allowed: Record<string, string[]> = { PENDING: ['CONFIRMED', 'CANCELLED'], CONFIRMED: ['PREPARING'], PREPARING: ['READY_FOR_PICKUP'] };
     if (!allowed[order.status]?.includes(body.status)) throw new ForbiddenException('INVALID_MERCHANT_STATUS_TRANSITION');
     if (!order.paid) throw new ForbiddenException('PAYMENT_NOT_CONFIRMED');
-    return this.ordersService.updateStatus(id, body.status);
+    if (body.status === 'CANCELLED') {
+      const reason = String(body.reason ?? '').trim();
+      if (!reason) throw new BadRequestException('REASON_REQUIRED');
+    }
+    return this.ordersService.updateStatus(id, body.status, { reason: body.reason?.trim(), by: 'MERCHANT' });
   }
 
 

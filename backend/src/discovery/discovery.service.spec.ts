@@ -125,3 +125,22 @@ describe('DiscoveryService admin', () => {
     await expect(svc.createBranch('a', 'm1', { name: 'x' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('DiscoveryService featured', () => {
+  it('features a shop with a rank and audits it', async () => {
+    const { svc, prisma } = make([]);
+    prisma.merchant.findUnique.mockResolvedValue({ id: 'm1' });
+    prisma.merchant.update.mockResolvedValue({ id: 'm1', featured: true, featuredRank: 2 });
+    await svc.setFeatured('admin1', 'm1', true, 2);
+    expect(prisma.merchant.update).toHaveBeenCalledWith(expect.objectContaining({ data: { featured: true, featuredRank: 2 } }));
+    expect(prisma.auditLog.create).toHaveBeenCalled();
+  });
+  it('clears the rank when unfeaturing and rejects bad ranks', async () => {
+    const { svc, prisma } = make([]);
+    prisma.merchant.findUnique.mockResolvedValue({ id: 'm1' });
+    prisma.merchant.update.mockResolvedValue({ id: 'm1' });
+    await svc.setFeatured('a', 'm1', false, 5);
+    expect(prisma.merchant.update).toHaveBeenCalledWith(expect.objectContaining({ data: { featured: false, featuredRank: null } }));
+    await expect(svc.setFeatured('a', 'm1', true, 0)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
