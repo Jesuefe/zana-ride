@@ -59,6 +59,24 @@ describe('RolesGuard staff access matrix', () => {
     expect(canActivate(staff, 'POST', '/api/v1/admin/drivers/driver-id/vehicles')).toBe(false);
   });
 
+  it('does not let the own-profile route admit paths that merely start the same way', () => {
+    for (const accessRole of ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE']) {
+      const staff = { role: 'STAFF', accessRole };
+      expect(canActivate(staff, 'GET', '/api/v1/admin/me')).toBe(true);
+      expect(canActivate(staff, 'GET', '/api/v1/admin/merchant-invites')).toBe(false);
+      expect(canActivate(staff, 'GET', '/api/v1/admin/merchant-leads')).toBe(false);
+      expect(canActivate(staff, 'GET', '/api/v1/admin/media')).toBe(false);
+    }
+  });
+
+  it('keeps merchant records readable for the roles that have the Merchants page', () => {
+    for (const accessRole of ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT']) {
+      expect(canActivate({ role: 'STAFF', accessRole }, 'GET', '/api/v1/admin/merchants/id/detail')).toBe(true);
+      expect(canActivate({ role: 'STAFF', accessRole }, 'PATCH', '/api/v1/admin/merchants/id/approve')).toBe(false);
+    }
+    expect(canActivate({ role: 'STAFF', accessRole: 'FINANCE' }, 'GET', '/api/v1/admin/merchants')).toBe(false);
+  });
+
   it('keeps the role decorator as the first authorization boundary', () => {
     expect(canActivate({ role: 'CUSTOMER' }, 'GET', '/api/v1/admin/support/tickets')).toBe(false);
     expect(canActivate({ role: 'ADMIN' }, 'GET', '/api/v1/admin/financial/reconciliation')).toBe(true);

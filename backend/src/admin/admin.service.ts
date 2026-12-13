@@ -1083,7 +1083,7 @@ export class AdminService {
       this.prisma.order.findMany({
         where: { paid: true },
         select: {
-          id: true, status: true, total: true, deliveryFee: true, paid: true, paymentMethod: true, momoRef: true,
+          id: true, status: true, total: true, deliveryFee: true, promoDiscount: true, paid: true, paymentMethod: true, momoRef: true,
           createdAt: true, merchantId: true, marketId: true, agentId: true,
           delivery: { select: { id: true, status: true } },
           items: { select: { id: true, productId: true, quantity: true, price: true, status: true, refundedAmount: true, actualPurchasePrice: true } },
@@ -1141,7 +1141,8 @@ export class AdminService {
         deliveryNotIncurred &&
         deliveryFee > 0 &&
         recordedTotal > effectiveItems;
-      const expectedTotal = effectiveItems + (deliveryFeeRefundRequired ? 0 : deliveryFee);
+      // The customer was charged items plus delivery, less any promo code.
+      const expectedTotal = Math.max(0, effectiveItems + (deliveryFeeRefundRequired ? 0 : deliveryFee) - Number(order.promoDiscount || 0));
       const variance = recordedTotal - expectedTotal;
       const missingMerchantSettlement = !!order.merchantId && !order.merchantSettlement;
       const missingAgentSettlement = !!order.agentId && !order.agentSettlement;

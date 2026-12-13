@@ -48,11 +48,17 @@ export class RolesGuard implements CanActivate {
     const marketReads = ['/admin/markets', '/admin/markets/', '/admin/agents', '/admin/agents/'];
     const peopleReads = ['/admin/users', '/admin/users/', '/admin/merchants', '/admin/merchants/', '/admin/orders', '/admin/orders/', '/admin/deliveries', '/admin/trips'];
     const supportReads = ['/admin/support/tickets', '/admin/support/tickets/'];
+    // The staff menu shows the Merchants page to these roles. Invite codes,
+    // sales leads and the media library stay with admins.
+    const merchantReads = ['/admin/merchants', '/admin/merchants/'];
 
-    const matches = (prefixes: string[]) => prefixes.some(p => path === p || path.startsWith(p));
+    // Whole path segments only, so '/admin/me' does not also admit
+    // '/admin/merchants'. A prefix ending in '/' admits what is under it.
+    const matches = (prefixes: string[]) =>
+      prefixes.some(p => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`));
 
     if (accessRole === 'OPERATIONS') {
-      return (readOnly && (matches(commonReads) || matches(operationReads) || matches(marketReads))) ||
+      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads))) ||
         (!readOnly && matches(['/admin/notifications']));
     }
 
@@ -62,12 +68,12 @@ export class RolesGuard implements CanActivate {
         /^\/admin\/drivers\/[^/]+\/vehicles\/[^/]+(\/status)?$/,
         /^\/admin\/drivers\/documents\/[^/]+\/(verify|metadata)$/,
       ];
-      return (readOnly && (matches(commonReads) || matches(operationReads) || matches(['/admin/drivers', '/admin/drivers/']))) ||
+      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(['/admin/drivers', '/admin/drivers/']))) ||
         (method === 'PATCH' && driverWriteRoutes.some(route => route.test(path)));
     }
 
     if (accessRole === 'MARKET_OPERATIONS') {
-      return (readOnly && (matches(commonReads) || matches(operationReads) || matches(marketReads))) ||
+      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads))) ||
         (!readOnly && matches(['/admin/agents/']));
     }
 

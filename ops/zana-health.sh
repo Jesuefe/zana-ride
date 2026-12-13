@@ -42,8 +42,10 @@ check() { # name fn
 api_up() { curl -fsS -m 10 -o /dev/null "$API_URL" || { echo "GET $API_URL failed"; return 1; }; }
 containers_up() {
   local bad=""
-  for c in zana-api-package-api-1 zana-api-package-postgres-1 zana-api-package-redis-1 zana-api-package-cloudflared-1; do
-    [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] || bad="$bad $c"
+  # By compose label: a container keeps its service label even if a recreate
+  # leaves it running under a prefixed name.
+  for s in api postgres redis cloudflared; do
+    [ -n "$(docker ps -q --filter label=com.docker.compose.project=zana-api-package --filter label=com.docker.compose.service="$s")" ] || bad="$bad $s"
   done
   [ -z "$bad" ] || { echo "Not running:$bad"; return 1; }
 }

@@ -99,7 +99,7 @@ export class FinancialService {
       this.prisma.impactFundDisbursement.findMany({ take, orderBy: { createdAt: 'desc' } }),
       this.prisma.trip.findMany({ where: { status: 'RIDE_COMPLETED' }, take, orderBy: { completedAt: 'desc' }, select: { id: true, finalFare: true, estimatedFare: true, paymentMethod: true, serviceType: true, completedAt: true } }),
       this.prisma.delivery.findMany({ where: { status: 'DELIVERED' }, take, orderBy: { deliveredAt: 'desc' }, select: { id: true, fee: true, paymentMethod: true, deliveredAt: true } }),
-      this.prisma.order.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id: true, total: true, deliveryFee: true, status: true, paid: true, paymentMethod: true, createdAt: true } }),
+      this.prisma.order.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id: true, total: true, status: true, paid: true, paymentMethod: true, createdAt: true } }),
     ]);
 
     const rows = [
@@ -115,13 +115,13 @@ export class FinancialService {
       ...impactDisbursements.map(t => ({ at: t.paidAt ?? t.requestedAt, type: 'ZIF_DISBURSEMENT', direction: 'CASH_OUT', amount: t.amount, reference: t.paymentReference ?? `ZIF-REQUEST:${t.id}`, status: t.status, entityId: t.id, description: `ZIF payout to ${t.recipientName}: ${t.purpose}`, account: 'ZANA IMPACT FUND' })),
       ...trips.map(t => ({ at: t.completedAt ?? new Date(), type: 'RIDE_GMV', direction: 'GROSS', amount: t.finalFare ?? t.estimatedFare, reference: `TRIP:${t.id}`, status: 'COMPLETED', entityId: t.id, description: `${t.serviceType} ${t.paymentMethod}`, account: 'RIDES' })),
       ...deliveries.map(t => ({ at: t.deliveredAt ?? new Date(), type: 'DELIVERY_GMV', direction: 'GROSS', amount: t.fee, reference: `DELIVERY:${t.id}`, status: 'DELIVERED', entityId: t.id, description: t.paymentMethod, account: 'DELIVERIES' })),
-      ...orders.map(t => ({ at: t.createdAt, type: 'ORDER', direction: 'GROSS', amount: t.total + t.deliveryFee, reference: `ORDER:${t.id}`, status: t.status, entityId: t.id, description: `${t.paymentMethod} · ${t.paid ? 'PAID' : 'UNPAID'}`, account: 'MARKETPLACE' })),
+      ...orders.map(t => ({ at: t.createdAt, type: 'ORDER', direction: 'GROSS', amount: t.total, reference: `ORDER:${t.id}`, status: t.status, entityId: t.id, description: `${t.paymentMethod} · ${t.paid ? 'PAID' : 'UNPAID'}`, account: 'MARKETPLACE' })),
     ].sort((a,b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, take);
 
     const sum = (items: any[]) => items.reduce((s, x) => s + x.amount, 0);
     const rideGmv = trips.reduce((s,t)=>s+(t.finalFare ?? t.estimatedFare),0);
     const deliveryGmv = deliveries.reduce((s,t)=>s+t.fee,0);
-    const orderGmv = orders.filter(o=>o.status !== 'CANCELLED').reduce((s,o)=>s+o.total+o.deliveryFee,0);
+    const orderGmv = orders.filter(o=>o.status !== 'CANCELLED').reduce((s,o)=>s+o.total,0); // total already includes the delivery fee
     const commissionTotal = commissions.reduce((s,t)=>s+t.amount,0);
     const outstandingDebt = debts.filter(d=>!d.paidAt).reduce((s,t)=>s+t.amount,0);
     const expensesTotal = expenses.reduce((s,t)=>s+t.amount,0);
