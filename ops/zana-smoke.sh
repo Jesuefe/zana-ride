@@ -5,7 +5,7 @@
 set -uo pipefail
 SRC=/root/zana-deploy-src
 ALERT_TO="${ZANA_ALERT_TO:-$(cat /etc/zana/alert-to 2>/dev/null || echo admin@zanaride.rw)}"
-OUT=$(docker exec -i zana-api-package-api-1 node - < "$SRC/ops/zana-smoke.js" 2>&1 | tail -1)
+OUT=$(docker exec -i "$(docker ps -q --filter label=com.docker.compose.project=zana-api-package --filter label=com.docker.compose.service=api | head -n1)" node - < "$SRC/ops/zana-smoke.js" 2>&1 | tail -1)
 CODE=$?
 mkdir -p /var/lib/zana-health
 echo "$OUT" > /var/lib/zana-health/smoke.json

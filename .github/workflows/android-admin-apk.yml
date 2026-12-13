@@ -56,6 +56,10 @@ jobs:
           sed -i 's/package rw\.zanaride\.app;/package rw.zanaride.admin;/' native/admin/android/app/src/main/java/rw/zanaride/admin/MainActivity.java
           rm -rf native/admin/android/app/src/main/java/rw/zanaride/app
 
+          # The Firebase file only knows the customer app's package name, which
+          # fails the build. The admin app sends no push, so leave it out.
+          rm -f native/admin/android/app/google-services.json
+
       - name: Install dependencies
         working-directory: native/admin
         run: npm install

@@ -26,15 +26,31 @@ if [ -n "$OLD" ] && git cat-file -e "$OLD" 2>/dev/null && git diff --quiet "$OLD
   echo "$NEW" > "$STATE/deployed"; exit 0
 fi
 SUBJECT=$(git log -1 --format=%s)
-log "deploying $NEW: $SUBJECT"
+[ "$(cat "$STATE/blocked" 2>/dev/null)" = "$NEW" ] || log "deploying $NEW: $SUBJECT"
 
 # Host scripts ship with the code.
-install -m 755 ops/zana-health.sh ops/zana-backup.sh ops/zana-autodeploy.sh ops/zana-smoke.sh /usr/local/bin/
+install -m 755 ops/zana-health.sh ops/zana-backup.sh ops/zana-autodeploy.sh ops/zana-smoke.sh ops/zana-env-guard.sh /usr/local/bin/
 install -m 644 ops/zana.cron /etc/cron.d/zana
 
 if [ -n "$OLD" ] && git cat-file -e "$OLD" 2>/dev/null && git diff --quiet "$OLD" "$NEW" -- backend; then
   echo "$NEW" > "$STATE/deployed"; log "ops-only change installed"; exit 0
 fi
+
+# A damaged docker-compose.yml on the server would restart the API without its
+# payment, SMS and mail keys. Refuse, and try again on the next run so that
+# repairing the file is enough. To remove a setting on purpose, create
+# $STATE/allow-env-removal; it is used once.
+if [ -e "$STATE/allow-env-removal" ]; then
+  rm -f "$STATE/allow-env-removal"
+elif ! LOST=$(/usr/local/bin/zana-env-guard.sh "$APP"); then
+  if [ "$(cat "$STATE/blocked" 2>/dev/null)" != "$NEW" ]; then
+    echo "$NEW" > "$STATE/blocked"
+    log "blocked: compose file would drop settings: $LOST"
+    mailto "[Zana deploy] blocked: server settings missing" "Commit $NEW ($SUBJECT) was NOT deployed. Production is unchanged.\n\n$APP/docker-compose.yml would drop these settings that the running API has:\n$LOST\n\nRestore them and the deploy will continue by itself."
+  fi
+  exit 0
+fi
+rm -f "$STATE/blocked"
 
 cd backend
 npm ci --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-fund >/dev/null 2>&1
