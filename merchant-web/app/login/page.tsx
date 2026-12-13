@@ -7,14 +7,25 @@ import { useRouter } from 'next/navigation';
 import { Mail, Lock, Loader2, Eye, EyeOff } from 'lucide-react';
 import { login } from '../../lib/api/merchant';
 import { ApiError } from '../../lib/api/client';
+import RememberedSignIn from '../../components/RememberedSignIn';
 
 export default function LoginPage() { const {t}=useLang();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Merchants and market agents both sign in here, then land on whichever
+  // dashboard fits their role.
+  const enter = ({ user }: { user: { role: string; mustChangePassword?: boolean } }) => {
+    if (user.mustChangePassword) { router.replace('/change-password'); return; }
+    if (user.role === 'AGENT') { router.push('/agent'); return; }
+    if (user.role !== 'MERCHANT') { setError('This account is not a merchant or agent account.'); return; }
+    router.push('/');
+  };
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
@@ -24,20 +35,7 @@ export default function LoginPage() { const {t}=useLang();
     setLoading(true);
     setError(null);
     try {
-      const { user } = await login(email.trim(), password);
-      if (user.mustChangePassword) { router.replace('/change-password'); return; }
-
-      // Merchants and market agents both sign in here, then land on
-      // whichever dashboard fits their role.
-      if (user.role === 'AGENT') {
-        router.push('/agent');
-        return;
-      }
-      if (user.role !== 'MERCHANT') {
-        setError('This account is not a merchant or agent account.');
-        return;
-      }
-      router.push('/');
+      enter(await login(email.trim(), password, remember));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Invalid email or password.');
     } finally {
@@ -60,6 +58,8 @@ export default function LoginPage() { const {t}=useLang();
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
           <h1 className="text-lg font-bold text-gray-900 mb-1">{t("Sign in")}</h1>
           <p className="text-sm text-gray-500 mb-6">{t("Sign in")} as a merchant or market agent</p>
+
+          <div className="mb-4"><RememberedSignIn onSignedIn={enter} /></div>
 
           <div className="space-y-4">
             {/* Email */}
@@ -99,6 +99,11 @@ export default function LoginPage() { const {t}=useLang();
               </div>
             </div>
           </div>
+
+          <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-gray-600">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4" />
+            Remember this device for 30 days
+          </label>
 
           {error && (
             <div className="mt-4 bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">

@@ -1,4 +1,5 @@
 import { api, setToken } from './client';
+import { deviceLabel, rememberSignIn } from './trustedDevice';
 
 export type MerchantCategory = 'FOOD' | 'GIFTS' | 'GOODS';
 
@@ -14,9 +15,10 @@ export type MerchantProfile = {
 
 export type ApiUser = { id: string; phone: string; firstName: string | null; lastName: string | null; role: string; mustChangePassword?: boolean };
 
-export async function login(identifier: string, password: string) {
-  const result = await api.post<{ token: string; user: ApiUser }>('/auth/login', { identifier, password });
+export async function login(identifier: string, password: string, rememberDevice = false) {
+  const result = await api.post<{ token: string; user: ApiUser; deviceToken?: string }>('/auth/login', { identifier, password, rememberDevice, deviceLabel: rememberDevice ? deviceLabel() : undefined });
   setToken(result.token);
+  rememberSignIn(result, rememberDevice);
   return result;
 }
 

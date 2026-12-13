@@ -625,7 +625,7 @@ export class AuthService {
     return { token, user: this.safeAdminUser(user) };
   }
 
-  async login(identifier: string, password: string) {
+  async login(identifier: string, password: string, device?: { remember?: boolean; label?: string; userAgent?: string; ip?: string }) {
     // Per-account lockout: 10 failures in 15 minutes blocks further password
     // attempts for that identifier, independent of the per-IP throttler.
     const failKey = `login:fail:${String(identifier ?? '').trim().toLowerCase()}`;
@@ -680,7 +680,15 @@ export class AuthService {
     }
     const accessRole = staffMember?.accessRole || undefined;
     const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role, ...(accessRole ? { accessRole } : {}) });
-    return { token, user: this.safeAdminUser({ ...user, ...(accessRole ? { accessRole } : {}) }) };
+    // Admins and staff always type their password; a suspended account or a
+    // temporary password is never remembered.
+    const rememberable = device?.remember && user.role !== 'STAFF' && !user.mustChangePassword
+      && user.status !== 'SUSPENDED' && user.status !== 'BANNED';
+    const deviceToken = rememberable ? await this.trustDevice(user.id, device) : undefined;
+    return {
+      token, user: this.safeAdminUser({ ...user, ...(accessRole ? { accessRole } : {}) }),
+      ...(deviceToken ? { deviceToken, deviceTrustDays: TRUSTED_DEVICE_DAYS } : {}),
+    };
   }
 
   async registerMerchantPublic(data: {
@@ -927,6 +935,8 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: user.id }, data: { password: hashed, mustChangePassword: false },
     });
+    // A new password signs every remembered device out.
+    await this.revokeAllTrustedDevices(user.id);
 
     await this.clearOtp(user.phone);
     console.log(`[RESET] password changed for ${user.phone}`);
@@ -949,6 +959,7 @@ export class AuthService {
 
     const hashed = await bcrypt.hash(newPassword, 10);
     await this.prisma.user.update({ where: { id: user.id }, data: { password: hashed, mustChangePassword: false } });
+    await this.revokeAllTrustedDevices(user.id);
     return { changed: true };
   }
 

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchPrelaunchProfile, ApiUser, updatePrelaunchProfile } from '../../lib/api/auth';
 import { clearToken } from '../../lib/api/client';
-import { forgetTrustedDevice } from '../../lib/api/trustedDevice';
 
 export default function WaitlistWelcomePage() {
   const router = useRouter();
@@ -23,7 +22,7 @@ export default function WaitlistWelcomePage() {
       if (profile.waitlistExempt) { router.replace('/'); return; }
       setUser(profile); setEmail(profile.email || ''); setConsent(profile.marketingConsent === true);
     }).catch(() => {
-      forgetTrustedDevice(); clearToken();
+      clearToken();
       router.replace('/signup');
     });
   }, [router]);
@@ -64,7 +63,7 @@ export default function WaitlistWelcomePage() {
         </label>
         {error && <p role="alert" className="mt-3 text-xs text-red-600">{error}</p>}
         <button onClick={savePrelaunchDetails} disabled={!/^\S+@\S+\.\S+$/.test(email.trim()) || !consent || saving} className="mt-6 w-full rounded-xl bg-[#00a082] py-3 text-sm font-bold text-white disabled:opacity-40">{saving ? 'Saving…' : 'Join the waitlist'}</button>
-        <button onClick={() => { forgetTrustedDevice(); clearToken(); router.replace('/login'); }} className="mt-3 w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700">Sign out</button>
+        <button onClick={() => { clearToken(); router.replace('/login'); }} className="mt-3 w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700">Sign out</button>
       </section>
     </main>
   );
@@ -93,7 +92,7 @@ export default function WaitlistWelcomePage() {
         </div>
         <div className="mt-5 rounded-2xl bg-[#fff8e7] p-4 text-xs leading-5 text-gray-700">We’ll use the email address and phone number on your Zana account for the launch updates you agreed to receive. To stop launch updates, contact support@zanaride.rw.</div>
         {error && <p role="status" className="mt-3 text-xs text-[#008d70]">{error}</p>}
-        <button onClick={() => { forgetTrustedDevice(); clearToken(); router.replace('/login'); }} className="mt-6 w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700">Sign out</button>
+        <button onClick={() => { clearToken(); router.replace('/login'); }} className="mt-6 w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700">Sign out</button>
         <p className="mt-4 text-center text-[11px] text-gray-400">Move Kigali. Your everyday, connected.</p>
       </section>
     </main>

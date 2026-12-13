@@ -1,5 +1,5 @@
 import { api, setToken } from './client';
-import { deviceLabel, storeTrustedDevice } from './trustedDevice';
+import { deviceLabel, rememberSignIn, storeTrustedDevice } from './trustedDevice';
 
 export type ApiUser = {
   id: string;
@@ -13,9 +13,10 @@ export type ApiUser = {
 
 type AuthResponse = { token: string; user: ApiUser };
 
-export async function login(identifier: string, password: string) {
-  const result = await api.post<AuthResponse>('/auth/login', { identifier, password });
+export async function login(identifier: string, password: string, rememberDevice = false) {
+  const result = await api.post<AuthResponse & { deviceToken?: string }>('/auth/login', { identifier, password, rememberDevice, deviceLabel: rememberDevice ? deviceLabel() : undefined });
   setToken(result.token);
+  rememberSignIn(result, rememberDevice);
   return result;
 }
 

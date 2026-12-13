@@ -10,12 +10,14 @@ import { recoverActiveRide } from '../../lib/api/trips';
 import { haptic } from '../../lib/haptics';
 import { ApiError } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
+import RememberedSignIn from '../../components/RememberedSignIn';
 
 export default function LoginPage() {
   const { t } = useLang();
   const router = useRouter();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = identifier.trim().length > 3 && password.length >= 6;
@@ -24,7 +26,15 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
     try {
-      const result = await login(identifier.trim(), password);
+      await enter(await login(identifier.trim(), password, remember));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const enter = async (result: any) => {
       haptic('success');
       if (result.user?.mustChangePassword) { router.replace('/change-password'); return; }
 
@@ -44,11 +54,6 @@ export default function LoginPage() {
         // continue to the home screen; the home screen retries recovery.
       }
       router.replace('/');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not reach the server.');
-    } finally {
-      setLoading(false);
-    }
   };
 
   return (
@@ -81,6 +86,8 @@ export default function LoginPage() {
           <span className="zana-login-lock" aria-hidden="true">↗</span>
         </div>
 
+        <RememberedSignIn onSignedIn={enter} />
+
         <div className="mt-6 space-y-3">
           <input
             value={identifier}
@@ -98,6 +105,11 @@ export default function LoginPage() {
             onKeyDown={(e) => e.key === 'Enter' && valid && handleLogin()}
           />
         </div>
+
+        <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-gray-600">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4" />
+          Remember this device for 30 days
+        </label>
 
         {error && <p className="text-xs text-zana-error mt-3">{error}</p>}
 
