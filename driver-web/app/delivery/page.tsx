@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, useRef } from 'react';
 import { stampPhoto } from '../../lib/photoCapture';
 import { fetchMyDriverProfile } from '../../lib/api/driver';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { MapPin, Navigation, Package, ChevronRight, Check, X, MessageCircle } from 'lucide-react';
+import { MapPin, Navigation, Package, ChevronRight, Check, X, MessageCircle, Phone, Copy } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import DriverBottomNav from '../../components/DriverBottomNav';
 import DriverMap from '../../components/DriverMap';
@@ -17,6 +17,7 @@ import { getToken } from '../../lib/api/client';
 import DeliveryChatPanel from '../../components/DeliveryChatPanel';
 import InAppCamera from '../../components/InAppCamera';
 import MarketRunPanel from '../../components/MarketRunPanel';
+import { weightLabel, cashDue, formatDistanceShort } from '../../lib/deliveryInfo';
 
 // Straight-line distance in meters — same small, self-contained pattern
 // already used in a few other files in this app rather than a shared
@@ -55,6 +56,12 @@ type ActiveDelivery = {
   recipientName?: string | null;
   recipientPhone?: string | null;
   isMarketDelivery?: boolean;
+  weight?: string | null;
+  paymentMethod?: string | null;
+  paid?: boolean;
+  promoDiscount?: number | null;
+  imageUrl?: string | null;
+  distanceKm?: number | null;
 };
 
 function ActiveDeliveryContent() {
@@ -151,6 +158,24 @@ function ActiveDeliveryContent() {
     });
     return stop;
   }, []);
+
+  const [copied, setCopied] = useState(false);
+
+  // One short buzz the moment the rider reaches the stop, so they can look
+  // up from the road and confirm.
+  const arrivedKey = useRef('');
+  useEffect(() => {
+    if (!delivery || !coords) return;
+    const pickupStage = delivery.status === 'COURIER_ASSIGNED';
+    const t = pickupStage
+      ? { lat: delivery.pickupLat, lng: delivery.pickupLng }
+      : { lat: delivery.dropoffLat, lng: delivery.dropoffLng };
+    const key = `${delivery.id}:${delivery.status}`;
+    if (arrivedKey.current !== key && distanceMeters(coords.lat, coords.lng, t.lat, t.lng) <= arrivalRadiusM) {
+      arrivedKey.current = key;
+      try { navigator.vibrate?.([200, 100, 200]); } catch {}
+    }
+  }, [delivery?.id, delivery?.status, coords?.lat, coords?.lng, arrivalRadiusM]);
 
   // Downscale before upload — riders are often on a weak connection.
   const compress = (file: File): Promise<string> =>
@@ -288,6 +313,13 @@ function ActiveDeliveryContent() {
   const distanceToTarget = coords ? distanceMeters(coords.lat, coords.lng, target.lat, target.lng) : null;
   const closeEnough = distanceToTarget === null || distanceToTarget <= arrivalRadiusM;
 
+  // Who the rider can phone right now: the pickup contact before pickup, the
+  // receiver after it. Market orders keep using Zana chat only.
+  const callNumber = delivery.isMarketDelivery
+    ? null
+    : (isPickup ? delivery.pickupPhone : delivery.recipientPhone) || null;
+  const cash = cashDue(delivery);
+
   return (
     <div className="h-screen flex flex-col relative">
       {/* Other parcels this rider is carrying */}
@@ -394,68 +426,89 @@ function ActiveDeliveryContent() {
       {/* Bottom sheet */}
       <div className="flex-1 bg-white rounded-t-3xl -mt-4 overflow-y-auto shadow-2xl">
         <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-3 mb-4" />
-        <div className="px-4 pb-8 space-y-4">
+        <div className="px-4 pb-24 space-y-3">
 
-          {/* Status */}
+          {/* Progress */}
+          <div className="flex items-center gap-2" aria-label={dt('Progress')}>
+            {[dt('Assigned'), dt('Pickup'), dt('Delivered')].map((label, i) => {
+              const current = isPickup ? 1 : 2;
+              const done = i < current;
+              const active = i === current;
+              return (
+                <div key={label} className="flex-1">
+                  <div className={`h-1.5 rounded-full ${done ? 'bg-zana-primary' : active ? 'bg-amber-400' : 'bg-gray-200'}`} />
+                  <p className={`text-[10px] mt-1 font-semibold ${done || active ? 'text-gray-700' : 'text-gray-400'}`}>{label}</p>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Next stop */}
           <div className={`rounded-2xl px-4 py-3 flex items-center gap-3 ${isPickup ? 'bg-amber-50' : 'bg-zana-primary-light'}`}>
             <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isPickup ? 'bg-amber-100' : 'bg-zana-primary/20'}`}>
               {isPickup ? <MapPin size={18} className="text-amber-600" /> : <Navigation size={18} className="text-zana-primary" />}
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className={`font-bold text-sm ${isPickup ? 'text-amber-800' : 'text-zana-primary'}`}>
                 {isPickup ? dt('Go to pickup location') : dt('Deliver to customer')}
               </p>
-              <p className="text-xs text-gray-500 mt-0.5">
+              <p className="text-xs text-gray-600 mt-0.5">
                 {isPickup ? delivery.pickupAddress : delivery.dropoffAddress}
               </p>
             </div>
-          </div>
-
-          {/* Package info */}
-          <div className="bg-gray-50 rounded-2xl p-4">
-            <p className="text-xs font-semibold text-gray-500 uppercase mb-2">{dt('Package')}</p>
-            <p className="font-semibold text-gray-900">{delivery.itemDescription}</p>
-            {delivery.merchant && (
-              <p className="text-xs text-gray-400 mt-1">{dt('From:')} {delivery.merchant.businessName}</p>
+            {distanceToTarget !== null && (
+              <div className="text-right shrink-0">
+                <p className={`text-base font-black ${closeEnough ? 'text-zana-primary' : 'text-gray-800'}`}>
+                  {closeEnough ? dt('Arrived') : formatDistanceShort(distanceToTarget)}
+                </p>
+                {!closeEnough && <p className="text-[10px] text-gray-400">{dt('in a straight line')}</p>}
+              </div>
             )}
           </div>
 
-          {/* Route — after pickup, only the customer's dropoff remains visible. */}
-          <div className="bg-white border border-gray-100 rounded-2xl p-4 space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="flex flex-col items-center gap-1 mt-1 shrink-0">
-                <div className="w-2.5 h-2.5 rounded-full bg-zana-primary" />
-                {!isPickup && <div className="w-0.5 h-8 bg-gray-200" />}
-                {!isPickup && <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />}
-              </div>
-              <div className="flex-1">
-                {isPickup ? (
-                  <div>
-                    <p className="text-[10px] text-gray-400 uppercase">{dt('Pickup')}</p>
-                    <p className="text-sm text-gray-800">{delivery.pickupAddress}</p>
-                  </div>
-                ) : (
-                  <div>
-                    <p className="text-[10px] text-gray-400 uppercase">{dt('Deliver to')}</p>
-                    <p className="text-sm text-gray-800">{delivery.dropoffAddress}</p>
-                  </div>
-                )}
-              </div>
-            </div>
+          {/* Quick actions: navigate, call, chat */}
+          <div className="flex gap-2">
+            <button
+              onClick={async () => {
+                const url = `https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lng}&travelmode=driving`;
+                try {
+                  await Browser.open({ url, presentationStyle: 'popover', toolbarColor: '#00A082' });
+                } catch {
+                  window.open(url, '_system');
+                }
+              }}
+              className="flex-1 bg-zana-primary text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-1.5">
+              <Navigation size={16} />
+              {dt('Navigate')}
+            </button>
+            {callNumber && (
+              <a href={`tel:${callNumber}`}
+                className="flex-1 bg-white border-2 border-zana-primary text-zana-primary font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-1.5">
+                <Phone size={16} />
+                {dt('Call')}
+              </a>
+            )}
+            {!isPickup && delivery.isMarketDelivery && (
+              <button type="button" onClick={() => setShowChat(true)}
+                className="flex-1 bg-white border-2 border-zana-primary text-zana-primary font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-1.5">
+                <MessageCircle size={16} />
+                {dt('Chat')}
+              </button>
+            )}
           </div>
 
-          {/* Contact privacy:
-              before pickup the rider needs the market handoff contact;
-              after pickup those details disappear. The customer's phone
-              is never exposed here — the Zana chat is the communication
-              channel instead. */}
+          {/* Who to meet */}
           {isPickup && delivery.pickupPhone && (
-            <div className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
-              <div>
-                <p className="text-xs text-amber-700">{dt('Pickup contact')}</p>
-                <p className="font-semibold text-gray-900">{delivery.pickupContactName || dt('Pickup person')}</p>
-                <p className="text-xs text-gray-600 mt-0.5">{delivery.pickupPhone}</p>
-              </div>
+            <div className="bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
+              <p className="text-xs text-amber-700">{dt('Pickup contact')}</p>
+              <p className="font-semibold text-gray-900">{delivery.pickupContactName || dt('Pickup person')}</p>
+              <p className="text-xs text-gray-600 mt-0.5">{delivery.pickupPhone}</p>
+            </div>
+          )}
+          {!isPickup && !delivery.isMarketDelivery && delivery.recipientName && (
+            <div className="bg-zana-primary-light border border-zana-primary/10 rounded-2xl px-4 py-3">
+              <p className="text-xs text-zana-primary">{dt('Hand over to')}</p>
+              <p className="font-semibold text-gray-900">{delivery.recipientName}</p>
             </div>
           )}
 
@@ -468,67 +521,85 @@ function ActiveDeliveryContent() {
             </div>
           )}
 
-          {!isPickup && delivery.isMarketDelivery && (
-            <button
-              type="button"
-              onClick={() => setShowChat(true)}
-              className="w-full bg-white border-2 border-zana-primary text-zana-primary font-black py-3.5 rounded-2xl flex items-center justify-center gap-2"
-            >
-              <MessageCircle size={18} />
-              {dt('Message customer')}
-            </button>
-          )}
+          {/* Package details */}
+          <div className="bg-gray-50 rounded-2xl p-4">
+            <div className="flex items-start gap-3">
+              {delivery.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={delivery.imageUrl} alt="" className="w-14 h-14 rounded-xl object-cover shrink-0 bg-gray-200" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-gray-500 uppercase mb-1">{dt('Package')}</p>
+                <p className="font-semibold text-gray-900">{delivery.itemDescription}</p>
+                {delivery.merchant && (
+                  <p className="text-xs text-gray-400 mt-0.5">{dt('From:')} {delivery.merchant.businessName}</p>
+                )}
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {weightLabel(delivery.weight) && (
+                    <span className="text-[11px] font-semibold bg-white border border-gray-200 text-gray-600 rounded-full px-2 py-0.5">{dt(weightLabel(delivery.weight) as string)}</span>
+                  )}
+                  {typeof delivery.distanceKm === 'number' && delivery.distanceKm > 0 && (
+                    <span className="text-[11px] font-semibold bg-white border border-gray-200 text-gray-600 rounded-full px-2 py-0.5">{delivery.distanceKm} km {dt('trip')}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            {delivery.trackingCode && (
+              <button
+                type="button"
+                onClick={() => {
+                  try { navigator.clipboard?.writeText(delivery.trackingCode as string); } catch {}
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                }}
+                className="mt-3 w-full flex items-center justify-between bg-white border border-gray-200 rounded-xl px-3 py-2">
+                <span className="text-[10px] text-gray-400 uppercase">{dt('Tracking code')}</span>
+                <span className="flex items-center gap-1.5 font-mono text-sm font-bold text-zana-primary">
+                  {delivery.trackingCode}
+                  {copied ? <Check size={14} /> : <Copy size={14} className="text-gray-400" />}
+                </span>
+              </button>
+            )}
+          </div>
 
-          {/* Earnings */}
+          {/* Money */}
+          {cash !== null ? (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
+              <p className="text-xs font-bold text-amber-800">{dt('Cash payment')}</p>
+              <p className="text-sm text-amber-900 mt-0.5">{dt('The customer pays you')} <span className="font-black">{cash.toLocaleString()} RWF</span> {dt('in cash')}</p>
+            </div>
+          ) : (
+            <div className="bg-zana-primary-light rounded-2xl px-4 py-2.5">
+              <p className="text-xs font-bold text-zana-primary">{dt('Already paid in the app — collect no money')}</p>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <span className="text-sm text-gray-500">{dt('Your earnings')}</span>
             <span className="text-lg font-black text-zana-primary">{Math.round(delivery.fee * 0.85).toLocaleString()} RWF</span>
           </div>
 
-          {/* Distance notice — only shown when genuinely too far, not
-              just because GPS hasn't resolved yet */}
-          {!closeEnough && distanceToTarget !== null && (
-            <p className="text-xs text-amber-600 text-center -mb-1">
-              {Math.round(distanceToTarget)}{dt('m away — move closer to confirm')}
-            </p>
-          )}
-
-          {/* Open Google Maps — same official cross-platform URL scheme,
-              same Browser.open-with-fallback pattern already proven on
-              the ride trip screen, just never wired in here. A driver
-              working through a multi-package batch benefits from this
-              even more than on a single ride — this always points at
-              whichever stop (pickup or dropoff) is actually next. */}
-          <button
-            onClick={async () => {
-              const url = `https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lng}&travelmode=driving`;
-              try {
-                await Browser.open({ url, presentationStyle: 'popover', toolbarColor: '#00A082' });
-              } catch {
-                window.open(url, '_system');
-              }
-            }}
-            className="w-full bg-white border-2 border-zana-primary text-zana-primary font-black py-3.5 rounded-2xl text-base flex items-center justify-center gap-2">
-            <Navigation size={18} />
-            {dt('Navigate')}
-          </button>
-
-          {/* Action button */}
-          {isPickup && (
-            <button onClick={handlePickup} disabled={acting || !closeEnough}
-              className="w-full bg-amber-500 text-white font-black py-4 rounded-2xl text-base flex items-center justify-center gap-2 disabled:opacity-50">
-              {acting ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check size={18} />}
-              {dt('Confirm Pickup')}
-            </button>
-          )}
-
-          {!isPickup && (
-            <button onClick={handleComplete} disabled={acting || !closeEnough}
-              className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl text-base flex items-center justify-center gap-2 disabled:opacity-50">
-              {acting ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check size={18} />}
-              {dt('Confirm Delivery')}
-            </button>
-          )}
+          {/* Confirm stays pinned in view, above the bottom bar. */}
+          <div className="sticky bg-white pt-2 pb-2 -mx-4 px-4 border-t border-gray-100" style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))' }}>
+            {!closeEnough && distanceToTarget !== null && (
+              <p className="text-xs text-amber-600 text-center mb-2">
+                {Math.round(distanceToTarget)}{dt('m away — move closer to confirm')}
+              </p>
+            )}
+            {isPickup && (
+              <button onClick={handlePickup} disabled={acting || !closeEnough}
+                className="w-full bg-amber-500 text-white font-black py-4 rounded-2xl text-base flex items-center justify-center gap-2 disabled:opacity-50">
+                {acting ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check size={18} />}
+                {dt('Confirm Pickup')}
+              </button>
+            )}
+            {!isPickup && (
+              <button onClick={handleComplete} disabled={acting || !closeEnough}
+                className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl text-base flex items-center justify-center gap-2 disabled:opacity-50">
+                {acting ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check size={18} />}
+                {dt('Confirm Delivery')}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

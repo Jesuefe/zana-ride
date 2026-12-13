@@ -697,8 +697,12 @@ export class DeliveriesService {
         const overdue = waitingMs > DeliveriesService.ACCEPT_TARGET_MS;
         const detourKm = held.length > 0 ? this.detourFromRoute(held, d) : 0;
 
+        // Phone numbers and payment references stay private until a rider
+        // has accepted; the pool only needs the job's facts.
+        const { receiverPhone: _rp, receiverName: _rn, momoRef: _mr, ...publicFields } = d as any;
         return {
-          ...d,
+          ...publicFields,
+          customer: d.customer ? { firstName: d.customer.firstName } : null,
           distanceKm: Math.round(haversineKm(lat, lng, d.pickupLat, d.pickupLng) * 10) / 10,
           waitingMinutes: Math.floor(waitingMs / 60000),
           overdue,
