@@ -1,4 +1,5 @@
 import { api, setToken } from './client';
+import { deviceLabel, storeTrustedDevice } from './trustedDevice';
 
 export type ApiUser = {
   id: string;
@@ -81,9 +82,12 @@ export async function requestLoginCode(phone: string) {
   return api.post<{ sent: boolean }>('/auth/login/request-code', { phone });
 }
 
-export async function loginWithCode(phone: string, code: string) {
-  const result = await api.post<AuthResponse>('/auth/login/code', { phone, code });
+export async function loginWithCode(phone: string, code: string, rememberDevice = false) {
+  const result = await api.post<AuthResponse & { deviceToken?: string }>('/auth/login/code', {
+    phone, code, rememberDevice, deviceLabel: rememberDevice ? deviceLabel() : undefined,
+  });
   if (result?.token) setToken(result.token);
+  if (result?.deviceToken) storeTrustedDevice(phone, result.deviceToken);
   return result;
 }
 

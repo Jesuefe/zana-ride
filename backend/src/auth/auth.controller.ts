@@ -1,7 +1,7 @@
-import { Body, Controller, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { RequestOtpDto, VerifyOtpDto } from './dto/otp.dto';
+import { DeviceLoginDto, RequestOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { RecoverAdminDto } from './dto/password-auth.dto';
 import { RegisterDto, LoginDto, RegisterDriverDto } from './dto/password-auth.dto';
 import { JwtAuthGuard } from './roles.guard';
@@ -18,8 +18,38 @@ export class AuthController {
   }
 
   @Post('verify-otp')
-  verifyOtp(@Body() dto: VerifyOtpDto) {
-    return this.authService.verifyOtp(dto.phone, dto.code, undefined, dto.email, dto.confirmedAdult);
+  verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: any) {
+    return this.authService.verifyOtp(dto.phone, dto.code, undefined, dto.email, dto.confirmedAdult, {
+      remember: dto.rememberDevice === true,
+      label: dto.deviceLabel,
+      userAgent: req?.headers?.['user-agent'],
+      ip: req?.ip,
+    });
+  }
+
+  // Sign in from a device the person chose to trust: no code needed.
+  @Post('device-login')
+  @Throttle({ short: { limit: 3, ttl: 1000 }, long: { limit: 10, ttl: 60000 } })
+  deviceLogin(@Body() dto: DeviceLoginDto) {
+    return this.authService.deviceLogin(dto.phone, dto.deviceToken);
+  }
+
+  @Get('devices')
+  @UseGuards(JwtAuthGuard)
+  devices(@CurrentUser() user: JwtPayload) {
+    return this.authService.listTrustedDevices(user.sub);
+  }
+
+  @Delete('devices/:id')
+  @UseGuards(JwtAuthGuard)
+  revokeDevice(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.authService.revokeTrustedDevice(user.sub, id);
+  }
+
+  @Post('devices/revoke-all')
+  @UseGuards(JwtAuthGuard)
+  revokeAllDevices(@CurrentUser() user: JwtPayload) {
+    return this.authService.revokeAllTrustedDevices(user.sub);
   }
 
   @Post('register')
@@ -95,8 +125,13 @@ export class AuthController {
   }
 
   @Post('login/code')
-  loginWithCode(@Body() body: { phone: string; code: string }) {
-    return this.authService.loginWithCode(body.phone, body.code);
+  loginWithCode(@Body() body: { phone: string; code: string; rememberDevice?: boolean; deviceLabel?: string }, @Req() req: any) {
+    return this.authService.loginWithCode(body.phone, body.code, {
+      remember: body.rememberDevice === true,
+      label: typeof body.deviceLabel === 'string' ? body.deviceLabel : undefined,
+      userAgent: req?.headers?.['user-agent'],
+      ip: req?.ip,
+    });
   }
 
   // ── Forgotten password ────────────────────────────────────────────────────

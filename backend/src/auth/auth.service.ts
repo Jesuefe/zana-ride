@@ -16,6 +16,8 @@ const otpKey = (phone: string) => `otp:${phone}`;
 const otpRequestKey = (phone: string) => `otp:req:${phone}`;
 const otpAttemptKey = (phone: string) => `otp:attempt:${phone}`;
 
+const TRUSTED_DEVICE_DAYS = 30;
+
 @Injectable()
 export class AuthService {
   // Codes live in Redis so they survive a deploy and work across instances.
@@ -133,7 +135,7 @@ export class AuthService {
     return { sent: true };
   }
 
-  async verifyOtp(phone: string, code: string, role: 'CUSTOMER' | 'DRIVER' | 'ADMIN' | 'MERCHANT' = 'CUSTOMER', email?: string, confirmedAdult?: boolean) {
+  async verifyOtp(phone: string, code: string, role: 'CUSTOMER' | 'DRIVER' | 'ADMIN' | 'MERCHANT' = 'CUSTOMER', email?: string, confirmedAdult?: boolean, device?: { remember?: boolean; label?: string; userAgent?: string; ip?: string }) {
     // A 6-digit code is only as safe as how many guesses are allowed
     // against it — with no limit here, an automated script could try
     // all million combinations well inside the 5-minute expiry window.
@@ -180,7 +182,78 @@ export class AuthService {
     }
 
     const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
-    return { token, user };
+    const deviceToken = device?.remember ? await this.trustDevice(user.id, device) : undefined;
+    return { token, user, ...(deviceToken ? { deviceToken, deviceTrustDays: TRUSTED_DEVICE_DAYS } : {}) };
+  }
+
+  // ── Remember this device ──────────────────────────────────────────────
+  // After one verified login the person can trust the device for 30 days.
+  // The raw token stays on the device; only its SHA-256 hash is stored, so a
+  // database leak cannot be replayed. Every use slides the expiry forward.
+  private hashDeviceToken(token: string) {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  private async trustDevice(userId: string, device: { label?: string; userAgent?: string; ip?: string }) {
+    const raw = randomBytes(32).toString('hex');
+    // Keep the list short: the 10 newest live devices per person.
+    const live = await this.prisma.trustedDevice.findMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { lastUsedAt: 'desc' },
+      select: { id: true },
+    });
+    if (live.length >= 10) {
+      await this.prisma.trustedDevice.updateMany({ where: { id: { in: live.slice(9).map((d) => d.id) } }, data: { revokedAt: new Date() } });
+    }
+    await this.prisma.trustedDevice.create({
+      data: {
+        userId,
+        tokenHash: this.hashDeviceToken(raw),
+        label: device.label?.slice(0, 80) || undefined,
+        userAgent: device.userAgent?.slice(0, 250) || undefined,
+        ip: device.ip?.slice(0, 64) || undefined,
+        expiresAt: new Date(Date.now() + TRUSTED_DEVICE_DAYS * 86_400_000),
+      },
+    });
+    return raw;
+  }
+
+  /** Sign in from a trusted device without a code. Admins never qualify. */
+  async deviceLogin(phone: string, deviceToken: string) {
+    const record = await this.prisma.trustedDevice.findUnique({
+      where: { tokenHash: this.hashDeviceToken(deviceToken) },
+      include: { user: true },
+    });
+    const bad = new UnauthorizedException('DEVICE_NOT_TRUSTED');
+    if (!record || record.revokedAt || record.expiresAt <= new Date() || record.user.phone !== phone) throw bad;
+    const user = record.user;
+    if (user.role === 'ADMIN') throw bad;
+    if (user.status === 'SUSPENDED' || user.status === 'BANNED') throw new UnauthorizedException('ACCOUNT_SUSPENDED');
+    await this.prisma.trustedDevice.update({
+      where: { id: record.id },
+      data: { lastUsedAt: new Date(), expiresAt: new Date(Date.now() + TRUSTED_DEVICE_DAYS * 86_400_000) },
+    });
+    const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
+    const { password: _password, adminTotpSecretEnc: _secret, adminTotpPendingSecretEnc: _pending, adminTotpRecoveryCodes: _recovery, ...safeUser } = user;
+    return { token, user: safeUser };
+  }
+
+  listTrustedDevices(userId: string) {
+    return this.prisma.trustedDevice.findMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { lastUsedAt: 'desc' },
+      select: { id: true, label: true, userAgent: true, createdAt: true, lastUsedAt: true, expiresAt: true },
+    });
+  }
+
+  async revokeTrustedDevice(userId: string, id: string) {
+    const res = await this.prisma.trustedDevice.updateMany({ where: { id, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    return { revoked: res.count };
+  }
+
+  async revokeAllTrustedDevices(userId: string) {
+    const res = await this.prisma.trustedDevice.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    return { revoked: res.count };
   }
 
   async register(data: { phone: string; email: string; password: string; firstName?: string; lastName?: string; marketingConsent?: boolean }) {
@@ -680,7 +753,7 @@ export class AuthService {
   }
 
   /** Exchange a valid code for a session. */
-  async loginWithCode(phone: string, code: string) {
+  async loginWithCode(phone: string, code: string, device?: { remember?: boolean; label?: string; userAgent?: string; ip?: string }) {
     const entry = await this.readOtp(phone);
     if (!entry || entry.code !== code) {
       throw new UnauthorizedException('INVALID_CODE');
@@ -703,7 +776,8 @@ export class AuthService {
 
     const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
     const { password: _password, adminTotpSecretEnc: _secret, adminTotpPendingSecretEnc: _pending, adminTotpRecoveryCodes: _recovery, ...safeUser } = user;
-    return { token, user: safeUser };
+    const deviceToken = device?.remember ? await this.trustDevice(user.id, device) : undefined;
+    return { token, user: safeUser, ...(deviceToken ? { deviceToken, deviceTrustDays: TRUSTED_DEVICE_DAYS } : {}) };
   }
 
   // ── Forgotten password ────────────────────────────────────────────────────

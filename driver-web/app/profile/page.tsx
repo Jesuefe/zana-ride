@@ -6,6 +6,7 @@ import LanguageSelector from '../../components/LanguageSelector';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Star, Car, Truck, TrendingUp, Calendar, AlertTriangle, CheckCircle, LogOut } from 'lucide-react';
 import { api, clearToken } from '../../lib/api/client';
+import { forgetTrustedDevice } from '../../lib/api/trustedDevice';
 import { goOffline } from '../../lib/api/driver';
 import { useLang } from '../../lib/LangContext';
 import { fetchMyDriverProfile } from '../../lib/api/driver';
@@ -185,7 +186,7 @@ export default function DriverProfilePage() {
             // or respond to it. Never let a failed request here trap
             // someone unable to log out, though — this always proceeds.
             await goOffline().catch(() => {});
-            clearToken();
+            forgetTrustedDevice(); clearToken();
             router.replace('/login');
           }}
           className="w-full flex items-center justify-center gap-2 bg-white rounded-2xl shadow-sm px-4 py-3.5 text-red-600 font-semibold text-sm"

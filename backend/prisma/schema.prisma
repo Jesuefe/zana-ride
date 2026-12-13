@@ -63,6 +63,8 @@ model User {
   points               ZanaPoints?          @relation("UserPoints")
   businessMemberships BusinessMember[]
 
+  trustedDevices       TrustedDevice[]
+
   @@index([role, marketingConsent, createdAt])
 }
 
@@ -1712,4 +1714,23 @@ model WaitlistEntry {
 
   @@index([createdAt])
   @@index([referredByCode])
+}
+
+// A phone/browser the person chose to trust after a verified login, so the
+// next sign-in from it skips the one-time code. Only a hash of the device
+// token is stored; the raw token lives on the device.
+model TrustedDevice {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  label      String?
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
 }
