@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { api, getToken } from '../lib/api/client';
+import { fetchPrelaunchProfile } from '../lib/api/auth';
 import { useLang } from '../lib/LangContext';
 
 const PUBLIC_PATHS = [
@@ -91,8 +92,23 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       router.replace(PRELAUNCH_MODE ? '/signup' : '/login');
       return;
     }
+    const proceed = () => {
+      setChecked(true);
+      let ok = false;
+      try { ok = window.sessionStorage.getItem('zana_email_ok') === '1'; } catch {}
+      if (ok) return;
+      api.get<{ email: string | null }>('/users/me')
+        .then((me) => {
+          if (me?.email) { try { window.sessionStorage.setItem('zana_email_ok', '1'); } catch {} }
+          else setNeedsEmail(true);
+        })
+        .catch(() => undefined);
+    };
     if (PRELAUNCH_MODE) {
-      router.replace('/waitlist');
+      // Accounts an admin has exempted use the app during pre-launch; everyone else waits.
+      fetchPrelaunchProfile()
+        .then((p) => { if (p?.waitlistExempt === true) proceed(); else router.replace('/waitlist'); })
+        .catch(() => router.replace('/waitlist'));
       return;
     }
     setChecked(true);
