@@ -2,7 +2,7 @@ import { IsString, IsOptional, IsEmail, IsBoolean, Matches, Length } from 'class
 
 export class RequestOtpDto {
   @IsString()
-  @Matches(/^\+?[0-9]{9,15}$/, { message: 'phone must be a valid international phone number' })
+  @Matches(/^\+?[0-9]{7,15}$/, { message: 'phone must be a valid international phone number' })
   phone: string;
 
   // A traveller on a foreign SIM has a genuinely real phone number —
@@ -16,7 +16,7 @@ export class RequestOtpDto {
 
 export class VerifyOtpDto {
   @IsString()
-  @Matches(/^\+?[0-9]{9,15}$/)
+  @Matches(/^\+?[0-9]{7,15}$/)
   phone: string;
 
   @IsString()

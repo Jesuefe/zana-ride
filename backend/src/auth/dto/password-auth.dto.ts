@@ -1,8 +1,8 @@
-import { Equals, IsEmail, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { Equals, IsBoolean, IsEmail, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @IsString()
-  @Matches(/^\+?[0-9]{9,15}$/, { message: 'phone must be a valid international phone number' })
+  @Matches(/^\+?[0-9]{7,15}$/, { message: 'phone must be a valid international phone number' })
   phone: string;
 
   @IsEmail()
@@ -25,11 +25,15 @@ export class RegisterDto {
   // an account can't be created for someone who never confirmed.
   @Equals(true, { message: 'You must confirm you are 18 years or older to create an account' })
   confirmedAdult: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  marketingConsent?: boolean;
 }
 
 export class RegisterDriverDto {
   @IsString()
-  @Matches(/^\+?[0-9]{9,15}$/, { message: 'phone must be a valid international phone number' })
+  @Matches(/^\+?[0-9]{7,15}$/, { message: 'phone must be a valid international phone number' })
   phone: string;
 
   @IsEmail()
@@ -75,7 +79,7 @@ export class LoginDto {
 
 export class RecoverAdminDto {
   @IsString()
-  @Matches(/^\\+?[0-9]{9,15}$/, { message: 'phone must be a valid international phone number' })
+  @Matches(/^\\+?[0-9]{7,15}$/, { message: 'phone must be a valid international phone number' })
   phone: string;
 
   @IsEmail()

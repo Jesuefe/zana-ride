@@ -2,12 +2,15 @@ import { api, setToken } from './client';
 
 export type ApiUser = {
   id: string;
+  publicId?: string;
   phone: string;
   firstName: string | null;
   lastName: string | null;
   email: string | null;
   role: string;
   mustChangePassword?: boolean;
+  phoneVerified?: boolean;
+  marketingConsent?: boolean;
 };
 
 type AuthResponse = { token: string; user: ApiUser };
@@ -29,6 +32,7 @@ export async function register(data: {
   firstName: string;
   lastName: string;
   confirmedAdult: boolean;
+  marketingConsent: boolean;
 }) {
   const result = await api.post<AuthResponse>('/auth/register', data);
   setToken(result.token);
@@ -61,6 +65,14 @@ export async function updateProfile(data: { firstName?: string; lastName?: strin
 
 export async function fetchMe() {
   return api.get<ApiUser & { wallet: { balance: number } }>('/users/me');
+}
+
+export async function fetchPrelaunchProfile() {
+  return api.get<ApiUser>('/users/me/prelaunch');
+}
+
+export async function updatePrelaunchProfile(data: { email: string; marketingConsent: boolean }) {
+  return api.patch<ApiUser>('/users/me/prelaunch', data);
 }
 
 // ── Signing in with a code ──────────────────────────────────────────────────

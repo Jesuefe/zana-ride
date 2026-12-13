@@ -14,6 +14,36 @@ export class UsersService {
     return user;
   }
 
+  async findPrelaunchProfile(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, publicId: true, phone: true, email: true, firstName: true, lastName: true, phoneVerified: true, marketingConsent: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return user;
+  }
+
+  async updatePrelaunchProfile(id: string, data: { email?: string; marketingConsent?: boolean }) {
+    const update: { email?: string; marketingConsent?: boolean; marketingConsentAt?: Date | null } = {};
+    if (data.email !== undefined) {
+      const email = String(data.email ?? '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new BadRequestException('Enter a valid email address.');
+      const owner = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+      if (owner && owner.id !== id) throw new ConflictException('An account with this email already exists');
+      update.email = email;
+    }
+    if (data.marketingConsent !== undefined) {
+      if (data.marketingConsent === true && !update.email) {
+        const current = await this.prisma.user.findUnique({ where: { id }, select: { email: true } });
+        if (!current?.email) throw new BadRequestException('Add an email address before opting in to launch updates.');
+      }
+      update.marketingConsent = data.marketingConsent === true;
+      update.marketingConsentAt = data.marketingConsent === true ? new Date() : null;
+    }
+    await this.prisma.user.update({ where: { id }, data: update });
+    return this.findPrelaunchProfile(id);
+  }
+
   async updateProfile(id: string, data: { firstName?: string; lastName?: string; email?: string }) {
     const update: { firstName?: string; lastName?: string; email?: string } = {};
     if (data.firstName !== undefined) update.firstName = String(data.firstName).trim().slice(0, 60);

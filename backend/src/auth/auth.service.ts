@@ -183,7 +183,7 @@ export class AuthService {
     return { token, user };
   }
 
-  async register(data: { phone: string; email: string; password: string; firstName?: string; lastName?: string }) {
+  async register(data: { phone: string; email: string; password: string; firstName?: string; lastName?: string; marketingConsent?: boolean }) {
     const existingPhone = await this.prisma.user.findUnique({ where: { phone: data.phone } });
     if (existingPhone) throw new ConflictException('An account with this phone number already exists');
 
@@ -206,6 +206,8 @@ export class AuthService {
         firstName: data.firstName,
         lastName: data.lastName,
         phoneVerified: false,
+        marketingConsent: data.marketingConsent === true,
+        marketingConsentAt: data.marketingConsent === true ? new Date() : undefined,
         wallet: { create: { balance: 0 } },
       },
     });

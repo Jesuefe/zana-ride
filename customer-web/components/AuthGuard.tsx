@@ -6,9 +6,13 @@ import { api, getToken } from '../lib/api/client';
 import { useLang } from '../lib/LangContext';
 
 const PUBLIC_PATHS = [
-  '/login', '/signup', '/verify', '/onboarding',
-  '/login-code', '/forgot-password', '/share',
+  '/login', '/signup', '/verify',
+  '/login-code', '/forgot-password', '/share', '/waitlist',
 ];
+
+// Customer services stay unavailable until the public launch. Set this to
+// 'false' in the Cloudflare Pages build environment to reopen the app.
+const PRELAUNCH_MODE = process.env.NEXT_PUBLIC_PRELAUNCH_MODE !== 'false';
 
 // Email is required on every Zana account: receipts, sign-in codes and
 // safety alerts go by email only (no SMS). Older accounts without one are
@@ -71,14 +75,24 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const [checked, setChecked] = useState(false);
   const [needsEmail, setNeedsEmail] = useState(false);
   const isPublic = PUBLIC_PATHS.includes(pathname);
+  const isWaitlist = pathname === '/waitlist';
 
   useEffect(() => {
+    if (isWaitlist) {
+      if (!getToken()) { router.replace('/signup'); return; }
+      setChecked(true);
+      return;
+    }
     if (isPublic) {
       setChecked(true);
       return;
     }
     if (!getToken()) {
-      router.replace('/login');
+      router.replace(PRELAUNCH_MODE ? '/signup' : '/login');
+      return;
+    }
+    if (PRELAUNCH_MODE) {
+      router.replace('/waitlist');
       return;
     }
     setChecked(true);
@@ -91,7 +105,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
         else setNeedsEmail(true);
       })
       .catch(() => undefined);
-  }, [isPublic, router, pathname]);
+  }, [isPublic, isWaitlist, router, pathname]);
 
   if (!checked) return null;
   return (

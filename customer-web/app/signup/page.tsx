@@ -10,6 +10,7 @@ import { ArrowLeft } from 'lucide-react';
 import { register } from '../../lib/api/auth';
 import { ApiError } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
+import { isValidPhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
 
 export default function SignupPage() {
   const { t } = useLang();
@@ -22,6 +23,7 @@ export default function SignupPage() {
   const [password, setPassword] = useState('');
   const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [confirmedAdult, setConfirmedAdult] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,18 +31,20 @@ export default function SignupPage() {
     firstName.trim() &&
     lastName.trim() &&
     /\S+@\S+\.\S+/.test(email) &&
-    phone.replace(/\D/g, '').length >= country.minDigits &&
-    phone.replace(/\D/g, '').length <= country.maxDigits &&
+    isValidPhoneNumber(phone, country.code) &&
     password.length >= 6 &&
     confirmedAdult &&
-    acceptedLegal;
+    acceptedLegal &&
+    marketingConsent;
 
   const handleSignup = async () => {
     if (!valid || loading) return;
     setLoading(true);
     setError(null);
     try {
-      const fullPhone = `+${country.dial}${phone.replace(/\D/g, '')}`;
+      const parsedPhone = parsePhoneNumberFromString(phone, country.code);
+      if (!parsedPhone?.isValid()) throw new Error('Enter a valid phone number for the selected country.');
+      const fullPhone = parsedPhone.number;
       await register({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
@@ -48,6 +52,7 @@ export default function SignupPage() {
         phone: fullPhone,
         password,
         confirmedAdult: true,
+        marketingConsent: true,
       });
       router.push(`/verify?phone=${encodeURIComponent(fullPhone)}&email=${encodeURIComponent(email.trim())}`);
     } catch (err) {
@@ -93,8 +98,8 @@ export default function SignupPage() {
           <CountryCodePicker value={country} onChange={setCountry} />
           <input
             value={phone}
-            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, country.maxDigits))}
-            placeholder="788 123 456"
+            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, Math.max(1, 15 - country.dial.length)))}
+            placeholder="Phone number"
             inputMode="numeric"
             className="flex-1 border border-zana-border rounded-lg px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
           />
@@ -123,6 +128,17 @@ export default function SignupPage() {
       <label className="mt-4 flex items-start gap-2.5 text-xs leading-5 text-zana-muted cursor-pointer">
         <input
           type="checkbox"
+          checked={marketingConsent}
+          onChange={(e) => setMarketingConsent(e.target.checked)}
+          required
+          className="mt-1 h-4 w-4 shrink-0 accent-zana-primary"
+        />
+        <span>I agree to receive Zana pre-launch, early-access and launch updates by email and phone (SMS or WhatsApp). I can opt out at any time.</span>
+      </label>
+
+      <label className="mt-4 flex items-start gap-2.5 text-xs leading-5 text-zana-muted cursor-pointer">
+        <input
+          type="checkbox"
           checked={acceptedLegal}
           onChange={(e) => setAcceptedLegal(e.target.checked)}
           required
@@ -145,6 +161,8 @@ export default function SignupPage() {
       >
         {loading ? 'Creating account…' : 'Create Account'}
       </button>
+
+      <p className="text-center text-xs text-zana-muted mt-3">Your account stays signed in on this device, so you can return without registering again.</p>
 
       <p className="text-center text-sm text-zana-muted mt-4">
         Already have an account?{' '}

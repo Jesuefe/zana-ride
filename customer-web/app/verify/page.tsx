@@ -35,7 +35,7 @@ function VerifyForm() {
     setError(null);
     try {
       await verifyPhone(code);
-      router.push('/');
+      router.push('/waitlist');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('Invalid code.'));
     } finally {

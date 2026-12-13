@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 
 const APP = 'https://app.zanaride.rw';
-const WAITLIST = '/waitlist';
+const WAITLIST = `${APP}/signup`;
 const DRIVER = 'https://driver.zanaride.rw';
 const MERCHANT = '/merchants';
 const DOWNLOADS = 'https://cloud.173-212-255-134.sslip.io';
@@ -111,7 +111,7 @@ export default function Landing() {
           <div className="how-map"><span className="how-road how-road-one" /><span className="how-road how-road-two" /><span className="how-road how-road-three" /><span className="how-pin pin-a">A</span><span className="how-pin pin-b">B</span><span className="how-map-label">KIGALI CITY</span></div>
           <div className="trip-card"><span className="trip-check">✓</span><span><strong>You're all set.</strong><small>Your journey, in your hands.</small></span></div>
         </div>
-        <div className="how-copy"><p className="eyebrow">LESS BACK AND FORTH</p><h2>Simple from<br />the first tap<span className="brand-dot">.</span></h2><p>Choose what you need, add the details, and let Zana take it from there. Clear steps, useful updates, and your journey in view.</p><div className="steps"><div className="step"><span>01</span><div><strong>Choose your service</strong><p>Choose delivery, food, market shopping or gifts.</p></div></div><div className="step"><span>02</span><div><strong>Tell us the details</strong><p>Choose what you need and where it should go.</p></div></div><div className="step"><span>03</span><div><strong>Keep your day moving</strong><p>Follow progress and stay in the loop.</p></div></div></div><a className="button button-dark" href={APP}>Try Zana <span aria-hidden="true">↗</span></a></div>
+        <div className="how-copy"><p className="eyebrow">LESS BACK AND FORTH</p><h2>Simple from<br />the first tap<span className="brand-dot">.</span></h2><p>Choose what you need, add the details, and let Zana take it from there. Clear steps, useful updates, and your journey in view.</p><div className="steps"><div className="step"><span>01</span><div><strong>Choose your service</strong><p>Choose delivery, food, market shopping or gifts.</p></div></div><div className="step"><span>02</span><div><strong>Tell us the details</strong><p>Choose what you need and where it should go.</p></div></div><div className="step"><span>03</span><div><strong>Keep your day moving</strong><p>Follow progress and stay in the loop.</p></div></div></div><a className="button button-dark" href={`${APP}/signup`}>Try Zana <span aria-hidden="true">↗</span></a></div>
       </section>
 
       <section className="business-section section-pad" id="business">
@@ -125,7 +125,7 @@ export default function Landing() {
       </section>
 
       <footer className="site-footer">
-        <div className="footer-main"><div className="footer-brand"><a className="brand brand-footer" href="/"><img src="/zana-mark.png" alt="Zana" width="48" height="48" /></a><p>Your everyday, connected.<br />Kigali, Rwanda.</p></div><div className="footer-col"><strong>Explore</strong><a href="#services">Our services</a><a href="#how-it-works">How it works</a><a href={APP}>Open Zana</a></div><div className="footer-col"><strong>Partner with us</strong><a href={DRIVER}>Drive with Zana</a><a href={MERCHANT}>Sell with Zana</a><a href="/business">Connect your app to Zana</a><a href="https://zanaride.rw/form">Join the rider network</a></div><div className="footer-col"><strong>Say hello</strong><a href="mailto:support@zanaride.rw">support@zanaride.rw</a><a href="/contact">Contact us</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></div>
+        <div className="footer-main"><div className="footer-brand"><a className="brand brand-footer" href="/"><img src="/zana-mark.png" alt="Zana" width="48" height="48" /></a><p>Your everyday, connected.<br />Kigali, Rwanda.</p></div><div className="footer-col"><strong>Explore</strong><a href="#services">Our services</a><a href="#how-it-works">How it works</a><a href={`${APP}/signup`}>Open Zana</a></div><div className="footer-col"><strong>Partner with us</strong><a href={DRIVER}>Drive with Zana</a><a href={MERCHANT}>Sell with Zana</a><a href="/business">Connect your app to Zana</a><a href="https://zanaride.rw/form">Join the rider network</a></div><div className="footer-col"><strong>Say hello</strong><a href="mailto:support@zanaride.rw">support@zanaride.rw</a><a href="/contact">Contact us</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></div>
         <div className="footer-bottom"><span>© {new Date().getFullYear()} Zana Ride. Made for Kigali.</span><span>Move freely. Move with Zana. <span className="brand-dot">✳</span></span></div>
       </footer>
     </main>
