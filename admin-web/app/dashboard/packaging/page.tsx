@@ -4,9 +4,9 @@ import { RefreshCw } from 'lucide-react';
 import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 import { Access, accessFor, secondary } from './ui';
-import { Catalogue, Inventory, Merchants, Overview, Requests } from './tabs';
+import { Catalogue, Inventory, Merchants, Money, Overview, Requests } from './tabs';
 
-const TABS = ['Overview', 'Requests', 'Inventory', 'Catalogue', 'Merchants'] as const;
+const TABS = ['Overview', 'Requests', 'Inventory', 'Catalogue', 'Merchants', 'Money'] as const;
 type Tab = (typeof TABS)[number];
 
 const PATHS: Record<Tab, string> = {
@@ -15,6 +15,7 @@ const PATHS: Record<Tab, string> = {
   Inventory: '/admin/packaging/inventory',
   Catalogue: '/admin/packaging/catalogue',
   Merchants: '/admin/packaging/merchants',
+  Money: '/admin/packaging/report',
 };
 
 export default function PackagingPage() {
@@ -64,6 +65,7 @@ export default function PackagingPage() {
         {ready && tab === 'Inventory' && <Inventory items={data.value} access={access} reload={load} />}
         {ready && tab === 'Catalogue' && <Catalogue items={data.value} access={access} reload={load} />}
         {ready && tab === 'Merchants' && <Merchants merchants={data.value} access={access} reload={load} />}
+        {ready && tab === 'Money' && <Money rows={data.value} />}
       </div>
     </AdminShell>
   );

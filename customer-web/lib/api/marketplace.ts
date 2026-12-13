@@ -47,8 +47,26 @@ export async function placeOrder(data: {
   receiverName?: string;
   receiverPhone?: string;
   note?: string;
+  packagingOptions?: string[];
+  expectedTotal?: number;
 }) {
   return api.post<any>('/orders', data);
+}
+
+export type OrderQuote = {
+  itemsTotal: number; deliveryFee: number; promoDiscount: number; total: number;
+  packaging: {
+    enabled: boolean; total: number;
+    lines: { packagingId: string; name: string; quantity: number; lineTotal: number; mandatory: boolean }[];
+    optional: { packagingId: string; name: string; unitPrice: number; quantity: number; selected: boolean }[];
+  };
+};
+
+export async function quoteOrder(data: {
+  merchantId: string; promotionId?: string; items: { productId: string; quantity: number }[];
+  dropoffLat: number; dropoffLng: number; promoCode?: string; packagingOptions?: string[];
+}) {
+  return api.post<OrderQuote>('/orders/quote', data);
 }
 
 // ── Markets ─────────────────────────────────────────────────────────────────

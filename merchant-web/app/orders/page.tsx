@@ -142,6 +142,11 @@ export default function OrdersPage() { const {t}=useLang();
                       <span className="font-semibold text-gray-900">{((item.price ?? 0) * item.quantity).toLocaleString()} RWF</span>
                     </div>
                   ))}
+                  {o.packagingLines?.length > 0 && (
+                    <p className="pt-1 text-xs font-bold text-amber-700">
+                      Pack with: {o.packagingLines.map((line: any) => `${line.quantity} × ${line.name}`).join(', ')}
+                    </p>
+                  )}
                 </div>
 
                 {/* Merchant amount: food/products only. Delivery is paid separately by the customer to Zana. */}

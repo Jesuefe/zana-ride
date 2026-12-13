@@ -7,6 +7,7 @@ export type Item = { id: string; name: string; size: string | null; unit: string
 export type Rule = { scopeKey: string; packagingId: string; quantity: number; mandatory: boolean; usable: boolean };
 export type Overview = {
   businessType: 'RESTAURANT' | 'RETAIL' | null;
+  charging: boolean;
   items: Item[];
   rules: Rule[];
   setup: { configured: boolean; hasDefault: boolean; uncoveredProducts: { id: string; name: string }[] };

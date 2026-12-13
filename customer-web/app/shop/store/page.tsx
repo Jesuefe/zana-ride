@@ -3,13 +3,20 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ShoppingCart, Plus, Minus, MapPin, Loader2, Store, Package, Search, Star, Clock3, Tag } from 'lucide-react';
-import { fetchMarketplaceWithLocation, placeOrder, validateOrderPromo, MarketplaceMerchant, MarketplaceProduct, CartItem } from '../../../lib/api/marketplace';
+import { fetchMarketplaceWithLocation, placeOrder, validateOrderPromo, quoteOrder, type OrderQuote, MarketplaceMerchant, MarketplaceProduct, CartItem } from '../../../lib/api/marketplace';
 import { getLivePosition, LOCATION_ERROR_MESSAGE, type Coords } from '../../../lib/location';
 import { reverseGeocode } from '../../../lib/geocode';
 import OrderRecipient, { OrderRecipient as OrderRecipientValue } from '../../../components/OrderRecipient';
 import { useLang } from '../../../lib/LangContext';
 import ZanaLoading from '../../../components/ZanaLoading';
 import { useServiceCharge } from '../../../lib/serviceCharge';
+
+function packagingProblem(message: string): string | undefined {
+  if (message.includes('PACKAGING_OUT_OF_STOCK')) return 'This store has run out of packaging for these items. Order fewer or try later.';
+  if (message.includes('MERCHANT_PACKAGING_NOT_CONFIGURED')) return 'This store cannot sell one of these items yet.';
+  if (message.includes('ORDER_TOTAL_CHANGED')) return 'The total has changed. Check it and order again.';
+  return undefined;
+}
 
 function StoreContent() {
   const { t } = useLang();
@@ -76,7 +83,32 @@ function StoreContent() {
   const cartTotal = rawCartTotal - promoSavings;
   const deliveryFee = merchant?.deliveryFee ?? 0;
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
-  const grandTotal = Math.max(0, cartTotal + deliveryFee - promoDiscount);
+  // The server says whether this store charges for packaging; if it does, the
+  // total shown and sent is the server's.
+  const [quoted, setQuoted] = useState<{ key: string; quote?: OrderQuote; problem?: string } | null>(null);
+  const [packagingOptions, setPackagingOptions] = useState<string[]>([]);
+  const [requote, setRequote] = useState(0);
+  const quoteRequest = merchant && cart.length ? {
+    merchantId: merchant.id,
+    promotionId: promotionValid ? selectedPromotionId ?? undefined : undefined,
+    items: cart.map(i => ({ productId: i.product.id, quantity: i.quantity })),
+    dropoffLat: recipient.lat,
+    dropoffLng: recipient.lng,
+    promoCode: promoDiscount > 0 ? promoCode.trim() : undefined,
+    packagingOptions,
+  } : null;
+  const quoteKey = quoteRequest ? JSON.stringify(quoteRequest) : '';
+  useEffect(() => {
+    if (!quoteKey) return;
+    let current = true;
+    quoteOrder(JSON.parse(quoteKey))
+      .then(quote => { if (current) setQuoted({ key: quoteKey, quote }); })
+      .catch((e: any) => { if (current) setQuoted({ key: quoteKey, problem: packagingProblem(e?.message ?? '') }); });
+    return () => { current = false; };
+  }, [quoteKey, requote]);
+  const fresh = quoted?.key === quoteKey ? quoted : null;
+  const packaged = fresh?.quote?.packaging.enabled ? fresh.quote : null;
+  const grandTotal = packaged ? packaged.total : Math.max(0, cartTotal + deliveryFee - promoDiscount);
   const walletFee = paymentMethod === 'WALLET' ? sc.chargeFor(grandTotal) : 0;
   const payTotal = grandTotal + walletFee;
   const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
@@ -160,6 +192,7 @@ function StoreContent() {
         receiverName: recipient.forSomeoneElse ? recipient.name.trim() : undefined,
         receiverPhone: recipient.forSomeoneElse ? recipient.phone.trim() : undefined,
         note: recipient.note.trim() || undefined,
+        ...(packaged ? { packagingOptions, expectedTotal: packaged.total } : {}),
       });
       if (paymentMethod === 'MOBILE_MONEY') { try { window.dispatchEvent(new Event('zana:check-payment')); } catch {} }
       router.push(`/orders?highlight=${order.id}`);
@@ -170,6 +203,9 @@ function StoreContent() {
         const bal = Number(parts[1] ?? 0);
         const need = Number(parts[2] ?? 0);
         setError(t('Not enough in your wallet. Balance {{balance}} RWF, order costs {{cost}} RWF. Top up or pay with Mobile Money.').replace('{{balance}}', bal.toLocaleString()).replace('{{cost}}', need.toLocaleString()));
+      } else if (packagingProblem(msg)) {
+        setRequote(n => n + 1);
+        setError(t(packagingProblem(msg)!));
       } else if (msg.includes('MOMO_CHARGE_FAILED')) {
         setError(t('Could not reach Mobile Money. Check the number and try again.'));
       } else {
@@ -393,9 +429,30 @@ function StoreContent() {
               ))}
               {promoSavings > 0 && <div className="flex justify-between text-xs font-bold text-emerald-700"><span>Combo promotion savings</span><span>−{promoSavings.toLocaleString()} RWF</span></div>}
               {selectedPromotionId && !promotionValid && <p className="text-[11px] text-amber-700">Add every combo item once to keep this promotion applied.</p>}
+              {packaged && (
+                <div className="space-y-1 pt-2 border-t border-gray-100">
+                  {packaged.packaging.lines.filter(line => line.mandatory).map(line => (
+                    <div key={line.packagingId} className="flex justify-between text-sm">
+                      <span className="text-gray-600">{line.quantity} × {line.name}</span>
+                      <span className="font-semibold">{line.lineTotal.toLocaleString()} RWF</span>
+                    </div>
+                  ))}
+                  {packaged.packaging.optional.map(option => (
+                    <label key={option.packagingId} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="flex items-center gap-2 text-gray-600">
+                        <input type="checkbox" className="accent-emerald-600" checked={option.selected}
+                          onChange={() => setPackagingOptions(ids => ids.includes(option.packagingId) ? ids.filter(id => id !== option.packagingId) : [...ids, option.packagingId])} />
+                        {t('Add')} {option.quantity} × {option.name}
+                      </span>
+                      <span className="font-semibold">{(option.unitPrice * option.quantity).toLocaleString()} RWF</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              {fresh?.problem && <p role="alert" className="text-xs font-bold text-red-600">{t(fresh.problem)}</p>}
               <div className="flex justify-between text-sm pt-2 border-t border-gray-100">
                 <span className="text-gray-600">{t("Delivery")}</span>
-                <span className="font-semibold">{deliveryFee.toLocaleString()} RWF</span>
+                <span className="font-semibold">{(packaged ? packaged.deliveryFee : deliveryFee).toLocaleString()} RWF</span>
               </div>
               {walletFee > 0 && <div className="flex justify-between text-sm"><span className="text-gray-600">{t('Processing fee')} ({sc.percent}%)</span><span className="font-semibold">{walletFee.toLocaleString()} RWF</span></div>}
               <div className="flex justify-between pt-2 border-t border-gray-100">
