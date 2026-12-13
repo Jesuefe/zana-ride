@@ -77,12 +77,19 @@ public class MainActivity extends BridgeActivity {
 
         final String url = BASE_URL + "/?call=" + Uri.encode(callId)
                 + "&caller=" + Uri.encode(caller == null ? "" : caller)
-                + ("answer".equals(action) ? "&answer=1" : "");
+                + ("answer".equals(action) ? "&answer=1" : "")
+                + ("decline".equals(action) ? "&decline=1" : "");
         // On a cold start Capacitor is still loading its own start page, so wait
         // for it before sending the web view to the call.
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             try { getBridge().getWebView().loadUrl(url); } catch (Exception ignored) { }
         }, coldStart ? 1800 : 0);
+        // Declined from the notification: let the web app tell the server, then step back out of the way.
+        if ("decline".equals(action)) {
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try { moveTaskToBack(true); } catch (Exception ignored) { }
+            }, coldStart ? 5000 : 3000);
+        }
     }
 
     @Override

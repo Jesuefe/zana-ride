@@ -163,10 +163,15 @@ export default function IncomingCallHost() {
     if (!callId) return;
     const callerName = params.get('caller') || t('Your driver');
     const answerNow = params.get('answer') === '1';
-    params.delete('call'); params.delete('caller'); params.delete('answer');
+    const declineNow = params.get('decline') === '1';
+    params.delete('call'); params.delete('caller'); params.delete('answer'); params.delete('decline');
     const qs = params.toString();
     window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
     // Answer pressed on the ringing notification: go straight into the call.
+    if (declineNow) {
+      api.post(`/calls/${callId}/decline`).catch(() => {});
+      return;
+    }
     if (answerNow) {
       api.post<{ callId: string; roomName: string; wsUrl: string; token: string }>(`/calls/${callId}/accept`)
         .then((res) => setActive({ ...res, label: callerName }))

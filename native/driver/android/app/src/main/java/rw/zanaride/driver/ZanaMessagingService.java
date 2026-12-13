@@ -92,10 +92,8 @@ public class ZanaMessagingService extends FirebaseMessagingService {
         PendingIntent full = openApp(callId, caller, null, id);
         PendingIntent answer = openApp(callId, caller, "answer", id + 1);
 
-        Intent declineIntent = new Intent(this, ZanaCallActionReceiver.class);
-        declineIntent.setAction("DECLINE_CALL");
-        declineIntent.putExtra(EXTRA_CALL_ID, callId);
-        PendingIntent decline = PendingIntent.getBroadcast(this, id + 2, declineIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // Decline must reach the server so the caller sees it: open the app in decline mode.
+        PendingIntent decline = openApp(callId, caller, "decline", id + 2);
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(getApplicationInfo().icon)
