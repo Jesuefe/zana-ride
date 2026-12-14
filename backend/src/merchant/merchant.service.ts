@@ -1,3 +1,4 @@
+import { merchantPackagingPosition } from '../packaging/packaging.stock';
 import { isOpenNow } from './open-hours';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -281,6 +282,7 @@ export class MerchantService {
         revenue: Math.max(0, (delivered._sum.total ?? 0) - (delivered._sum.deliveryFee ?? 0)),
       },
       products, orders,
+      packaging: await merchantPackagingPosition(this.prisma, merchantId),
     };
   }
 }

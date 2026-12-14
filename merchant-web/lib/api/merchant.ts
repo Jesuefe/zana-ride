@@ -272,6 +272,7 @@ export type PackagingOverview = {
   stock: { id: string; quantity: number; packagingProduct: { name: string } }[];
   requests: { id: string; status: string; createdAt: string; adminNote: string | null; items: { id: string; quantity: number; packagingProduct: { name: string } }[] }[];
   products: { id: string; name: string }[];
+  position?: { rows: { packagingProductId: string; name: string; imageUrl: string | null; received: number; used: number; left: number; low: boolean; out: boolean; attachedTo: string[] }[]; lowCount: number };
 };
 export const fetchPackaging = () => api.get<PackagingOverview>('/merchant/packaging');
 export const fetchPackagingCatalog = () => api.get<PackagingCatalogItem[]>('/merchant/packaging/catalog');

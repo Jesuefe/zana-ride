@@ -25,7 +25,7 @@ function Content() {
   const id = useSearchParams().get('id') || '';
   const router = useRouter();
   const [d, setD] = useState<any>(null);
-  const [tab, setTab] = useState<'orders' | 'menu' | 'store'>('orders');
+  const [tab, setTab] = useState<'orders' | 'menu' | 'packaging' | 'store'>('orders');
   const [now, setNow] = useState(Date.now());
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,7 +92,7 @@ function Content() {
         )}
 
         <div className="mb-3 flex gap-2">
-          {([['orders', 'Orders'], ['menu', `Menu (${d.products.length})`], ['store', 'Storefront']] as const).map(([k, l]) => (
+          {([['orders', 'Orders'], ['menu', `Menu (${d.products.length})`], ['packaging', `Packaging${d.packaging?.lowCount ? ` • ${d.packaging.lowCount} low` : ''}`], ['store', 'Storefront']] as const).map(([k, l]) => (
             <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 text-sm font-bold ${tab === k ? 'bg-[#00A082] text-white' : 'bg-white text-slate-600'}`}>{l}</button>
           ))}
         </div>
@@ -144,6 +144,25 @@ function Content() {
               </div>
             ))}
             {d.products.length === 0 && <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-400">No products.</p>}
+          </div>
+        )}
+
+        {tab === 'packaging' && (
+          <div className="rounded-xl bg-white p-4 shadow-sm">
+            {!d.packaging?.rows?.length ? <p className="text-sm text-slate-400">No packaging attached to this merchant's dishes yet.</p> : (
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-xs text-slate-500"><th>Box</th><th>Attached to</th><th className="text-right">Received</th><th className="text-right">Used</th><th className="text-right">Left</th></tr></thead>
+                <tbody>{d.packaging.rows.map((r: any) => (
+                  <tr key={r.packagingProductId} className="border-t align-top">
+                    <td className="py-1.5 font-semibold">{r.name}</td>
+                    <td className="text-xs text-slate-500">{r.attachedTo.join(', ') || '—'}</td>
+                    <td className="text-right">{r.received}</td><td className="text-right">{r.used}</td>
+                    <td className={`text-right font-black ${r.out ? 'text-red-600' : r.low ? 'text-amber-600' : 'text-green-700'}`}>{r.left}{r.out ? ' · OUT' : r.low ? ' · LOW' : ''}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
+            <a href="/dashboard/packaging" className="mt-3 inline-block text-xs font-bold text-[#00A082]">Manage supply requests →</a>
           </div>
         )}
 

@@ -1,0 +1,56 @@
+// Per-merchant packaging position, derived from facts that never change after the fact:
+//   received = boxes Zana delivered (MerchantPackagingStock.quantity only ever grows on fulfilment)
+//   used     = boxes charged on the merchant's orders (OrderPackagingLine, ZANA-owned, order not cancelled)
+//   left     = received - used
+// Orders are never blocked by low stock; this only reports the position.
+
+export const LOW_STOCK_AT = 10;
+
+export type PackagingStockRow = {
+  packagingProductId: string; name: string; imageUrl: string | null; unitPrice: number;
+  received: number; used: number; left: number; low: boolean; out: boolean; attachedTo: string[];
+};
+
+export async function merchantPackagingPosition(prisma: any, merchantId: string): Promise<{ merchantType: string; rows: PackagingStockRow[]; lowCount: number }> {
+  const merchant = await prisma.merchant.findUnique({ where: { id: merchantId }, select: { merchantType: true } });
+  const [stock, rules, usedAgg] = await Promise.all([
+    prisma.merchantPackagingStock.findMany({ where: { merchantId }, include: { packagingProduct: true } }),
+    prisma.packagingRule.findMany({ where: { merchantId, enabled: true, packagingProductId: { not: null } }, include: { packagingProduct: true, product: { select: { name: true } } } }),
+    prisma.orderPackagingLine.groupBy({
+      by: ['packagingProductId'],
+      where: { revenueOwner: 'ZANA', packagingProductId: { not: null }, order: { merchantId, status: { not: 'CANCELLED' } } },
+      _sum: { quantity: true },
+    }),
+  ]);
+  const used = new Map<string, number>(usedAgg.map((u: any) => [u.packagingProductId, u._sum.quantity ?? 0]));
+  const map = new Map<string, PackagingStockRow>();
+  const ensure = (p: any) => {
+    if (!map.has(p.id)) map.set(p.id, { packagingProductId: p.id, name: p.name, imageUrl: p.imageUrl ?? null, unitPrice: p.unitPrice, received: 0, used: used.get(p.id) ?? 0, left: 0, low: false, out: false, attachedTo: [] });
+    return map.get(p.id)!;
+  };
+  for (const s of stock) ensure(s.packagingProduct).received = s.quantity;
+  for (const r of rules) {
+    const row = ensure(r.packagingProduct);
+    row.attachedTo.push(r.scope === 'ORDER' ? 'Every order' : (r.product?.name ?? 'Dish'));
+  }
+  const rows = [...map.values()].map(r => {
+    const left = r.received - r.used;
+    return { ...r, left, out: left <= 0, low: left > 0 && left <= LOW_STOCK_AT };
+  }).sort((a, b) => a.left - b.left || a.name.localeCompare(b.name));
+  return { merchantType: merchant?.merchantType ?? 'RESTAURANT', rows, lowCount: rows.filter(r => r.low || r.out).length };
+}
+
+/** Every restaurant that uses Zana packaging, with its position - for the admin "who needs a refill" view. */
+export async function allMerchantPackaging(prisma: any) {
+  const merchants = await prisma.merchant.findMany({
+    where: { merchantType: 'RESTAURANT', OR: [{ packagingRules: { some: {} } }, { packagingStock: { some: {} } }] },
+    select: { id: true, businessName: true, branch: true },
+    orderBy: { businessName: 'asc' },
+  });
+  const out: any[] = [];
+  for (const m of merchants) {
+    const pos = await merchantPackagingPosition(prisma, m.id);
+    out.push({ merchantId: m.id, businessName: m.businessName, branch: m.branch, lowCount: pos.lowCount, rows: pos.rows });
+  }
+  return out.sort((a, b) => b.lowCount - a.lowCount || a.businessName.localeCompare(b.businessName));
+}

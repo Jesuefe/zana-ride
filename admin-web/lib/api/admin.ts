@@ -314,6 +314,7 @@ export async function createPromoCode(data: any) { return api.post<any>('/admin/
 export async function updatePromoCodeStatus(id: string, status: string) { return api.patch<any>(`/admin/promo-codes/${encodeURIComponent(id)}/status`, { status }); }
 
 // ── Packaging ───────────────────────────────────────────────────────────────
+export const getMerchantPackagingStock = () => api.get<any[]>('/admin/packaging/merchant-stock');
 export const getPackagingCatalog = () => api.get<any[]>('/admin/packaging/catalog');
 export const createPackagingProduct = (b: Record<string, unknown>) => api.post('/admin/packaging/catalog', b);
 export const updatePackagingProduct = (id: string, b: Record<string, unknown>) => api.patch(`/admin/packaging/catalog/${id}`, b);

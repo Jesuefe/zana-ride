@@ -4,7 +4,7 @@ import { compressImage } from '../../../lib/image';
 import AdminShell from '../../../components/AdminShell';
 import {
   getPackagingCatalog, createPackagingProduct, updatePackagingProduct, restockPackaging,
-  getPackagingRequests, decidePackagingRequest, fulfilPackagingRequest, getPackagingReport,
+  getPackagingRequests, decidePackagingRequest, fulfilPackagingRequest, getPackagingReport, getMerchantPackagingStock,
 } from '../../../lib/api/admin';
 
 const CATS = ['FOOD_CONTAINER', 'TAKEAWAY_BOWL', 'PAPER_BAG', 'PLASTIC_BAG', 'CUP_BEVERAGE', 'CUTLERY', 'FOOD_WRAPPING', 'ACCESSORY'];
@@ -12,16 +12,18 @@ const label = (c: string) => c.replace(/_/g, ' ').toLowerCase().replace(/^\w/, x
 const rwf = (n: number) => `${Number(n || 0).toLocaleString()} RWF`;
 
 export default function PackagingAdminPage() {
-  const [tab, setTab] = useState<'catalog' | 'requests' | 'report'>('catalog');
+  const [tab, setTab] = useState<'catalog' | 'merchants' | 'requests' | 'report'>('catalog');
   const [catalog, setCatalog] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [report, setReport] = useState<any>(null);
+  const [mstock, setMstock] = useState<any[]>([]);
   const [toast, setToast] = useState('');
   const [form, setForm] = useState({ name: '', category: 'FOOD_CONTAINER', unitPrice: '', unitCost: '', stock: '', minSupplyQty: '1', imageBase64: '' });
 
   const load = async () => {
     try {
       if (tab === 'catalog') setCatalog(await getPackagingCatalog());
+      if (tab === 'merchants') setMstock(await getMerchantPackagingStock());
       if (tab === 'requests') setRequests(await getPackagingRequests());
       if (tab === 'report') setReport(await getPackagingReport());
     } catch (e: any) { setToast(e?.message ?? 'Could not load.'); }
@@ -36,8 +38,8 @@ export default function PackagingAdminPage() {
       <div className="mx-auto max-w-5xl p-4">
         <h1 className="mb-3 text-xl font-black">Packaging</h1>
         <div className="mb-4 flex gap-2">
-          {(['catalog', 'requests', 'report'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-4 py-2 text-sm font-bold ${tab === t ? 'bg-[#00A082] text-white' : 'bg-white text-slate-600'}`}>{t === 'catalog' ? 'Catalog & stock' : t === 'requests' ? 'Supply requests' : 'Revenue & cost'}</button>
+          {(['catalog', 'merchants', 'requests', 'report'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-4 py-2 text-sm font-bold ${tab === t ? 'bg-[#00A082] text-white' : 'bg-white text-slate-600'}`}>{t === 'catalog' ? 'Catalog & stock' : t === 'merchants' ? `Merchant stock${mstock.some(m => m.lowCount) ? ' •' : ''}` : t === 'requests' ? 'Supply requests' : 'Revenue & cost'}</button>
           ))}
         </div>
         {toast && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">{toast}</p>}
@@ -79,6 +81,30 @@ export default function PackagingAdminPage() {
               {catalog.length === 0 && <p className="p-4 text-sm text-slate-400">No packaging items yet.</p>}
             </div>
           </>
+        )}
+
+        {tab === 'merchants' && (
+          <div className="space-y-3">
+            {mstock.length === 0 && <p className="text-sm text-slate-400">No restaurant uses Zana packaging yet.</p>}
+            {mstock.map(m => (
+              <div key={m.merchantId} className="rounded-xl bg-white p-4 shadow-sm">
+                <p className="mb-2 flex items-center justify-between font-bold">{m.businessName}{m.branch ? ` · ${m.branch}` : ''}
+                  {m.lowCount > 0 ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-600">{m.lowCount} need refill</span> : <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">Stocked</span>}
+                </p>
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-xs text-slate-500"><th>Box</th><th>Used on</th><th className="text-right">Received</th><th className="text-right">Used</th><th className="text-right">Left</th></tr></thead>
+                  <tbody>{m.rows.map((r: any) => (
+                    <tr key={r.packagingProductId} className="border-t">
+                      <td className="py-1.5 font-semibold">{r.name}</td>
+                      <td className="text-xs text-slate-500">{r.attachedTo.join(', ') || '—'}</td>
+                      <td className="text-right">{r.received}</td><td className="text-right">{r.used}</td>
+                      <td className={`text-right font-black ${r.out ? 'text-red-600' : r.low ? 'text-amber-600' : 'text-green-700'}`}>{r.left}{r.out ? ' · OUT' : r.low ? ' · LOW' : ''}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ))}
+          </div>
         )}
 
         {tab === 'requests' && (

@@ -35,6 +35,7 @@ export class MerchantPackagingController {
 export class AdminPackagingController {
   constructor(private svc: PackagingService) {}
   @Get('catalog') catalog() { return this.svc.adminCatalog(); }
+  @Get('merchant-stock') merchantStock() { return this.svc.adminMerchantStock(); }
   @Post('catalog') create(@CurrentUser() u: JwtPayload, @Body() b: any) { return this.svc.adminCreate(u.sub, b); }
   @Patch('catalog/:id') update(@Param('id') id: string, @Body() b: any) { return this.svc.adminUpdate(id, b); }
   @Post('catalog/:id/restock') restock(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.svc.adminRestock(u.sub, id, b); }

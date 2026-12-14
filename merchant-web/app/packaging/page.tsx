@@ -159,9 +159,23 @@ export default function PackagingPage() {
           </div>
 
           <div className="rounded-2xl bg-white p-5 shadow-sm">
-            <h2 className="mb-3 text-sm font-bold text-gray-900">Packaging in stock</h2>
-            {data.stock.length === 0 ? <p className="text-xs text-gray-400">Nothing delivered yet.</p> : (
-              <ul className="space-y-1 text-sm">{data.stock.map(s => <li key={s.id} className="flex justify-between"><span>{s.packagingProduct.name}</span><b>{s.quantity}</b></li>)}</ul>
+            <h2 className="mb-1 text-sm font-bold text-gray-900">Packaging in stock</h2>
+            {data.position?.lowCount ? <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs font-semibold text-amber-700">{data.position.lowCount} item{data.position.lowCount > 1 ? 's are' : ' is'} low or finished — request a refill above.</p> : null}
+            {!data.position?.rows?.length ? <p className="text-xs text-gray-400">Nothing delivered yet.</p> : (
+              <ul className="space-y-3">{data.position.rows.map(r => (
+                <li key={r.packagingProductId} className="flex items-center gap-3">
+                  <Thumb url={r.imageUrl} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{r.name}</p>
+                    <p className="truncate text-xs text-gray-400">{r.attachedTo.join(', ') || 'Not attached to any dish'}</p>
+                    <p className="text-xs text-gray-500">Received {r.received} · Used {r.used}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className={`text-lg font-black ${r.out ? 'text-red-600' : r.low ? 'text-amber-600' : 'text-green-700'}`}>{r.left}</p>
+                    <p className={`text-[10px] font-bold ${r.out ? 'text-red-600' : r.low ? 'text-amber-600' : 'text-gray-400'}`}>{r.out ? 'OUT' : r.low ? 'LOW' : 'left'}</p>
+                  </div>
+                </li>
+              ))}</ul>
             )}
           </div>
         </>
