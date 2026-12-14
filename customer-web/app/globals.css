@@ -2977,3 +2977,7 @@ html, body {
   .zm-complete { animation: zmBurstOut .01ms 1.4s forwards; }
   .zm-arrive-banner::after { display: none; }
 }
+
+/* Keyboard open: hide floating bars that would cover the field being typed in. */
+html[data-kb] [data-bottom-nav],
+html[data-kb] .zana-kb-hide { display: none !important; }
