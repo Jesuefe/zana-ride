@@ -17,6 +17,7 @@ import { assertValidDeliveryTransition } from './delivery-state-machine';
 import { FinanceService } from '../finance/finance.service';
 import { DriverMarketService } from '../driver-market/driver-market.service';
 import { PointsService } from '../trips/points.service';
+import { FareService } from '../trips/fare.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
 // Deliveries are priced on distance like rides, with a multiplier for heavier
@@ -25,7 +26,6 @@ import { PromoCodesService } from '../promotions/promo-codes.service';
 // Vehicle the customer asks for. MOTO is the standard bike price; a car costs more per trip.
 // Mini and big trucks are coming soon and are not accepted yet.
 export type DeliveryVehicle = 'MOTO' | 'CAR';
-const VEHICLE_MULTIPLIER: Record<DeliveryVehicle, number> = { MOTO: 1, CAR: 1.8 };
 const normalizeVehicle = (v?: string): DeliveryVehicle => {
   const x = String(v ?? 'MOTO').toUpperCase();
   if (x === 'MOTO' || x === 'CAR') return x;
@@ -81,6 +81,7 @@ export class DeliveriesService {
     private receipts: ReceiptsService,
     private driverMarket: DriverMarketService,
     private points: PointsService,
+    private fares: FareService,
   ) {
     registerDeliveryRatesSource(this.prisma);
   }
@@ -89,8 +90,12 @@ export class DeliveriesService {
     const vehicleType = normalizeVehicle(vehicle);
     const distanceKm = Math.max(0.8, haversineKm(pickupLat, pickupLng, dropoffLat, dropoffLng));
     const durationMin = estimateDurationMinutes(distanceKm);
-    // Same price as a bike ride over this distance; heavier packages add a multiplier.
-    const raw = bikeFareForDistance(distanceKm) * WEIGHT_MULTIPLIER[weight] * VEHICLE_MULTIPLIER[vehicleType];
+    // Same price as a ride over this distance (Moto = bike rate, Car = Basic Car rate card);
+    // heavier packages add a multiplier.
+    const base = vehicleType === 'CAR'
+      ? this.fares.estimateFare('ECONOMY', distanceKm, durationMin)
+      : bikeFareForDistance(distanceKm);
+    const raw = base * WEIGHT_MULTIPLIER[weight];
     return {
       vehicleType,
       distanceKm: Math.round(distanceKm * 10) / 10,
