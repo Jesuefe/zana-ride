@@ -35,7 +35,7 @@ export default function OverviewPage() {
       try {
         const { api } = await import('../lib/api/client');
         await api.patch('/merchant/location', { lat: pos.coords.latitude, lng: pos.coords.longitude });
-        // location saved - banner will disappear on next load
+        window.location.reload(); // show the new review status
       } catch (e: any) {
         // This directly feeds delivery fee calculation — a merchant with no
         // location on file falls back to a flat estimate, so a failed save
@@ -264,14 +264,14 @@ export default function OverviewPage() {
       </div>
 
       {/* Set business location */}
-        {!(merchant as any)?.businessLat && (
+        {(!(merchant as any)?.businessLat || (merchant as any)?.locationStatus === 'REJECTED') && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 flex items-start gap-3">
             <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D97706" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
             </div>
             <div className="flex-1">
               <p className="text-sm font-bold text-amber-800">{t("Set your business location")}</p>
-              <p className="text-xs text-amber-600 mt-0.5">{t("This lets us calculate delivery fees for your customers accurately.")}</p>
+              <p className="text-xs text-amber-600 mt-0.5">{(merchant as any)?.locationStatus === 'REJECTED' ? t("Stand at your shop, then send your location again.") : t("This lets us calculate delivery fees for your customers accurately.")}</p>
               <button onClick={handleSetLocation} disabled={settingLocation}
                 className="mt-2 bg-amber-500 text-white text-xs font-bold px-4 py-2 rounded-lg disabled:opacity-50">
                 {settingLocation ? 'Locating...' : 'Use my current location'}

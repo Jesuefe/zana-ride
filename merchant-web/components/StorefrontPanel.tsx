@@ -134,11 +134,12 @@ export default function StorefrontPanel({ merchant }: { merchant: ApiMerchant })
         <MapPin size={18} className={loc === 'VERIFIED' ? 'text-zana-primary' : 'text-amber-600'} />
         <div className="flex-1">
           <p className="text-sm font-bold text-gray-900">
-            {loc === 'VERIFIED' ? t('Location verified') : loc === 'PENDING_VERIFICATION' ? t('Location waiting for Zana to verify') : t('Location not set')}
+            {loc === 'VERIFIED' ? t('Location verified') : loc === 'PENDING_VERIFICATION' ? t('Location waiting for Zana to verify') : loc === 'REJECTED' ? t('Location not approved') : t('Location not set')}
           </p>
           <p className="mt-0.5 text-xs text-gray-600">
             {loc === 'VERIFIED' ? t('You appear in “Near you” for customers close to your shop.')
               : loc === 'PENDING_VERIFICATION' ? t('Until Zana confirms your address you will not appear in “Near you”. You can still receive orders.')
+              : loc === 'REJECTED' ? `${merchant.locationRejectionReason ?? ''} ${t('Set your shop location again so Zana can review it.')}`
               : t('Set your location below so Zana can verify it.')}
           </p>
         </div>

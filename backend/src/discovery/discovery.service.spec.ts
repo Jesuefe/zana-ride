@@ -18,7 +18,8 @@ function make(merchants: any[]) {
     merchantBranch: { findMany: jest.fn(), create: jest.fn().mockImplementation(async ({ data }: any) => ({ id: 'b1', ...data })), findUnique: jest.fn(), update: jest.fn() },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
-  return { svc: new DiscoveryService(prisma), prisma };
+  const email: any = { sendLocationDecision: jest.fn().mockResolvedValue(true) };
+  return { svc: new DiscoveryService(prisma, email), prisma, email };
 }
 
 describe('DiscoveryService.nearby', () => {
@@ -142,5 +143,48 @@ describe('DiscoveryService featured', () => {
     await svc.setFeatured('a', 'm1', false, 5);
     expect(prisma.merchant.update).toHaveBeenCalledWith(expect.objectContaining({ data: { featured: false, featuredRank: null } }));
     await expect(svc.setFeatured('a', 'm1', true, 0)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('location review', () => {
+  const shop = { id: 'm1', businessName: 'Spicy', businessLat: -1.998, businessLng: 30.149, locationStatus: 'PENDING_VERIFICATION', user: { email: 'o@x.rw', firstName: 'A' } };
+  const setup = (extra: any = {}) => { const t = make([]); t.prisma.merchant.findUnique.mockResolvedValue({ ...shop, ...extra }); return t; };
+
+  it('accepting verifies the pin and mails the merchant', async () => {
+    const { svc, email } = setup();
+    const r: any = await svc.verifyMerchantLocation('admin', 'm1', { lat: -1.998, lng: 30.149 });
+    expect(r.locationStatus).toBe('VERIFIED');
+    expect(r.emailSent).toBe(true);
+    expect(email.sendLocationDecision).toHaveBeenCalledWith('o@x.rw', expect.objectContaining({ rejectionReason: null }));
+  });
+
+  it('does not mail again when already verified', async () => {
+    const { svc, email } = setup({ locationStatus: 'VERIFIED' });
+    await svc.verifyMerchantLocation('admin', 'm1');
+    expect(email.sendLocationDecision).not.toHaveBeenCalled();
+  });
+
+  it('rejecting needs a reason, stores it and mails it', async () => {
+    const { svc, prisma, email } = setup();
+    await expect(svc.rejectMerchantLocation('admin', 'm1', '  ')).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.merchant.update).not.toHaveBeenCalled();
+    const r: any = await svc.rejectMerchantLocation('admin', 'm1', 'Bikes cannot reach this pin');
+    expect(r.locationStatus).toBe('REJECTED');
+    expect(r.locationRejectionReason).toBe('Bikes cannot reach this pin');
+    expect(email.sendLocationDecision).toHaveBeenCalledWith('o@x.rw', expect.objectContaining({ rejectionReason: 'Bikes cannot reach this pin' }));
+  });
+
+  it('decides nothing if the pin moved since the admin looked', async () => {
+    const { svc, prisma } = setup();
+    await expect(svc.verifyMerchantLocation('admin', 'm1', { lat: -1.95, lng: 30.06 })).rejects.toThrow('changed the pin');
+    expect(prisma.merchant.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps the decision when the mail fails', async () => {
+    const { svc, email } = setup();
+    email.sendLocationDecision.mockRejectedValue(new Error('smtp down'));
+    const r: any = await svc.verifyMerchantLocation('admin', 'm1');
+    expect(r.locationStatus).toBe('VERIFIED');
+    expect(r.emailSent).toBe(false);
   });
 });

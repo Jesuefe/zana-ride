@@ -185,6 +185,22 @@ export class EmailService {
   // Admin's "compose to any email" tool — subject/body typed by the
   // admin, always wrapped in the same branded letterhead as every
   // other Zana email, rather than going out as bare unstyled text.
+  async sendLocationDecision(to: string, d: {
+    firstName?: string | null; businessName: string; lat: number; lng: number; rejectionReason: string | null;
+  }): Promise<boolean> {
+    const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const hello = `<p>Hello ${esc(d.firstName || 'there')},</p>`;
+    const map = `<p><a href="https://www.google.com/maps?q=${Number(d.lat)},${Number(d.lng)}" style="color:#00A082;">View the pinned location on the map</a></p>`;
+    const approved = !d.rejectionReason;
+    const body = approved
+      ? `${hello}<p>Good news: the location of <strong>${esc(d.businessName)}</strong> has been verified.</p>
+         <p>Customers near you can now find your shop, as long as you have at least one approved product available.</p>${map}`
+      : `${hello}<p>We could not verify the location of <strong>${esc(d.businessName)}</strong>.</p>
+         <p><strong>Reason:</strong><br />${esc(d.rejectionReason!).replace(/\n/g, '<br />')}</p>
+         <p>Please open the Zana merchant app and set your shop location again so we can review it. You can reply to this email if you have questions.</p>${map}`;
+    return this.send(to, approved ? 'Your Zana shop location is verified' : 'Your Zana shop location was not approved', this.letterhead(body));
+  }
+
   async sendCustom(to: string, subject: string, message: string): Promise<boolean> {
     // Preserve line breaks from a plain-text textarea without letting
     // the admin's own text inject arbitrary HTML.
