@@ -100,6 +100,14 @@ export class DeliveriesController {
     return this.deliveriesService.submitReview(user.sub, body);
   }
 
+  @Get('reviews/:target/:id/list')
+  reviewList(
+    @Param('target') target: 'MERCHANT' | 'MARKET',
+    @Param('id') id: string,
+  ) {
+    return this.deliveriesService.reviewList(target, id);
+  }
+
   @Get('reviews/:target/:id')
   ratingSummary(
     @Param('target') target: 'MERCHANT' | 'MARKET',

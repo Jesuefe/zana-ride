@@ -1198,6 +1198,23 @@ export class DeliveriesService {
   }
 
 
+  /** Public review list for a kitchen or store: first name only, newest first. */
+  async reviewList(target: 'MERCHANT' | 'MARKET', id: string, take = 50) {
+    const rows = await this.prisma.review.findMany({
+      where: target === 'MERCHANT' ? { merchantId: id } : { marketId: id },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(Math.max(take, 1), 100),
+      select: { id: true, rating: true, comment: true, createdAt: true, fromUser: { select: { firstName: true } } },
+    });
+    return rows.map(r => ({
+      id: r.id,
+      rating: r.rating,
+      comment: r.comment?.trim() || null,
+      createdAt: r.createdAt,
+      name: r.fromUser?.firstName?.trim() || 'Customer',
+    }));
+  }
+
   // ── Admin oversight ───────────────────────────────────────────────────────
 
   /**

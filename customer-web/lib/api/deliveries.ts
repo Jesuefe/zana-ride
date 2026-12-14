@@ -85,3 +85,8 @@ export async function fetchMyDeliveries() {
 export async function checkDeliveryPaymentStatus(id: string) {
   return api.get<{ status: 'confirmed' | 'pending' | 'failed' }>(`/deliveries/${id}/payment-status`);
 }
+
+export type PublicReview = { id: string; rating: number; comment: string | null; createdAt: string; name: string };
+export function fetchReviews(target: 'MERCHANT' | 'MARKET', id: string) {
+  return api.get<PublicReview[]>(`/deliveries/reviews/${target}/${encodeURIComponent(id)}/list`);
+}
