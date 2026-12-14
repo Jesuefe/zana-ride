@@ -165,6 +165,7 @@ model Merchant {
   // Storefront controls: the merchant's own open/closed switch and weekly hours
   // (null = always open), plus an admin-chosen featured slot.
   merchantType             MerchantType         @default(RESTAURANT)
+  packagingMaxHold         Int?                 // max boxes of each kind this merchant may hold; null = Zana default (50)
   packagingRules           PackagingRule[]
   packagingStock           MerchantPackagingStock[]
   packagingRequests        PackagingSupplyRequest[]
@@ -1901,6 +1902,7 @@ model PackagingSupplyRequestItem {
   requestId          String
   packagingProductId String
   quantity           Int
+  approvedQty        Int?   // what Zana agreed to send (may be less than asked); null until approved
   receivedQty        Int?
   request            PackagingSupplyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   packagingProduct   PackagingProduct @relation(fields: [packagingProductId], references: [id])

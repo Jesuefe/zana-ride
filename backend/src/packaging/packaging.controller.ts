@@ -46,8 +46,9 @@ export class AdminPackagingController {
   @Patch('catalog/:id') update(@Param('id') id: string, @Body() b: any) { return this.svc.adminUpdate(id, b); }
   @Post('catalog/:id/restock') restock(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.svc.adminRestock(u.sub, id, b); }
   @Get('requests') requests(@Query('status') status?: string) { return this.svc.adminRequests(status); }
-  @Post('requests/:id/approve') approve(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: { adminNote?: string }) { return this.svc.adminDecide(u.sub, id, true, b?.adminNote); }
+  @Post('requests/:id/approve') approve(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: { adminNote?: string; quantities?: Record<string, number> }) { return this.svc.adminDecide(u.sub, id, true, b?.adminNote, b?.quantities); }
   @Post('requests/:id/reject') reject(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: { adminNote?: string }) { return this.svc.adminDecide(u.sub, id, false, b?.adminNote); }
+  @Patch('merchants/:id/capacity') capacity(@Param('id') id: string, @Body() b: { maxHold: number | null }) { return this.svc.adminSetCapacity(id, b?.maxHold ?? null); }
   @Get('overview') overview() { return this.svc.adminOverview(); }
   @Post('dispatch') dispatch(@CurrentUser() u: JwtPayload, @Body() b: any) { return this.svc.adminDispatch(u.sub, b); }
   @Post('requests/:id/recall') recall(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.svc.adminRecall(u.sub, id); }

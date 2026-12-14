@@ -260,7 +260,7 @@ export async function declineOrder(id: string, reason: string) {
 }
 
 // ── Packaging ───────────────────────────────────────────────────────────────
-export type PackagingCatalogItem = { id: string; name: string; description: string | null; category: string; imageUrl: string | null; unitPrice: number; minSupplyQty: number; stock: number };
+export type PackagingCatalogItem = { id: string; name: string; description: string | null; category: string; imageUrl: string | null; unitPrice: number; minSupplyQty: number; stock?: number };
 export type PackagingRuleRow = {
   id: string; scope: 'ITEM' | 'ORDER'; productId: string | null; quantityPer: number; enabled: boolean;
   customName: string | null; customUnitPrice: number | null;
@@ -270,7 +270,8 @@ export type PackagingOverview = {
   merchantType: 'RESTAURANT' | 'RETAIL_STORE';
   rules: PackagingRuleRow[];
   stock: { id: string; quantity: number; packagingProduct: { name: string } }[];
-  requests: { id: string; status: string; createdAt: string; adminNote: string | null; carrierName?: string | null; carrierPhone?: string | null; dispatchedAt?: string | null; receivedAt?: string | null; shortfall?: boolean; items: { id: string; quantity: number; receivedQty?: number | null; packagingProduct: { name: string } }[] }[];
+  requests: { id: string; status: string; createdAt: string; adminNote: string | null; carrierName?: string | null; carrierPhone?: string | null; dispatchedAt?: string | null; receivedAt?: string | null; shortfall?: boolean; items: { id: string; quantity: number; approvedQty?: number | null; receivedQty?: number | null; packagingProduct: { name: string } }[] }[];
+  capacity?: { maxHold: number; perBox: Record<string, number> };
   products: { id: string; name: string }[];
   position?: { rows: { packagingProductId: string; name: string; imageUrl: string | null; received: number; used: number; left: number; inTransit?: number; low: boolean; out: boolean; attachedTo: string[] }[]; lowCount: number };
 };

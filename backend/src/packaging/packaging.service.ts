@@ -1,4 +1,4 @@
-import { merchantPackagingPosition, allMerchantPackaging } from './packaging.stock';
+import { merchantPackagingPosition, allMerchantPackaging, merchantCapacity, DEFAULT_MAX_HOLD } from './packaging.stock';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { quotePackaging } from './packaging.quote';
@@ -45,15 +45,16 @@ export class PackagingService {
   async myOverview(userId: string) {
     const m = await this.merchantOf(userId);
     const [rules, stock, requests, products] = await Promise.all([
-      this.prisma.packagingRule.findMany({ where: { merchantId: m.id }, include: { packagingProduct: true, product: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' } }),
-      this.prisma.merchantPackagingStock.findMany({ where: { merchantId: m.id }, include: { packagingProduct: true } }),
-      this.prisma.packagingSupplyRequest.findMany({ where: { merchantId: m.id }, include: { items: { include: { packagingProduct: true } } }, orderBy: { createdAt: 'desc' }, take: 30 }),
+      this.prisma.packagingRule.findMany({ where: { merchantId: m.id }, include: { packagingProduct: { select: { id: true, name: true, imageUrl: true, unitPrice: true, category: true } }, product: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.merchantPackagingStock.findMany({ where: { merchantId: m.id }, include: { packagingProduct: { select: { id: true, name: true, imageUrl: true, unitPrice: true, category: true } } } }),
+      this.prisma.packagingSupplyRequest.findMany({ where: { merchantId: m.id }, include: { items: { include: { packagingProduct: { select: { id: true, name: true, imageUrl: true, unitPrice: true, category: true } } } } }, orderBy: { createdAt: 'desc' }, take: 30 }),
       this.prisma.product.findMany({ where: { merchantId: m.id }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
     const position = await merchantPackagingPosition(this.prisma, m.id);
     // The handover code belongs to the courier, never to the merchant.
     const safeRequests = requests.map(({ handoverCode, codeAttempts, expenseId, deliveryFee, dispatchedById, decidedById, ...r }: any) => r);
-    return { merchantType: m.merchantType, rules, stock, requests: safeRequests, products, position };
+    const capacity = await merchantCapacity(this.prisma, m.id);
+    return { merchantType: m.merchantType, rules, stock, requests: safeRequests, products, position, capacity };
   }
 
   async adminMerchantStock() { return allMerchantPackaging(this.prisma); }
@@ -63,7 +64,7 @@ export class PackagingService {
     if (m.merchantType !== 'RESTAURANT') throw new ForbiddenException('CATALOG_FOR_RESTAURANTS_ONLY');
     return this.prisma.packagingProduct.findMany({
       where: { active: true, restaurantEligible: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }],
-      select: { id: true, name: true, description: true, category: true, imageUrl: true, unitPrice: true, minSupplyQty: true, stock: true },
+      select: { id: true, name: true, description: true, category: true, imageUrl: true, unitPrice: true, minSupplyQty: true },
     });
   }
 
@@ -153,10 +154,14 @@ export class PackagingService {
     if (!Array.isArray(body?.items) || !body.items.length) throw new BadRequestException('ITEMS_REQUIRED');
     const ids = body.items.map(i => i.packagingProductId);
     const prods = await this.prisma.packagingProduct.findMany({ where: { id: { in: ids }, active: true, restaurantEligible: true } });
+    const cap = await merchantCapacity(this.prisma, m.id);
     for (const it of body.items) {
       const p = prods.find(x => x.id === it.packagingProductId);
       if (!p) throw new BadRequestException('PACKAGING_ITEM_NOT_AVAILABLE');
-      if (int(it.quantity, 'quantity', 1) < p.minSupplyQty) throw new BadRequestException(`BELOW_MINIMUM:${p.name}:${p.minSupplyQty}`);
+      const q = int(it.quantity, 'quantity', 1);
+      if (q < p.minSupplyQty) throw new BadRequestException(`BELOW_MINIMUM:${p.name}:${p.minSupplyQty}`);
+      const room = cap.perBox[p.id] ?? cap.maxHold;
+      if (q > room) throw new BadRequestException(`OVER_CAPACITY:${p.name}:${room}`);
     }
     return this.prisma.packagingSupplyRequest.create({
       data: { merchantId: m.id, note: body.note?.slice(0, 300), items: { create: body.items.map(i => ({ packagingProductId: i.packagingProductId, quantity: Number(i.quantity) })) } },
@@ -227,13 +232,44 @@ export class PackagingService {
     });
   }
 
-  async adminDecide(adminId: string, id: string, approve: boolean, adminNote?: string) {
-    const r = await this.prisma.packagingSupplyRequest.updateMany({
-      where: { id, status: 'PENDING' },
-      data: { status: approve ? 'APPROVED' : 'REJECTED', decidedById: adminId, decidedAt: new Date(), adminNote: adminNote?.slice(0, 300) },
-    });
-    if (!r.count) throw new BadRequestException('REQUEST_NOT_PENDING');
+  /** Approve (optionally with fewer boxes than asked - the rest simply lapses) or decline. */
+  async adminDecide(adminId: string, id: string, approve: boolean, adminNote?: string, quantities?: Record<string, number>) {
+    const req = await this.prisma.packagingSupplyRequest.findUnique({ where: { id }, include: { items: { include: { packagingProduct: { select: { name: true, stock: true } } } }, merchant: { select: { userId: true } } } });
+    if (!req || req.status !== 'PENDING') throw new BadRequestException('REQUEST_NOT_PENDING');
+    let summary = '';
+    if (approve) {
+      const per = req.items.map(it => {
+        const want = quantities && quantities[it.id] != null ? Number(quantities[it.id]) : Math.min(it.quantity, it.packagingProduct.stock);
+        if (!Number.isInteger(want) || want < 0 || want > it.quantity) throw new BadRequestException('INVALID_APPROVED_QUANTITY');
+        return { it, want };
+      });
+      if (!per.some(x => x.want > 0)) throw new BadRequestException('NOTHING_TO_APPROVE');
+      const less = per.some(x => x.want < x.it.quantity);
+      summary = per.filter(x => x.want > 0).map(x => `${x.it.packagingProduct.name} × ${x.want}`).join(', ');
+      await this.prisma.$transaction(async tx => {
+        const claimed = await tx.packagingSupplyRequest.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'APPROVED', decidedById: adminId, decidedAt: new Date(), adminNote: adminNote?.slice(0, 300) } });
+        if (claimed.count !== 1) throw new BadRequestException('REQUEST_NOT_PENDING');
+        for (const x of per) await tx.packagingSupplyRequestItem.update({ where: { id: x.it.id }, data: { approvedQty: x.want } });
+      });
+      this.push.sendToUser(req.merchant.userId, { title: less ? 'Packaging request approved in part' : 'Packaging request approved', body: `Zana approved: ${summary}.${less ? ' Some of what you asked for could not be supplied.' : ''}` }, { type: 'PACKAGING_APPROVED', requestId: id }).catch(() => undefined);
+    } else {
+      const r = await this.prisma.packagingSupplyRequest.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'REJECTED', decidedById: adminId, decidedAt: new Date(), adminNote: adminNote?.slice(0, 300) } });
+      if (!r.count) throw new BadRequestException('REQUEST_NOT_PENDING');
+    }
     return { ok: true };
+  }
+
+  /** Let one store carry more (or fewer) boxes of each kind than the standard limit. Null = standard. */
+  async adminSetCapacity(merchantId: string, maxHold: number | null) {
+    let v: number | null = null;
+    if (maxHold !== null && maxHold !== undefined && (maxHold as any) !== '') {
+      const n = Number(maxHold);
+      if (!Number.isInteger(n) || n < 1 || n > 5000) throw new BadRequestException('INVALID_CAPACITY');
+      v = n === DEFAULT_MAX_HOLD ? null : n;
+    }
+    await this.merchantById(merchantId);
+    await this.prisma.merchant.update({ where: { id: merchantId }, data: { packagingMaxHold: v } });
+    return { ok: true, maxHold: v ?? DEFAULT_MAX_HOLD };
   }
 
   /** Move stock from Zana's warehouse to the restaurant. Atomic; fails if warehouse stock is short. */
@@ -286,9 +322,11 @@ export class PackagingService {
         first = false;
         const req = await tx.packagingSupplyRequest.findUnique({ where: { id }, include: { items: { include: { packagingProduct: { select: { name: true, unitCost: true } } } }, merchant: { select: { userId: true, businessName: true } } } });
         for (const it of req!.items) {
-          const dec = await tx.packagingProduct.updateMany({ where: { id: it.packagingProductId, stock: { gte: it.quantity } }, data: { stock: { decrement: it.quantity } } });
+          const send = it.approvedQty ?? it.quantity;
+          if (send < 1) continue;
+          const dec = await tx.packagingProduct.updateMany({ where: { id: it.packagingProductId, stock: { gte: send } }, data: { stock: { decrement: send } } });
           if (dec.count !== 1) throw new BadRequestException(`INSUFFICIENT_WAREHOUSE_STOCK:${it.packagingProduct.name}`);
-          await tx.packagingStockMovement.create({ data: { packagingProductId: it.packagingProductId, merchantId: req!.merchantId, delta: -it.quantity, unitCost: it.packagingProduct.unitCost, reason: 'SUPPLY_DISPATCH', refId: id, createdById: adminId } });
+          await tx.packagingStockMovement.create({ data: { packagingProductId: it.packagingProductId, merchantId: req!.merchantId, delta: -send, unitCost: it.packagingProduct.unitCost, reason: 'SUPPLY_DISPATCH', refId: id, createdById: adminId } });
         }
         sent.push({ id, merchantUserId: req!.merchant.userId, business: req!.merchant.businessName, code });
       }
@@ -315,8 +353,10 @@ export class PackagingService {
       if (claimed.count !== 1) throw new BadRequestException('REQUEST_NOT_OUT_FOR_DELIVERY');
       const req = await tx.packagingSupplyRequest.findUnique({ where: { id }, include: { items: { include: { packagingProduct: { select: { unitCost: true } } } } } });
       for (const it of req!.items) {
-        await tx.packagingProduct.update({ where: { id: it.packagingProductId }, data: { stock: { increment: it.quantity } } });
-        await tx.packagingStockMovement.create({ data: { packagingProductId: it.packagingProductId, merchantId: req!.merchantId, delta: it.quantity, unitCost: it.packagingProduct.unitCost, reason: 'ADJUSTMENT', refId: id, createdById: adminId } });
+        const back = it.approvedQty ?? it.quantity;
+        if (back < 1) continue;
+        await tx.packagingProduct.update({ where: { id: it.packagingProductId }, data: { stock: { increment: back } } });
+        await tx.packagingStockMovement.create({ data: { packagingProductId: it.packagingProductId, merchantId: req!.merchantId, delta: back, unitCost: it.packagingProduct.unitCost, reason: 'ADJUSTMENT', refId: id, createdById: adminId } });
       }
       return { ok: true };
     });
@@ -336,9 +376,10 @@ export class PackagingService {
     const counts = new Map<string, number>((b.items ?? []).map(i => [String(i.itemId), Number(i.receivedQty)]));
     let shortfall = false;
     const per = req.items.map(it => {
-      const q = counts.has(it.id) ? counts.get(it.id)! : it.quantity;
-      if (!Number.isInteger(q) || q < 0 || q > it.quantity) throw new BadRequestException('INVALID_RECEIVED_QUANTITY');
-      if (q < it.quantity) shortfall = true;
+      const sent = it.approvedQty ?? it.quantity;
+      const q = counts.has(it.id) ? counts.get(it.id)! : sent;
+      if (!Number.isInteger(q) || q < 0 || q > sent) throw new BadRequestException('INVALID_RECEIVED_QUANTITY');
+      if (q < sent) shortfall = true;
       return { it, q };
     });
     await this.prisma.$transaction(async tx => {

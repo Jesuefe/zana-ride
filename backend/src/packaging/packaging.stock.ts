@@ -46,13 +46,31 @@ export async function merchantPackagingPosition(prisma: any, merchantId: string)
 export async function allMerchantPackaging(prisma: any) {
   const merchants = await prisma.merchant.findMany({
     where: { merchantType: 'RESTAURANT', OR: [{ packagingRules: { some: {} } }, { packagingStock: { some: {} } }] },
-    select: { id: true, businessName: true, branch: true },
+    select: { id: true, businessName: true, branch: true, packagingMaxHold: true },
     orderBy: { businessName: 'asc' },
   });
   const out: any[] = [];
   for (const m of merchants) {
     const pos = await merchantPackagingPosition(prisma, m.id);
-    out.push({ merchantId: m.id, businessName: m.businessName, branch: m.branch, lowCount: pos.lowCount, rows: pos.rows });
+    out.push({ merchantId: m.id, businessName: m.businessName, branch: m.branch, maxHold: m.packagingMaxHold ?? DEFAULT_MAX_HOLD, customMaxHold: m.packagingMaxHold != null, lowCount: pos.lowCount, rows: pos.rows });
   }
   return out.sort((a, b) => b.lowCount - a.lowCount || a.businessName.localeCompare(b.businessName));
+}
+
+export const DEFAULT_MAX_HOLD = 50;
+
+/** How many more of each box this merchant may request right now (cap minus what they hold, are being sent, or have asked for). */
+export async function merchantCapacity(prisma: any, merchantId: string): Promise<{ maxHold: number; perBox: Record<string, number> }> {
+  const m = await prisma.merchant.findUnique({ where: { id: merchantId }, select: { packagingMaxHold: true } });
+  const maxHold = m?.packagingMaxHold ?? DEFAULT_MAX_HOLD;
+  const [pos, open] = await Promise.all([
+    merchantPackagingPosition(prisma, merchantId),
+    prisma.packagingSupplyRequestItem.findMany({ where: { request: { merchantId, status: { in: ['PENDING', 'APPROVED'] } } }, select: { packagingProductId: true, quantity: true, approvedQty: true } }),
+  ]);
+  const holding = new Map<string, number>();
+  for (const r of pos.rows) holding.set(r.packagingProductId, Math.max(0, r.left) + r.inTransit);
+  for (const o of open) holding.set(o.packagingProductId, (holding.get(o.packagingProductId) ?? 0) + (o.approvedQty ?? o.quantity));
+  const perBox: Record<string, number> = {};
+  for (const [id, h] of holding) perBox[id] = Math.max(0, maxHold - h);
+  return { maxHold, perBox };
 }
