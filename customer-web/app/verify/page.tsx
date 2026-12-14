@@ -3,7 +3,7 @@
 import { Suspense, useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { verifyPhone, resendVerification } from '../../lib/api/auth';
-import { ApiError } from '../../lib/api/client';
+import { ApiError, clearToken } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
 import ZanaLoading from '../../components/ZanaLoading';
 
@@ -58,6 +58,12 @@ function VerifyForm() {
     }
   };
 
+  // The only way out of this screen: sign out of the unverified account.
+  const handleCancel = () => {
+    clearToken();
+    router.replace('/signup');
+  };
+
   const description = channel === 'whatsapp'
     ? `${t('Sent on WhatsApp to')} ${phone}`
     : channel === 'email'
@@ -87,6 +93,15 @@ function VerifyForm() {
         className="w-full mt-6 bg-zana-primary text-white font-semibold py-3 rounded-lg disabled:opacity-40 hover:bg-zana-primary-dark transition-colors"
       >
         {loading ? t('Verifying…') : t('Verify')}
+      </button>
+
+      <button
+        type="button"
+        onClick={handleCancel}
+        disabled={loading}
+        className="w-full mt-3 border border-zana-border text-gray-900 font-semibold py-3 rounded-lg disabled:opacity-40"
+      >
+        {t('Cancel')}
       </button>
 
       <div className="flex items-center justify-between gap-3 mt-4">
