@@ -1216,7 +1216,8 @@ export class AdminController {
     const configured = Boolean(row?.clientIdEncrypted && row?.clientSecretEncrypted);
     const since: Date | null = configured ? (row?.credentialsRotatedAt || row?.createdAt || null) : null;
     const daysSinceRotation = since ? Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000) : null;
-    const rotationStatus = !configured || daysSinceRotation === null ? 'NOT_CONFIGURED'
+    const rotationStatus = !configured && row?.lastTestStatus === 'REVOKED' ? 'REVOKED'
+      : !configured || daysSinceRotation === null ? 'NOT_CONFIGURED'
       : daysSinceRotation >= AdminController.EVERSEND_ROTATION_DAYS ? 'OVERDUE'
       : daysSinceRotation >= AdminController.EVERSEND_ROTATION_WARN_DAYS ? 'DUE_SOON' : 'OK';
     // Payments still waiting for Eversend to confirm. Rotating does not touch them: they are
@@ -1358,6 +1359,27 @@ export class AdminController {
     });
     if (!ok) throw new BadGatewayException('EVERSEND_AUTHENTICATION_FAILED');
     return { ok: true, provider: 'EVERSEND', environment: row.environment, testedAt, message: 'Eversend accepted the credentials.' };
+  }
+
+  /**
+   * Emergency kill switch. Wipes the stored Eversend keys at once, so Zana can no longer call
+   * Eversend with them (the payment service notices on its very next call). Pending payments are
+   * kept as they are and are picked up again when new keys are entered. Revoking the key at
+   * Eversend itself is still done in the Eversend dashboard.
+   */
+  @Roles('ADMIN')
+  @Post('settings/payments/eversend/revoke')
+  async revokeEversendKeys(@CurrentUser() user: JwtPayload) {
+    await this.assertFounderPaymentSettingsAccess(user);
+    const row = await this.prisma.paymentProviderConfig.upsert({
+      where: { provider: 'EVERSEND' },
+      create: { provider: 'EVERSEND', configured: false, lastTestStatus: 'REVOKED', updatedBy: user.sub },
+      update: { clientIdEncrypted: null, clientSecretEncrypted: null, clientIdHint: null, configured: false, lastTestStatus: 'REVOKED', lastTestedAt: null, credentialsRotatedAt: null, updatedBy: user.sub },
+    });
+    await this.prisma.auditLog.create({
+      data: { actorId: user.sub, action: 'EVERSEND_KEYS_REVOKED', entityType: 'PAYMENT_SETTINGS', entityId: 'EVERSEND', afterJson: JSON.stringify({ at: new Date().toISOString() }) },
+    });
+    return await this.eversendPublicSettings(row);
   }
 
   /**

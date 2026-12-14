@@ -92,7 +92,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!getToken()) return;
     api.get<{ rotationStatus: string; daysSinceRotation: number | null }>('/admin/settings/payments/eversend')
-      .then(r => setKeyDue(r.rotationStatus === 'DUE_SOON' || r.rotationStatus === 'OVERDUE' ? { status: r.rotationStatus, days: r.daysSinceRotation } : null))
+      .then(r => setKeyDue(r.rotationStatus === 'DUE_SOON' || r.rotationStatus === 'OVERDUE' || r.rotationStatus === 'REVOKED' ? { status: r.rotationStatus, days: r.daysSinceRotation } : null))
       .catch(() => {});
   }, [pathname]);
 
@@ -204,7 +204,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         {mobileOpen && <div className="fixed inset-0 z-40 flex md:hidden"><button className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/><aside className="admin-sidebar relative z-10 flex h-full w-[285px] flex-col shadow-2xl"><div className="flex justify-end px-3 pt-3"><button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-white/70 hover:bg-white/10" aria-label="Close menu"><X size={18}/></button></div><SidebarContent/></aside></div>}
-        <main className="admin-main min-w-0 p-4 sm:p-6 lg:p-8">{keyDue && <a href="/dashboard/eversend" className={"mx-auto mb-4 block w-full max-w-[1600px] rounded-2xl border px-4 py-3 text-sm font-semibold " + (keyDue.status === "OVERDUE" ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-900")}>{keyDue.status === "OVERDUE" ? "Eversend API keys are overdue for rotation" : "Eversend API keys are due for rotation soon"} ({keyDue.days} days old). Tap to rotate safely.</a>}<div className="mx-auto w-full max-w-[1600px]">{children}</div><footer className="mx-auto mt-10 flex max-w-[1600px] flex-col gap-2 border-t border-slate-200/70 pt-4 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} Zana Ride · Operations platform</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Workspace ready</span></footer></main>
+        <main className="admin-main min-w-0 p-4 sm:p-6 lg:p-8">{keyDue && <a href="/dashboard/eversend" className={"mx-auto mb-4 block w-full max-w-[1600px] rounded-2xl border px-4 py-3 text-sm font-semibold " + ((keyDue.status === "OVERDUE" || keyDue.status === "REVOKED") ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-900")}>{keyDue.status === "REVOKED" ? "Eversend keys are revoked and payments are paused. Tap to enter new keys." : <>{keyDue.status === "OVERDUE" ? "Eversend API keys are overdue for rotation" : "Eversend API keys are due for rotation soon"} ({keyDue.days} days old). Tap to rotate safely.</>}</a>}<div className="mx-auto w-full max-w-[1600px]">{children}</div><footer className="mx-auto mt-10 flex max-w-[1600px] flex-col gap-2 border-t border-slate-200/70 pt-4 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} Zana Ride · Operations platform</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Workspace ready</span></footer></main>
       </div>
     </div>
   );
