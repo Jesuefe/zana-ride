@@ -323,7 +323,8 @@ export const createPackagingProduct = (b: Record<string, unknown>) => api.post('
 export const updatePackagingProduct = (id: string, b: Record<string, unknown>) => api.patch(`/admin/packaging/catalog/${id}`, b);
 export const restockPackaging = (id: string, quantity: number, unitCost?: number) => api.post(`/admin/packaging/catalog/${id}/restock`, { quantity, unitCost });
 export const getPackagingRequests = (status?: string) => api.get<any[]>(`/admin/packaging/requests${status ? `?status=${status}` : ''}`);
-export const decidePackagingRequest = (id: string, approve: boolean, adminNote?: string) => api.post(`/admin/packaging/requests/${id}/${approve ? 'approve' : 'reject'}`, { adminNote });
+export const decidePackagingRequest = (id: string, approve: boolean, adminNote?: string, quantities?: Record<string, number>) => api.post(`/admin/packaging/requests/${id}/${approve ? 'approve' : 'reject'}`, { adminNote, quantities });
+export const setPackagingCapacity = (merchantId: string, maxHold: number | null) => api.patch(`/admin/packaging/merchants/${merchantId}/capacity`, { maxHold });
 export const fulfilPackagingRequest = (id: string) => api.post(`/admin/packaging/requests/${id}/fulfil`, {});
 export const setMerchantType = (id: string, merchantType: 'RESTAURANT' | 'RETAIL_STORE') => api.patch(`/admin/packaging/merchants/${id}/type`, { merchantType });
 export const getPackagingReport = (from?: string, to?: string) => api.get<any>(`/admin/packaging/report?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`);

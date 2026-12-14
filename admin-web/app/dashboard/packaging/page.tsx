@@ -6,7 +6,7 @@ import AdminShell from '../../../components/AdminShell';
 import {
   getPackagingCatalog, createPackagingProduct, updatePackagingProduct, restockPackaging,
   getPackagingRequests, decidePackagingRequest, getPackagingReport, getMerchantPackagingStock,
-  getPackagingOverview, dispatchPackaging, recallPackaging,
+  getPackagingOverview, dispatchPackaging, recallPackaging, setPackagingCapacity,
 } from '../../../lib/api/admin';
 
 const CATS = ['FOOD_CONTAINER', 'TAKEAWAY_BOWL', 'PAPER_BAG', 'PLASTIC_BAG', 'CUP_BEVERAGE', 'CUTLERY', 'FOOD_WRAPPING', 'ACCESSORY'];
@@ -60,6 +60,8 @@ export default function PackagingAdminPage() {
   const [dispatchForm, setDispatchForm] = useState({ carrierName: '', carrierPhone: '', deliveryFee: '' });
   const [dispatched, setDispatched] = useState<any[] | null>(null);
   const [edit, setEdit] = useState<any>(null);
+  const [approve, setApprove] = useState<{ r: any; q: Record<string, string>; note: string } | null>(null);
+  const [cap, setCap] = useState<{ m: any; v: string } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ name: '', category: 'TAKEAWAY_BOWL', unitPrice: '', unitCost: '', stock: '', minSupplyQty: '1', imageBase64: '' });
   const [busy, setBusy] = useState(false);
@@ -82,13 +84,13 @@ export default function PackagingAdminPage() {
   };
 
   const stockOf = useMemo(() => Object.fromEntries(catalog.map(c => [c.id, c.stock])), [catalog]);
-  const shortOf = (r: any) => r.items.some((i: any) => (stockOf[i.packagingProductId] ?? i.packagingProduct?.stock ?? 0) < i.quantity);
+  const shortOf = (r: any) => r.items.some((i: any) => (stockOf[i.packagingProductId] ?? i.packagingProduct?.stock ?? 0) < (r.status === 'PENDING' ? i.quantity : (i.approvedQty ?? i.quantity)));
   const match = (r: any) => !q || (r.merchant?.businessName ?? '').toLowerCase().includes(q.toLowerCase()) || (r.carrierName ?? '').toLowerCase().includes(q.toLowerCase());
   const by = (s: string) => requests.filter(r => r.status === s && match(r));
   const pending = by('PENDING'), approved = by('APPROVED'), onRoad = by('OUT_FOR_DELIVERY'), received = by('RECEIVED');
   const copy = (t: string) => navigator.clipboard?.writeText(t).catch(() => undefined);
 
-  const itemsText = (r: any) => r.items.map((i: any) => `${i.packagingProduct.name} × ${i.quantity}`).join(' · ');
+  const itemsText = (r: any) => r.items.filter((i: any) => r.status === 'PENDING' || r.status === 'REJECTED' || r.status === 'CANCELLED' || (i.approvedQty ?? i.quantity) > 0).map((i: any) => { const n = (r.status === 'PENDING' || r.status === 'REJECTED' || r.status === 'CANCELLED') ? i.quantity : (i.approvedQty ?? i.quantity); return `${i.packagingProduct.name} × ${n}${n < i.quantity ? ` (asked ${i.quantity})` : ''}`; }).join(' · ');
   const RequestCard = ({ r, children, accent }: { r: any; children?: React.ReactNode; accent?: string }) => (
     <div className={`rounded-xl border bg-white p-3 shadow-sm ${accent ?? 'border-slate-200'}`}>
       <div className="flex items-start justify-between gap-2"><p className="font-bold leading-tight">{r.merchant?.businessName}</p><span className="shrink-0 text-[11px] text-slate-400">{ago(r.createdAt)}</span></div>
@@ -153,7 +155,7 @@ export default function PackagingAdminPage() {
                     <RequestCard key={r.id} r={r} accent={shortOf(r) ? 'border-red-300' : undefined}>
                       {shortOf(r) && <p className="mt-1 flex items-center gap-1 text-[11px] font-bold text-red-600"><AlertTriangle size={12} /> Not enough in warehouse</p>}
                       <div className="mt-2 flex gap-2">
-                        <button disabled={busy} onClick={() => act(() => decidePackagingRequest(r.id, true))} className="flex-1 rounded-lg bg-[#00A082] py-1.5 text-xs font-bold text-white disabled:opacity-50">Approve</button>
+                        <button disabled={busy} onClick={() => setApprove({ r, q: Object.fromEntries(r.items.map((i: any) => [i.id, String(Math.min(i.quantity, i.packagingProduct?.stock ?? i.quantity))])), note: '' })} className="flex-1 rounded-lg bg-[#00A082] py-1.5 text-xs font-bold text-white disabled:opacity-50">Review &amp; approve</button>
                         <button disabled={busy} onClick={() => { const n = prompt('Reason for declining (shown to the restaurant)') || undefined; act(() => decidePackagingRequest(r.id, false, n)); }} className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600">Decline</button>
                       </div>
                     </RequestCard>
@@ -229,7 +231,10 @@ export default function PackagingAdminPage() {
               {filteredStock.slice(0, limit).map(m => (
                 <div key={m.merchantId} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="mb-3 flex items-center justify-between"><p className="font-black">{m.businessName}{m.branch ? <span className="font-medium text-slate-500"> · {m.branch}</span> : null}</p>
-                    {m.lowCount > 0 ? <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-600">{m.lowCount} need refill</span> : <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-bold text-green-700">Stocked</span>}</div>
+                    <div className="flex items-center gap-2">
+                    <button onClick={() => setCap({ m, v: String(m.maxHold) })} className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${m.customMaxHold ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'}`} title="Most boxes of each kind this store can hold">Holds up to {m.maxHold} each ✎</button>
+                    {m.lowCount > 0 ? <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-600">{m.lowCount} need refill</span> : <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-bold text-green-700">Stocked</span>}
+                  </div></div>
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {m.rows.map((r: any) => {
                       const pct = r.received > 0 ? Math.max(0, Math.min(100, Math.round((r.left / r.received) * 100))) : 0;
@@ -305,6 +310,38 @@ export default function PackagingAdminPage() {
           </div>
         )}
       </div>
+
+
+      {approve && (
+        <Modal title={`Approve — ${approve.r.merchant?.businessName}`} onClose={() => setApprove(null)}>
+          <p className="mb-3 text-sm text-slate-600">Set how many of each box to send. Anything you don’t approve is dropped — the merchant can ask again later.</p>
+          <div className="space-y-2">
+            {approve.r.items.map((i: any) => {
+              const stock = i.packagingProduct?.stock ?? 0; const v = Number(approve.q[i.id] || 0);
+              return (
+                <div key={i.id} className="rounded-xl bg-slate-50 p-3">
+                  <div className="flex items-center justify-between"><p className="text-sm font-bold">{i.packagingProduct.name}</p>
+                    <input inputMode="numeric" value={approve.q[i.id] ?? ''} onChange={e => setApprove({ ...approve, q: { ...approve.q, [i.id]: e.target.value.replace(/\D/g, '') } })} className="w-20 rounded-lg border bg-white p-2 text-right font-black" /></div>
+                  <p className="mt-1 text-xs text-slate-500">Asked {i.quantity} · warehouse has {stock}{v > stock ? <b className="ml-1 text-red-600">— more than in stock</b> : null}{v > i.quantity ? <b className="ml-1 text-red-600">— more than asked</b> : null}</p>
+                </div>
+              );
+            })}
+          </div>
+          <input placeholder="Note to the merchant (optional)" value={approve.note} onChange={e => setApprove({ ...approve, note: e.target.value })} className="mt-3 w-full rounded-lg border p-2.5 text-sm" />
+          <button disabled={busy || approve.r.items.every((i: any) => !Number(approve.q[i.id])) || approve.r.items.some((i: any) => Number(approve.q[i.id] || 0) > i.quantity)} onClick={() => act(async () => { await decidePackagingRequest(approve.r.id, true, approve.note || undefined, Object.fromEntries(approve.r.items.map((i: any) => [i.id, Number(approve.q[i.id] || 0)]))); setApprove(null); })} className="mt-3 w-full rounded-xl bg-[#00A082] py-2.5 font-black text-white disabled:opacity-50">Approve</button>
+        </Modal>
+      )}
+
+      {cap && (
+        <Modal title={`Storage limit — ${cap.m.businessName}`} onClose={() => setCap(null)}>
+          <p className="mb-3 text-sm text-slate-600">The most boxes of <b>each kind</b> this store can hold (stock + on the way + requested). The standard limit for every store is 50. Raise it for bigger stores.</p>
+          <input inputMode="numeric" value={cap.v} onChange={e => setCap({ ...cap, v: e.target.value.replace(/\D/g, '') })} className="w-full rounded-lg border p-3 text-center text-2xl font-black" />
+          <div className="mt-3 flex gap-2">
+            <button onClick={() => act(async () => { await setPackagingCapacity(cap.m.merchantId, null); setCap(null); })} className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-600">Back to 50</button>
+            <button disabled={busy || !Number(cap.v)} onClick={() => act(async () => { await setPackagingCapacity(cap.m.merchantId, Number(cap.v)); setCap(null); })} className="flex-1 rounded-xl bg-[#00A082] py-2.5 font-black text-white disabled:opacity-50">Save limit</button>
+          </div>
+        </Modal>
+      )}
 
       {dispatchOpen && (
         <Modal title="Send out for delivery" onClose={() => setDispatchOpen(false)}>

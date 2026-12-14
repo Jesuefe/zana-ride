@@ -10,6 +10,7 @@ import {
 } from '../../lib/api/merchant';
 
 const rwf = (n: number) => `${n.toLocaleString()} RWF`;
+const sentQty = (i: { quantity: number; approvedQty?: number | null }) => i.approvedQty ?? i.quantity;
 const Thumb = ({ url, size = 48 }: { url?: string | null; size?: number }) => url
   ? <img src={url} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-xl object-cover" />
   : <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-300"><Box size={size / 2} /></span>;
@@ -53,14 +54,14 @@ export default function PackagingPage() {
     setBusy(false);
   };
 
-  if (!data) return <div className="pb-24"><Topbar title="Packaging" />{error ? <p className="text-sm text-red-600">{error}</p> : <p className="text-sm text-gray-400">Loading…</p>}</div>;
+  if (!data) return <div className="px-4 pb-24"><Topbar title="Packaging" />{error ? <p className="text-sm text-red-600">{error}</p> : <p className="text-sm text-gray-400">Loading…</p>}</div>;
   const restaurant = data.merchantType === 'RESTAURANT';
 
   // ── Retail stores bring their own packaging: nothing to order, just a read-only summary.
   if (!restaurant) {
     const mine = data.rules.filter(r => r.enabled);
     return (
-      <div className="pb-24">
+      <div className="px-4 pb-24">
         <Topbar title="Packaging" />
         <div className="mb-4 rounded-2xl bg-white p-5 shadow-sm">
           <div className="mb-1 flex items-center gap-2"><Box size={18} className="text-zana-primary" /><h2 className="text-sm font-bold text-gray-900">You supply your own packaging</h2></div>
@@ -81,16 +82,10 @@ export default function PackagingPage() {
   const onTheWay = data.requests.filter(r => r.status === 'OUT_FOR_DELIVERY');
   const history = data.requests.filter(r => r.status !== 'OUT_FOR_DELIVERY');
   const picked = Object.entries(qty).filter(([, v]) => v > 0);
-  const total = picked.reduce((s, [id, v]) => s + v * (catalog.find(c => c.id === id)?.unitPrice ?? 0), 0);
-  const step = (c: PackagingCatalogItem, dir: 1 | -1) => setQty(q => {
-    const cur = q[c.id] ?? 0;
-    const next = dir === 1 ? (cur === 0 ? c.minSupplyQty : cur + Math.max(1, Math.round(c.minSupplyQty / 2) || 1)) : (cur <= c.minSupplyQty ? 0 : cur - Math.max(1, Math.round(c.minSupplyQty / 2) || 1));
-    return { ...q, [c.id]: next };
-  });
   const sendRequest = () => run(async () => { await requestPackagingSupply(picked.map(([packagingProductId, quantity]) => ({ packagingProductId, quantity }))); setQty({}); });
 
   return (
-    <div className="pb-28">
+    <div className="px-4 pb-28">
       <Topbar title="Packaging" />
       {error && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</p>}
 
@@ -108,15 +103,15 @@ export default function PackagingPage() {
             return (
               <div key={r.id} className="mb-2 rounded-2xl border-2 border-amber-300 bg-white p-4 shadow-sm">
                 <div className="flex items-center gap-2 text-sm font-bold text-gray-900"><Truck size={16} className="text-amber-600" /> {r.carrierName} is bringing your packaging</div>
-                <p className="mt-1 text-xs text-gray-500">{r.items.map(i => `${i.packagingProduct.name} × ${i.quantity}`).join(' · ')}</p>
+                <p className="mt-1 text-xs text-gray-500">{r.items.filter(i => sentQty(i) > 0).map(i => `${i.packagingProduct.name} × ${sentQty(i)}`).join(' · ')}</p>
                 {r.carrierPhone && <a href={`tel:${r.carrierPhone}`} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-amber-800"><Phone size={13} /> Call {r.carrierPhone}</a>}
                 {!open ? (
-                  <button onClick={() => setRecv({ id: r.id, code: '', counts: Object.fromEntries(r.items.map(i => [i.id, String(i.quantity)])), note: '' })} className="mt-3 w-full rounded-xl bg-zana-primary py-3 text-sm font-black text-white">I received it</button>
+                  <button onClick={() => setRecv({ id: r.id, code: '', counts: Object.fromEntries(r.items.map(i => [i.id, String(sentQty(i))])), note: '' })} className="mt-3 w-full rounded-xl bg-zana-primary py-3 text-sm font-black text-white">I received it</button>
                 ) : (
                   <div className="mt-3 space-y-2 rounded-xl bg-amber-50 p-3">
                     <p className="text-xs text-amber-800">Ask the courier for the 4-digit code, then check the counts.</p>
-                    {r.items.map(i => (
-                      <div key={i.id} className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{i.packagingProduct.name} <span className="text-xs text-gray-400">(sent {i.quantity})</span></span>
+                    {r.items.filter(i => sentQty(i) > 0).map(i => (
+                      <div key={i.id} className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{i.packagingProduct.name} <span className="text-xs text-gray-400">(sent {sentQty(i)})</span></span>
                         <input inputMode="numeric" value={recv!.counts[i.id] ?? ''} onChange={e => setRecv({ ...recv!, counts: { ...recv!.counts, [i.id]: e.target.value.replace(/\D/g, '') } })} className="w-20 rounded-lg border border-gray-200 bg-white p-2 text-right" /></div>
                     ))}
                     <input placeholder="Handover code" inputMode="numeric" maxLength={4} value={recv!.code} onChange={e => setRecv({ ...recv!, code: e.target.value.replace(/\D/g, '') })} className="w-full rounded-lg border border-gray-200 bg-white p-2.5 text-center text-xl font-black tracking-[0.5em]" />
@@ -133,46 +128,62 @@ export default function PackagingPage() {
         </Section>
       )}
 
-      <Section title="Your stock" hint="What you have left. It goes down as customers order.">
+      <Section title="Your stock">
         {rows.length === 0 ? (
           <div className="rounded-2xl bg-white p-5 text-center text-sm text-gray-500 shadow-sm">You have no packaging yet. Order your first boxes below.</div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2">
             {rows.map(r => {
-              const pct = r.received > 0 ? Math.max(0, Math.min(100, Math.round((r.left / r.received) * 100))) : 0;
-              const tone = r.out ? 'text-red-600' : r.low ? 'text-amber-600' : 'text-green-700';
+              const tone = r.out ? 'bg-red-50 text-red-600' : r.low ? 'bg-amber-50 text-amber-600' : 'bg-green-50 text-green-700';
               return (
-                <div key={r.packagingProductId} className={`rounded-2xl bg-white p-4 shadow-sm ${r.out ? 'ring-2 ring-red-200' : r.low ? 'ring-2 ring-amber-200' : ''}`}>
-                  <div className="flex items-center gap-3">
-                    <Thumb url={r.imageUrl} size={52} />
-                    <div className="min-w-0 flex-1"><p className="truncate font-bold text-gray-900">{r.name}</p><p className="truncate text-xs text-gray-400">{r.attachedTo.length ? `Used for ${r.attachedTo.join(', ')}` : 'Not used on any dish yet'}</p></div>
-                    <div className="text-right"><p className={`text-2xl font-black leading-none ${tone}`}>{r.left}</p><p className={`text-[10px] font-bold ${tone}`}>{r.out ? 'OUT' : r.low ? 'LOW' : 'LEFT'}</p></div>
+                <div key={r.packagingProductId} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
+                  <div className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-xl ${tone}`}>
+                    <span className="text-2xl font-black leading-none">{Math.max(0, r.left)}</span>
+                    <span className="mt-0.5 text-[10px] font-bold">{r.out ? 'OUT' : r.low ? 'LOW' : 'LEFT'}</span>
                   </div>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100"><div className={`h-full ${r.out ? 'bg-red-500' : r.low ? 'bg-amber-500' : 'bg-green-500'}`} style={{ width: `${pct}%` }} /></div>
-                  <p className="mt-1.5 text-[11px] text-gray-500">Received {r.received} · Used {r.used}{r.inTransit ? ` · ${r.inTransit} on the way` : ''}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold text-gray-900">{r.name}</p>
+                    <p className="truncate text-xs text-gray-500">{r.used} used{r.inTransit ? ` · ${r.inTransit} on the way` : ''} · {r.attachedTo.length} dish{r.attachedTo.length === 1 ? '' : 'es'}</p>
+                  </div>
+                  <Thumb url={r.imageUrl} size={44} />
                 </div>
               );
             })}
           </div>
         )}
-        <p className="mt-2 px-1 text-xs text-gray-400">Which box a dish uses is chosen when you add or edit the dish in your <Link href="/products" className="font-bold text-zana-primary">Menu</Link>.</p>
+        <p className="mt-2 text-xs text-gray-400">Choose each dish’s box when you add or edit it in your <Link href="/products" className="font-bold text-zana-primary">Menu</Link>.</p>
       </Section>
 
-      <Section title="Order more" hint="Zana delivers it to you. You confirm when it arrives." badge={total > 0 ? <span className="rounded-full bg-gray-900 px-2.5 py-1 text-xs font-bold text-white">{rwf(total)} value</span> : undefined}>
+      <Section title="Order more" hint={`You can keep up to ${data.capacity?.maxHold ?? 50} of each box.`}>
         <div className="space-y-2">
           {catalog.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-gray-400 shadow-sm">Zana has not listed any packaging yet.</p>}
           {catalog.map(c => {
             const n = qty[c.id] ?? 0;
-            const need = rows.find(r => r.packagingProductId === c.id);
+            const room = data.capacity?.perBox[c.id] ?? data.capacity?.maxHold ?? 50;
+            const full = room < c.minSupplyQty;
+            const set = (v: number) => setQty(q => ({ ...q, [c.id]: Math.max(0, Math.min(room, v)) }));
+            const left = rows.find(r => r.packagingProductId === c.id);
             return (
-              <div key={c.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
-                <Thumb url={c.imageUrl} size={48} />
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-gray-900">{c.name}</p><p className="text-[11px] text-gray-500">{rwf(c.unitPrice)} each · min {c.minSupplyQty}{need && (need.low || need.out) ? <span className="ml-1 font-bold text-amber-600">· running low</span> : null}</p></div>
-                <div className="flex items-center gap-1.5">
-                  <button onClick={() => step(c, -1)} disabled={n === 0} className="rounded-full bg-gray-100 p-2 disabled:opacity-30"><Minus size={14} /></button>
-                  <b className="w-10 text-center text-sm">{n}</b>
-                  <button onClick={() => step(c, 1)} className="rounded-full bg-zana-primary p-2 text-white"><Plus size={14} /></button>
+              <div key={c.id} className={`rounded-2xl bg-white p-3 shadow-sm ${full ? 'opacity-60' : ''}`}>
+                <div className="flex items-center gap-3">
+                  <Thumb url={c.imageUrl} size={40} />
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-gray-900">{c.name}</p>
+                    <p className="text-[11px] text-gray-500">{left ? `${Math.max(0, left.left)} left · ` : ''}{full ? 'You are at your limit' : `order up to ${room}`}</p></div>
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => set(n - 1)} disabled={full || n === 0} className="rounded-full bg-gray-100 p-2 disabled:opacity-30"><Minus size={14} /></button>
+                    <input inputMode="numeric" value={n === 0 ? '' : String(n)} placeholder="0" disabled={full}
+                      onChange={e => set(Number(e.target.value.replace(/\D/g, '') || 0))}
+                      className="w-14 rounded-lg border border-gray-200 py-1.5 text-center text-sm font-bold" />
+                    <button onClick={() => set(n + 1)} disabled={full || n >= room} className="rounded-full bg-zana-primary p-2 text-white disabled:opacity-30"><Plus size={14} /></button>
+                  </div>
                 </div>
+                {!full && (
+                  <div className="mt-2 flex gap-1.5 pl-[52px]">
+                    {[10, 25, room].filter((v, i, a) => v > 0 && v <= room && a.indexOf(v) === i).map(v => (
+                      <button key={v} onClick={() => set(v)} className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600">{v === room && v !== 10 && v !== 25 ? `Max ${v}` : v}</button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -187,7 +198,10 @@ export default function PackagingPage() {
             return (
               <li key={r.id} className="rounded-2xl bg-white p-3 text-sm shadow-sm">
                 <div className="flex items-center justify-between"><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${cls}`}>{text}</span><span className="text-[11px] text-gray-400">{new Date(r.createdAt).toLocaleDateString()}</span></div>
-                <p className="mt-1 text-xs text-gray-500">{r.items.map(i => `${i.packagingProduct.name} × ${r.status === 'RECEIVED' && i.receivedQty != null ? i.receivedQty : i.quantity}`).join(' · ')}</p>
+                <p className="mt-1 text-xs text-gray-500">{r.items.filter(i => r.status === 'PENDING' || r.status === 'REJECTED' || r.status === 'CANCELLED' || sentQty(i) > 0).map(i => {
+                  const got = r.status === 'RECEIVED' && i.receivedQty != null ? i.receivedQty : (r.status === 'PENDING' || r.status === 'REJECTED' || r.status === 'CANCELLED') ? i.quantity : sentQty(i);
+                  return `${i.packagingProduct.name} × ${got}${got < i.quantity && r.status !== 'PENDING' && i.approvedQty != null && i.approvedQty < i.quantity ? ` (asked ${i.quantity})` : ''}`;
+                }).join(' · ')}</p>
                 {r.shortfall && <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-amber-700"><Check size={12} /> Some items arrived short — Zana has been told.</p>}
                 {r.adminNote && <p className="mt-1 text-xs text-gray-600">Zana: {r.adminNote}</p>}
                 {r.status === 'PENDING' && <button onClick={() => run(() => cancelPackagingRequest(r.id))} className="mt-1 text-xs font-bold text-red-600">Cancel request</button>}
