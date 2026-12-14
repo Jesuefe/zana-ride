@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { getToken } from '../lib/api/client';
+import { registerNativePush } from '../lib/nativePush';
 
 /**
  * Listens for new paid orders and raises an audible alarm the merchant
@@ -25,9 +26,8 @@ export default function OrderAlarm() {
   useEffect(() => {
     const token = getToken();
     if (!token) return;
-    // Closed-app push is intentionally NOT registered here: the merchant Android app has no
-    // Firebase config yet, and PushNotifications.register() crashes the app natively.
-    // Re-enable once google-services.json includes rw.zanaride.merchant.
+    // Closed-app ring: give the server this phone's push token (new merchant app builds only).
+    void registerNativePush();
 
     const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'https://zana.ajumalink.com';
     const socket = io(BASE, { auth: { token }, transports: ['websocket'] });

@@ -62,9 +62,20 @@ jobs:
           # Merchants take no voice calls, so never ask for the full-screen call permission.
           sed -i '/^ *askFullScreenCallPermissionOnce();$/d' "$DST"/MainActivity.java
           rm -rf "$SRC"
-          # The customer Firebase file has no merchant client and fails the build.
-          GS=native/merchant/android/app/google-services.json
-          if ! grep -q '"rw.zanaride.merchant"' "$GS"; then rm -f "$GS"; fi
+          # Merchant has its own Firebase app (rw.zanaride.merchant) in the same Firebase project.
+          cp native/merchant-google-services.json native/merchant/android/app/google-services.json
+          grep -q '"rw.zanaride.merchant"' native/merchant/android/app/google-services.json
+          # Merchant messaging service: also rings (looping, full-screen) for new orders when the app is closed.
+          cp native/merchant-overlay/ZanaMessagingService.java "$DST"/ZanaMessagingService.java
+          # Stop the order alarm as soon as the merchant opens the app.
+          python3 - "$DST"/MainActivity.java <<'PY'
+          import sys
+          p = sys.argv[1]
+          s = open(p).read()
+          i = s.rindex("}")
+          s = s[:i] + "\n    @Override\n    public void onResume() {\n        super.onResume();\n        ZanaMessagingService.clearOrderAlerts(this);\n    }\n}\n"
+          open(p, "w").write(s)
+          PY
 
       - name: Install dependencies
         working-directory: native/merchant
@@ -128,8 +139,8 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > app/zana.jks
           chmod +x gradlew
           ./gradlew clean assembleRelease --no-daemon \
-            -PZANA_VERSION_CODE='${{ inputs.versionCode || '4' }}' \
-            -PZANA_VERSION_NAME='${{ inputs.versionName || '1.0.3' }}' \
+            -PZANA_VERSION_CODE='${{ inputs.versionCode || '26121401' }}' \
+            -PZANA_VERSION_NAME='${{ inputs.versionName || '1.1.0' }}' \
             -PZANA_KEYSTORE_FILE=zana.jks \
             -PZANA_KEYSTORE_PASSWORD="$STORE_PASSWORD" \
             -PZANA_KEY_ALIAS="$KEY_ALIAS" \
@@ -162,7 +173,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          cp native/merchant/android/app/build/outputs/apk/release/app-release.apk "out/zana-merchant-${{ inputs.versionName || '1.0.3' }}.apk"
+          cp native/merchant/android/app/build/outputs/apk/release/app-release.apk "out/zana-merchant-${{ inputs.versionName || '1.1.0' }}.apk"
 
       - name: Remove signing key
         if: always()
