@@ -15,7 +15,7 @@ const items = [
 export default function BottomNav() {
   const pathname = usePathname();
   const { t } = useLang();
-  const hidden = ['/login', '/signup', '/verify', '/waitlist', '/onboarding', '/login-code', '/forgot-password', '/search', '/ride-options', '/tracking'].includes(pathname);
+  const hidden = ['/login', '/signup', '/verify', '/waitlist', '/onboarding', '/forgot-password', '/search', '/ride-options', '/tracking'].includes(pathname);
   if (hidden) return null;
 
   return (

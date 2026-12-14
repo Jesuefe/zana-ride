@@ -8,7 +8,7 @@ import { useLang } from '../lib/LangContext';
 
 const PUBLIC_PATHS = [
   '/login', '/signup', '/verify',
-  '/login-code', '/forgot-password', '/share', '/waitlist',
+  '/forgot-password', '/share', '/waitlist',
 ];
 
 // Customer services stay unavailable until the public launch. Set this to
@@ -85,6 +85,8 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       return;
     }
     if (isPublic) {
+      // Already signed in: the back button must never land on a sign-in screen.
+      if (getToken() && ['/login', '/signup', '/forgot-password'].includes(pathname)) { router.replace('/'); return; }
       setChecked(true);
       return;
     }
@@ -106,9 +108,17 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     };
     if (PRELAUNCH_MODE) {
       // Accounts an admin has exempted use the app during pre-launch; everyone else waits.
+      // The answer is remembered for the session so pressing Back never re-runs the check, and a
+      // network hiccup never throws a signed-in person out to the waitlist.
+      let known = false;
+      try { known = window.sessionStorage.getItem('zana_exempt') === '1'; } catch {}
+      if (known) { proceed(); return; }
       fetchPrelaunchProfile()
-        .then((p) => { if (p?.waitlistExempt === true) proceed(); else router.replace('/waitlist'); })
-        .catch(() => router.replace('/waitlist'));
+        .then((p) => {
+          if (p?.waitlistExempt === true) { try { window.sessionStorage.setItem('zana_exempt', '1'); } catch {} proceed(); }
+          else router.replace('/waitlist');
+        })
+        .catch((e: any) => { if (e?.status === 401 || e?.status === 403) router.replace('/waitlist'); else proceed(); });
       return;
     }
     setChecked(true);

@@ -21,7 +21,7 @@ type Incoming = { callId: string; callerName: string };
 type Active = { callId: string; roomName: string; wsUrl: string; token: string; label: string };
 
 const RING_VIBRATION = [700, 400, 700, 1200];
-const PUBLIC = ['/login', '/signup', '/verify', '/onboarding', '/login-code', '/forgot-password'];
+const PUBLIC = ['/login', '/signup', '/verify', '/onboarding', '/forgot-password'];
 
 export default function IncomingCallHost() {
   const { t } = useLang();

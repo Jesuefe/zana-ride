@@ -14,7 +14,7 @@ type Kind = 'ride' | 'order' | 'delivery';
 type Req = { kind: Kind; id: string; amount: number; phone?: string; driverName?: string | null };
 const BASE_PATH: Record<Kind, string> = { ride: '/rides', order: '/orders', delivery: '/deliveries' };
 type Stage = 'form' | 'otp' | 'waiting' | 'paid' | 'failed' | 'refunded';
-const PUBLIC = ['/login', '/signup', '/verify', '/onboarding', '/login-code', '/forgot-password'];
+const PUBLIC = ['/login', '/signup', '/verify', '/onboarding', '/forgot-password'];
 
 export default function PaymentRequestHost() {
   const { t } = useLang();

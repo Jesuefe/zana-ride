@@ -36,20 +36,7 @@ export async function registerDriver(data: {
   return result;
 }
 
-// ── Signing in with a code, and password recovery ───────────────────────────
-
-export async function requestLoginCode(phone: string) {
-  return api.post<{ sent: boolean }>('/auth/login/request-code', { phone });
-}
-
-export async function loginWithCode(phone: string, code: string, rememberDevice = false) {
-  const result = await api.post<any>('/auth/login/code', {
-    phone, code, rememberDevice, deviceLabel: rememberDevice ? deviceLabel() : undefined,
-  });
-  if (result?.token) setToken(result.token);
-  if (result?.deviceToken) storeTrustedDevice(phone, result.deviceToken);
-  return result;
-}
+// ── Password recovery ───────────────────────────
 
 export async function lookupPasswordReset(identifier: string) {
   return api.post<{ exists: boolean; emailHint: string | null }>('/auth/password/lookup', { identifier });

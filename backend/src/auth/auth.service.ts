@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, ConflictException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { generateAdminTotpSecret, verifyAdminTotpCode } from './admin-totp.util';
 import { ConfigService } from '@nestjs/config';
@@ -19,7 +19,9 @@ const otpKey = (phone: string) => `otp:${phone}`;
 const otpRequestKey = (phone: string) => `otp:req:${phone}`;
 const otpAttemptKey = (phone: string) => `otp:attempt:${phone}`;
 
-const TRUSTED_DEVICE_DAYS = 30;
+// A remembered device stays signed in until the password is changed or reset (both revoke every
+// remembered device). The expiry is only a far-future safety net, not a session length.
+const TRUSTED_DEVICE_DAYS = 3650;
 
 @Injectable()
 export class AuthService {
@@ -231,7 +233,7 @@ export class AuthService {
   }
 
   // ── Remember this device ──────────────────────────────────────────────
-  // After one verified login the person can trust the device for 30 days.
+  // After one verified login the person can trust the device until they change their password.
   // The raw token stays on the device; only its SHA-256 hash is stored, so a
   // database leak cannot be replayed. Every use slides the expiry forward.
   private hashDeviceToken(token: string) {
@@ -963,4 +965,102 @@ export class AuthService {
     return { changed: true };
   }
 
+
+  // ── Sign in with Google ───────────────────────────────────────────────────
+  // The browser gets a Google ID token; we verify it with Google, then either sign an existing
+  // account in (matched by Google id or verified email) or ask a new person for a phone number,
+  // which must be verified with a code before the account is created.
+
+  private async verifyGoogleIdToken(idToken: string) {
+    const ids = (this.config.get<string>('GOOGLE_CLIENT_IDS') ?? this.config.get<string>('GOOGLE_CLIENT_ID') ?? '')
+      .split(',').map((x) => x.trim()).filter(Boolean);
+    if (!ids.length) throw new ServiceUnavailableException('GOOGLE_SIGNIN_NOT_CONFIGURED');
+    if (!idToken || typeof idToken !== 'string' || idToken.length > 4096) throw new UnauthorizedException('INVALID_GOOGLE_TOKEN');
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    if (!res.ok) throw new UnauthorizedException('INVALID_GOOGLE_TOKEN');
+    const t: any = await res.json();
+    const issuerOk = t.iss === 'accounts.google.com' || t.iss === 'https://accounts.google.com';
+    if (!issuerOk || !ids.includes(t.aud) || !t.sub || !t.email || String(t.email_verified) !== 'true' || Number(t.exp) * 1000 < Date.now()) {
+      throw new UnauthorizedException('INVALID_GOOGLE_TOKEN');
+    }
+    return { sub: String(t.sub), email: String(t.email).toLowerCase(), firstName: t.given_name as string | undefined, lastName: t.family_name as string | undefined };
+  }
+
+  private signGoogleSignup(g: { sub: string; email: string; firstName?: string; lastName?: string }) {
+    // No `sub` claim: this token can never be mistaken for a session token.
+    return this.jwt.sign({ purpose: 'google-signup', gsub: g.sub, email: g.email, firstName: g.firstName, lastName: g.lastName }, { expiresIn: '20m' });
+  }
+
+  private readGoogleSignup(token: string) {
+    try {
+      const p: any = this.jwt.verify(token);
+      if (p?.purpose !== 'google-signup' || !p.gsub || !p.email) throw new Error('bad');
+      return p as { gsub: string; email: string; firstName?: string; lastName?: string };
+    } catch {
+      throw new UnauthorizedException('GOOGLE_SESSION_EXPIRED');
+    }
+  }
+
+  private cleanUser(user: any) {
+    const { password: _p, adminTotpSecretEnc: _s, adminTotpPendingSecretEnc: _pe, adminTotpRecoveryCodes: _r, ...safe } = user;
+    return safe;
+  }
+
+  async googleSignIn(idToken: string, device?: { remember?: boolean; label?: string; userAgent?: string; ip?: string }) {
+    const g = await this.verifyGoogleIdToken(idToken);
+    const user = await this.prisma.user.findFirst({ where: { OR: [{ googleId: g.sub }, { email: g.email }] } });
+    if (!user) {
+      return { needsProfile: true as const, signupToken: this.signGoogleSignup(g), email: g.email, firstName: g.firstName ?? '', lastName: g.lastName ?? '' };
+    }
+    if (user.role === 'ADMIN') throw new UnauthorizedException('ADMIN_PASSWORD_AND_AUTHENTICATOR_REQUIRED');
+    if (user.status === 'SUSPENDED' || user.status === 'BANNED') throw new UnauthorizedException('ACCOUNT_SUSPENDED');
+    if (!user.googleId) await this.prisma.user.update({ where: { id: user.id }, data: { googleId: g.sub } });
+    const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
+    const deviceToken = device?.remember ? await this.trustDevice(user.id, device) : undefined;
+    return { token, user: this.cleanUser(user), ...(deviceToken ? { deviceToken, deviceTrustDays: TRUSTED_DEVICE_DAYS } : {}) };
+  }
+
+  private normalizePhone(raw: string) {
+    const digits = String(raw ?? '').replace(/[^\d]/g, '');
+    if (String(raw).trim().startsWith('+')) return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+    if (digits.startsWith('250') && digits.length === 12) return `+${digits}`;
+    if (digits.startsWith('0') && digits.length === 10) return `+250${digits.slice(1)}`;
+    if (digits.length === 9) return `+250${digits}`;
+    return null;
+  }
+
+  /** Step 2 for a new Google person: send a code to the phone number they typed. */
+  async googleSendPhoneCode(signupToken: string, phoneRaw: string) {
+    const g = this.readGoogleSignup(signupToken);
+    const phone = this.normalizePhone(phoneRaw);
+    if (!phone) throw new BadRequestException('INVALID_PHONE');
+    if (await this.prisma.user.findUnique({ where: { phone }, select: { id: true } })) throw new ConflictException('An account with this phone number already exists');
+    const sent = await this.requestOtp(phone, g.email);
+    return { ...sent, phone };
+  }
+
+  /** Step 3: the code proves the phone is theirs; only now is the account created. */
+  async googleComplete(signupToken: string, phoneRaw: string, code: string, extra: { confirmedAdult?: boolean; marketingConsent?: boolean }, device?: { remember?: boolean; label?: string; userAgent?: string; ip?: string }) {
+    const g = this.readGoogleSignup(signupToken);
+    const phone = this.normalizePhone(phoneRaw);
+    if (!phone) throw new BadRequestException('INVALID_PHONE');
+    if (extra.confirmedAdult !== true) throw new BadRequestException('CONFIRM_ADULT_REQUIRED');
+    const attempts = await this.redis.incr(otpAttemptKey(phone), WHATSAPP_OTP_TTL_SECONDS);
+    if (attempts > 5) throw new UnauthorizedException('Too many incorrect attempts — please request a new code.');
+    const entry = await this.readOtp(phone);
+    if (!entry || entry.code !== String(code).trim() || Date.now() > entry.expiresAt) throw new UnauthorizedException('Invalid or expired code');
+    await this.clearOtp(phone);
+    if (await this.prisma.user.findUnique({ where: { phone }, select: { id: true } })) throw new ConflictException('An account with this phone number already exists');
+    if (await this.prisma.user.findUnique({ where: { email: g.email }, select: { id: true } })) throw new ConflictException('An account with this email already exists');
+    const user = await this.prisma.user.create({
+      data: {
+        phone, email: g.email, googleId: g.gsub, firstName: g.firstName, lastName: g.lastName, phoneVerified: true,
+        marketingConsent: extra.marketingConsent === true, marketingConsentAt: extra.marketingConsent === true ? new Date() : undefined,
+        wallet: { create: { balance: 0 } },
+      },
+    });
+    const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
+    const deviceToken = device?.remember ? await this.trustDevice(user.id, device) : undefined;
+    return { token, user: this.cleanUser(user), ...(deviceToken ? { deviceToken, deviceTrustDays: TRUSTED_DEVICE_DAYS } : {}) };
+  }
 }

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import PasswordField from '../../components/PasswordField';
 import CountryCodePicker from '../../components/CountryCodePicker';
 import { COUNTRIES, DEFAULT_COUNTRY, Country } from '../../lib/countries';
+import GoogleSignIn from '../../components/GoogleSignIn';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
@@ -198,6 +199,7 @@ export default function SignupPage() {
         {loading ? 'Creating account…' : 'Create Account'}
       </button>
 
+      <GoogleSignIn onSignedIn={() => router.replace('/')} />
       <p className="text-center text-xs text-zana-muted mt-3">Your account stays signed in on this device, so you can return without registering again.</p>
 
       <p className="text-center text-sm text-zana-muted mt-4">

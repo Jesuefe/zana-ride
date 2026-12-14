@@ -1,7 +1,7 @@
 import { api, ApiError, setToken } from './client';
 
 // "Remember this device": after a sign-in the server hands back a long random
-// token that is only valid for this person's phone number, for 30 days. It stays
+// token that is only valid for this person's phone number, until the password is changed. It stays
 // after signing out, so the next sign-in is one tap with no password or code.
 const KEY = 'zana.trustedDevice.v1';
 
