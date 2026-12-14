@@ -4,6 +4,7 @@ import { Plus, Camera, X, ToggleLeft, ToggleRight, Pencil, Trash2 } from 'lucide
 import { fetchMyProducts, createProduct, updateProduct, updateProductImage, deleteProduct, Product } from '../../lib/api/merchant';
 import { compressImage } from '../../lib/image';
 import { ApiError } from '../../lib/api/client';
+import ProductPackagingSheet from '../../components/ProductPackagingSheet';
 import { useLang } from '../../lib/LangContext';
 
 const apiErrorMessage = (err: ApiError, fallback: string) => err.message || fallback;
@@ -25,7 +26,8 @@ export default function ProductsPage() { const {t}=useLang();
   const [products, setProducts] = useState<Product[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', description: '', price: '', category: 'FOOD' as any, stock: '', imageBase64: '' });
+  const [form, setForm] = useState({ name: '', description: '', price: '', category: 'FOOD' as any, stock: '', imageBase64: '', spiceLevels: false });
+  const [packagingFor, setPackagingFor] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -47,20 +49,20 @@ export default function ProductsPage() { const {t}=useLang();
   };
 
   const resetForm = () => {
-    setForm({ name: '', description: '', price: '', category: 'FOOD', stock: '', imageBase64: '' });
+    setForm({ name: '', description: '', price: '', category: 'FOOD', stock: '', imageBase64: '', spiceLevels: false });
     setEditingId(null); setShowForm(false);
   };
 
   const openEdit = (p: Product) => {
     setEditingId(p.id); setShowForm(true); setError('');
-    setForm({ name: p.name, description: p.description ?? '', price: String(p.price), category: p.category, stock: String(p.stock), imageBase64: '' });
+    setForm({ name: p.name, description: p.description ?? '', price: String(p.price), category: p.category, stock: String(p.stock), imageBase64: '', spiceLevels: !!p.spiceLevels });
   };
 
   const handleCreate = async () => {
     setSaving(true); setError('');
     try {
       if (editingId) {
-        await updateProduct(editingId, { name: form.name, description: form.description, price: Number(form.price), stock: Number(form.stock || 0) });
+        await updateProduct(editingId, { name: form.name, description: form.description, price: Number(form.price), stock: Number(form.stock || 0), spiceLevels: form.spiceLevels });
         if (form.imageBase64) await updateProductImage(editingId, form.imageBase64);
       } else {
         await createProduct({
@@ -70,6 +72,7 @@ export default function ProductsPage() { const {t}=useLang();
         category: form.category,
         imageBase64: form.imageBase64 || undefined,
           stock: form.stock ? Number(form.stock) : undefined,
+          spiceLevels: form.spiceLevels,
         });
       }
       resetForm();
@@ -113,6 +116,10 @@ export default function ProductsPage() { const {t}=useLang();
                 {CATEGORIES.map(c => <option key={c.value} value={c.value}>{t(c.label)}</option>)}
               </select>
             </div>
+            <label className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2.5 text-sm">
+              <span><b className="text-gray-900">🌶 Let customers choose spice level</b><span className="block text-xs text-gray-500">No pepper, Mild, Medium, Hot or Extra hot</span></span>
+              <input type="checkbox" checked={form.spiceLevels} onChange={e => setForm(f => ({ ...f, spiceLevels: e.target.checked }))} className="h-5 w-5" />
+            </label>
             {form.imageBase64 ? (
               <div className="relative h-32 rounded-xl overflow-hidden bg-gray-100">
                 <img src={form.imageBase64} alt="" className="w-full h-full object-cover" />
@@ -145,6 +152,10 @@ export default function ProductsPage() { const {t}=useLang();
               </div>
               <p className="text-sm font-bold text-zana-primary mt-0.5">{p.price.toLocaleString()} RWF</p>
               <p className={`text-xs ${p.stock <= 0 ? 'font-bold text-red-600' : p.stock <= 3 ? 'font-bold text-amber-600' : 'text-gray-500'}`}>{p.stock <= 0 ? `${t('Out of stock')} · ` : p.stock <= 3 ? `${t('Running low')} · ` : ''}{t('Stock')}: {p.stock} · {t(p.category === 'FOOD' ? 'Food & Drinks' : p.category === 'GIFTS' ? 'Gifts' : 'General Goods')}</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {p.spiceLevels && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">🌶 Spice levels</span>}
+                <button onClick={() => setPackagingFor(p)} className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">📦 Packaging</button>
+              </div>
               {p.adminNote && <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded mt-1">{p.adminNote}</p>}
             </div>
             <div className="flex flex-col items-center gap-2">
@@ -158,6 +169,7 @@ export default function ProductsPage() { const {t}=useLang();
         ))}
         {products.length === 0 && <p className="text-sm text-gray-500 text-center py-10">{t('No products yet. Add your first one!')}</p>}
       </div>
+      {packagingFor && <ProductPackagingSheet product={packagingFor} onClose={() => setPackagingFor(null)} />}
     </div>
   );
 }

@@ -1,13 +1,13 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Home, ShoppingBag, Truck, Wallet, UserRound } from 'lucide-react';
+import { Home, ShoppingBag, Truck, Wallet, UserRound, UtensilsCrossed } from 'lucide-react';
 import { useLang } from '../lib/LangContext';
 
 const merchantItems = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/orders', label: 'Orders', icon: ShoppingBag },
-  { href: '/deliveries', label: 'Deliveries', icon: Truck },
+  { href: '/products', label: 'Menu', icon: UtensilsCrossed },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/profile', label: 'Profile', icon: UserRound },
 ];

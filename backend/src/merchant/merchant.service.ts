@@ -28,6 +28,7 @@ export class MerchantService {
     imageUrl?: string;
     imageBase64?: string;
     stock?: number;
+    spiceLevels?: boolean;
   }) {
     // A base64 upload from the merchant dashboard goes to Bunny CDN first.
     let imageUrl = data.imageUrl;
@@ -49,6 +50,7 @@ export class MerchantService {
         category: data.category,
         imageUrl,
         stock: data.stock ?? 0,
+        spiceLevels: !!data.spiceLevels,
         status: ProductStatus.PENDING,
       },
     });

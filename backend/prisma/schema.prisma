@@ -218,6 +218,7 @@ model MerchantBranch {
 
 model Product {
   packagingRules PackagingRule[]
+  spiceLevels   Boolean              @default(false)
   id            String               @id @default(uuid())
   merchantId    String?
   marketId      String?
@@ -754,6 +755,7 @@ model OrderItem {
   status               String    @default("AVAILABLE")
   refundedAmount       Int       @default(0)
   unavailableAt        DateTime?
+  spiceLevel           String?
   order                Order     @relation(fields: [orderId], references: [id])
   product              Product   @relation(fields: [productId], references: [id])
 }

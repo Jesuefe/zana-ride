@@ -11,8 +11,6 @@ import LanguageSelector from './LanguageSelector';
 
 const merchantNav = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
-  { href: '/new-delivery', label: 'New Delivery', icon: PackagePlus },
-  { href: '/deliveries', label: 'Deliveries', icon: PackageSearch },
   { href: '/products', label: 'My Products', icon: Package },
   { href: '/promotions', label: 'Combo Promotions', icon: Tag },
   { href: '/orders', label: 'Orders', icon: ShoppingBag },

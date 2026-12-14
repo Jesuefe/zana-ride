@@ -86,7 +86,7 @@ export class OrdersService {
     merchantId?: string;
     marketId?: string;
     promotionId?: string;
-    items: { productId: string; quantity: number }[];
+    items: { productId: string; quantity: number; spiceLevel?: string }[];
     dropoffAddress?: string;
     dropoffLat?: number;
     dropoffLng?: number;
@@ -129,10 +129,19 @@ export class OrdersService {
       },
     });
 
-    if (products.length !== data.items.length) {
+    if (products.length !== new Set(data.items.map(i => i.productId)).size) {
       throw new BadRequestException('One or more products are unavailable');
     }
 
+    // Dishes that offer spice levels need a valid choice; other dishes ignore it.
+    const SPICE = ['NONE', 'MILD', 'MEDIUM', 'HOT', 'EXTRA_HOT'];
+    const spiceFor = (item: { productId: string; spiceLevel?: string }) => {
+      const p = products.find(x => x.id === item.productId) as any;
+      if (!p?.spiceLevels) return null;
+      const lvl = String(item.spiceLevel ?? 'MEDIUM').toUpperCase();
+      if (!SPICE.includes(lvl)) throw new BadRequestException('INVALID_SPICE_LEVEL');
+      return lvl;
+    };
     const itemPriceOverrides = new Map<string, number>();
     if (data.promotionId) {
       if (!data.merchantId) throw new BadRequestException('PROMOTIONS_REQUIRE_A_MERCHANT_ORDER');
@@ -271,6 +280,7 @@ export class OrdersService {
               quantity: item.quantity,
               price: itemPriceOverrides.get(item.productId) ?? products.find(p => p.id === item.productId)!.price,
               referenceCostAtOrder: products.find(p => p.id === item.productId)!.referenceCost,
+              spiceLevel: spiceFor(item),
             })),
           },
       } as any,

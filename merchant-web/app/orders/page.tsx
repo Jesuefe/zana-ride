@@ -149,7 +149,7 @@ export default function OrdersPage() { const {t}=useLang();
                 <div className="space-y-1 mb-3">
                   {o.items?.map((item: any) => (
                     <div key={item.id} className="flex items-center justify-between text-sm">
-                      <span className="text-gray-700">{item.product?.name} <span className="text-gray-400">×{item.quantity}</span></span>
+                      <span className="text-gray-700">{item.product?.name} <span className="text-gray-400">×{item.quantity}</span>{item.spiceLevel && <span className="ml-1.5 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">🌶 {String(item.spiceLevel).replace('_', ' ').toLowerCase()}</span>}</span>
                       <span className="font-semibold text-gray-900">{((item.price ?? 0) * item.quantity).toLocaleString()} RWF</span>
                     </div>
                   ))}

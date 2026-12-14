@@ -3,7 +3,7 @@ import { api } from './client';
 export type MarketplaceProduct = {
   id: string; name: string; description?: string;
   price: number; imageUrl?: string; category: string;
-  stock: number; available: boolean;
+  stock: number; available: boolean; spiceLevels?: boolean;
 };
 
 export type MarketplaceMerchant = {
@@ -18,7 +18,12 @@ export type MarketplaceMerchant = {
   promotions?: { id: string; title: string; description?: string | null; comboPrice: number; startsAt: string; endsAt: string; items: { id: string; product: MarketplaceProduct }[] }[];
 };
 
-export type CartItem = { product: MarketplaceProduct; quantity: number; merchantId: string };
+export type SpiceLevel = 'NONE' | 'MILD' | 'MEDIUM' | 'HOT' | 'EXTRA_HOT';
+export const SPICE_LEVELS: { id: SpiceLevel; label: string }[] = [
+  { id: 'NONE', label: 'No pepper' }, { id: 'MILD', label: 'Mild' }, { id: 'MEDIUM', label: 'Medium' },
+  { id: 'HOT', label: 'Hot' }, { id: 'EXTRA_HOT', label: 'Extra hot' },
+];
+export type CartItem = { product: MarketplaceProduct; quantity: number; merchantId: string; spice?: SpiceLevel };
 
 export async function fetchMarketplaceWithLocation(
   category: string,
@@ -41,7 +46,7 @@ export async function placeOrder(data: {
   merchantId?: string;
   marketId?: string;
   promotionId?: string;
-  items: { productId: string; quantity: number }[];
+  items: { productId: string; quantity: number; spiceLevel?: string }[];
   dropoffLat: number; dropoffLng: number; dropoffAddress: string;
   paymentMethod: 'WALLET' | 'MOBILE_MONEY';
   promoCode?: string;

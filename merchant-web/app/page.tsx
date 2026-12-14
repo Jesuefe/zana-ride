@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLang } from '../lib/LangContext';
 import { ZanaMark } from '../components/ZanaLogo';
 import Link from 'next/link';
-import { Package, Truck, Wallet, ShoppingBag, Plus, TrendingUp, Clock3, RefreshCw } from 'lucide-react';
+import { Package, Wallet, ShoppingBag, Plus, TrendingUp, Clock3, RefreshCw, Box, Star, Tag } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import StorefrontPanel from '../components/StorefrontPanel';
 import { fetchMyMerchant, fetchDeliveries, fetchWallet, fetchMyOrders, updateMerchantTimings, ApiMerchant, ApiDelivery } from '../lib/api/merchant';
@@ -159,109 +159,56 @@ export default function OverviewPage() {
     <div>
       <Topbar title={merchant?.businessName ?? 'Dashboard'} subtitle={undefined} />
 
-      {/* Zana logo + greeting */}
-      <div className="flex items-center gap-2 mb-6">
-        <ZanaMark size={40} />
-        <div>
-          <p className="text-xs text-gray-500">{t("Welcome back")}</p>
-          <p className="font-bold text-gray-900">{merchant?.businessName ?? '—'}</p>
+      {/* Hero */}
+      <section className="mb-4 overflow-hidden rounded-3xl bg-gradient-to-br from-zana-primary to-emerald-700 p-5 text-white shadow-lg">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15">
+            {(merchant as any)?.logoUrl ? <img src={(merchant as any).logoUrl} alt="" className="h-12 w-12 rounded-2xl object-cover" /> : <ZanaMark size={34} />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-white/70">{t("Welcome back")}</p>
+            <p className="truncate text-lg font-black">{merchant?.businessName ?? '—'}</p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-[11px] font-black ${(merchant as any)?.isOpen === false ? 'bg-red-500/90' : 'bg-white/20'}`}>
+            {(merchant as any)?.isOpen === false ? 'Closed' : 'Open'}
+          </span>
         </div>
-      </div>
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <Link href="/wallet" className="rounded-2xl bg-white/15 p-3.5">
+            <Wallet size={16} className="mb-1.5 text-white/80" />
+            <p className="text-2xl font-black">{walletBalance?.toLocaleString() ?? '—'}</p>
+            <p className="text-[11px] text-white/70">{t("RWF balance")}</p>
+          </Link>
+          <Link href="/orders" className="rounded-2xl bg-white/15 p-3.5">
+            <ShoppingBag size={16} className="mb-1.5 text-white/80" />
+            <p className="text-2xl font-black">{pendingOrders}</p>
+            <p className="text-[11px] text-white/70">{t("Pending orders")}</p>
+          </Link>
+        </div>
+      </section>
 
-      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+
+      {/* Quick actions */}
+      <h2 className="mb-2.5 text-sm font-black text-gray-900">{t("Quick Actions")}</h2>
+      <div className="mb-5 grid grid-cols-3 gap-2.5">
+        {[
+          { href: '/orders', label: 'Orders', icon: ShoppingBag, tone: 'bg-amber-50 text-amber-600', badge: pendingOrders },
+          { href: '/products', label: 'Menu', icon: Package, tone: 'bg-emerald-50 text-emerald-600' },
+          { href: '/packaging', label: 'Packaging', icon: Box, tone: 'bg-sky-50 text-sky-600' },
+          { href: '/reviews', label: 'Ratings', icon: Star, tone: 'bg-yellow-50 text-yellow-600' },
+          { href: '/promotions', label: 'Promotions', icon: Tag, tone: 'bg-pink-50 text-pink-600' },
+          { href: '/history', label: 'History', icon: TrendingUp, tone: 'bg-violet-50 text-violet-600' },
+        ].map(a => (
+          <Link key={a.href} href={a.href} className="relative flex flex-col items-center gap-2 rounded-2xl bg-white p-3.5 shadow-sm">
+            <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${a.tone}`}><a.icon size={20} /></span>
+            <span className="text-xs font-bold text-gray-800">{t(a.label)}</span>
+            {a.badge ? <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-black text-white">{a.badge}</span> : null}
+          </Link>
+        ))}
+      </div>
 
       {merchant && <StorefrontPanel merchant={merchant} />}
-
-      {/* Storefront branding — what customers see on the shop card */}
-      <div className="bg-white rounded-2xl p-4 shadow-sm mb-4">
-        <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">
-          {t("Your shop card")}
-        </p>
-
-        <div className="flex gap-3">
-          <label className="flex-1 cursor-pointer">
-            <div className="border-2 border-dashed border-gray-200 rounded-xl h-24 flex flex-col items-center justify-center gap-1 overflow-hidden">
-              {(merchant as any)?.logoUrl ? (
-                <img src={(merchant as any).logoUrl} alt="Logo" className="w-full h-full object-cover" />
-              ) : (
-                <>
-                  <Plus size={16} className="text-gray-400" />
-                  <span className="text-[10px] font-bold text-gray-500">{t("Logo")}</span>
-                </>
-              )}
-            </div>
-            <input type="file" accept="image/*" className="hidden"
-              onChange={e => uploadBranding('logo')(e.target.files?.[0])} />
-          </label>
-
-          <label className="flex-[2] cursor-pointer">
-            <div className="border-2 border-dashed border-gray-200 rounded-xl h-24 flex flex-col items-center justify-center gap-1 overflow-hidden">
-              {(merchant as any)?.coverUrl ? (
-                <img src={(merchant as any).coverUrl} alt="Storefront" className="w-full h-full object-cover" />
-              ) : (
-                <>
-                  <Plus size={16} className="text-gray-400" />
-                  <span className="text-[10px] font-bold text-gray-500">{t("Storefront photo")}</span>
-                </>
-              )}
-            </div>
-            <input type="file" accept="image/*" className="hidden"
-              onChange={e => uploadBranding('cover')(e.target.files?.[0])} />
-          </label>
-        </div>
-
-        {brandingBusy && (
-          <p className="text-[11px] text-zana-primary font-semibold mt-2">
-            Uploading {brandingBusy === 'logo' ? 'logo' : 'storefront photo'}…
-          </p>
-        )}
-        {brandingNote && !brandingBusy && (
-          <p className="text-[11px] text-gray-500 mt-2">{brandingNote}</p>
-        )}
-        <p className="text-[10px] text-gray-400 mt-2">
-          {t("Shops with a photo get noticeably more orders.")}
-        </p>
-      </div>
-
-      {/* Order history */}
-      <button
-        onClick={() => router.push('/history')}
-        className="w-full flex items-center justify-between bg-white rounded-2xl px-4 py-3.5 shadow-sm mb-4"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-zana-primary-light flex items-center justify-center">
-            <TrendingUp size={16} className="text-zana-primary" />
-          </div>
-          <span className="text-sm font-bold text-gray-900">Order history</span>
-        </div>
-        <span className="text-xs font-bold text-zana-primary">{t("View order history")}</span>
-      </button>
-
-
-
-      {/* Stats grid */}
-      <div className="grid grid-cols-2 gap-3 mb-6">
-        <div className="bg-zana-primary-light rounded-xl p-4">
-          <Wallet size={18} className="text-zana-primary mb-2" />
-          <p className="text-2xl font-bold text-gray-900">{walletBalance?.toLocaleString() ?? '—'}</p>
-          <p className="text-xs text-gray-500">{t("RWF balance")}</p>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm">
-          <ShoppingBag size={18} className="text-amber-500 mb-2" />
-          <p className="text-2xl font-bold text-gray-900">{pendingOrders}</p>
-          <p className="text-xs text-gray-500">{t("Pending orders")}</p>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm">
-          <Truck size={18} className="text-blue-500 mb-2" />
-          <p className="text-2xl font-bold text-gray-900">{activeDeliveries}</p>
-          <p className="text-xs text-gray-500">{t("Active deliveries")}</p>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm">
-          <TrendingUp size={18} className="text-green-500 mb-2" />
-          <p className="text-2xl font-bold text-gray-900">{deliveries.length}</p>
-          <p className="text-xs text-gray-500">{t("Total deliveries")}</p>
-        </div>
-      </div>
 
       {/* Set business location */}
         {!(merchant as any)?.businessLat && (
@@ -297,36 +244,31 @@ export default function OverviewPage() {
           </button>
         </div>
 
-        {/* Quick actions */}
-      <h2 className="font-semibold text-gray-900 mb-3">{t("Quick Actions")}</h2>
-      <div className="space-y-2">
-        <Link href="/new-delivery" className="flex items-center gap-3 bg-zana-primary text-white rounded-xl px-4 py-3.5">
-          <Truck size={18} />
-          <div className="flex-1">
-            <p className="font-semibold text-sm">{t("Send a Package")}</p>
-            <p className="text-xs text-white/70">{t("Request a Zana courier")}</p>
-          </div>
-          <Plus size={16} />
-        </Link>
-        <Link href="/products" className="flex items-center gap-3 bg-white rounded-xl px-4 py-3.5 shadow-sm">
-          <Package size={18} className="text-zana-primary" />
-          <div className="flex-1">
-            <p className="font-semibold text-sm text-gray-900">{t("My Products")}</p>
-            <p className="text-xs text-gray-500">{t("Manage your listings")}</p>
-          </div>
-        </Link>
-        <Link href="/orders" className="flex items-center gap-3 bg-white rounded-xl px-4 py-3.5 shadow-sm">
-          <ShoppingBag size={18} className="text-amber-500" />
-          <div className="flex-1">
-            <p className="font-semibold text-sm text-gray-900">{t("Orders")}</p>
-            <p className="text-xs text-gray-500">{pendingOrders > 0 ? `${pendingOrders} pending` : 'View all orders'}</p>
-          </div>
-          {pendingOrders > 0 && (
-            <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">{pendingOrders}</span>
-          )}
-        </Link>
+      {/* Shop card branding — what customers see on the shop card */}
+      <div className="bg-white rounded-2xl p-4 shadow-sm mb-4">
+        <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">{t("Your shop card")}</p>
+        <div className="flex gap-3">
+          <label className="flex-1 cursor-pointer">
+            <div className="border-2 border-dashed border-gray-200 rounded-xl h-24 flex flex-col items-center justify-center gap-1 overflow-hidden">
+              {(merchant as any)?.logoUrl ? (
+                <img src={(merchant as any).logoUrl} alt="Logo" className="w-full h-full object-cover" />
+              ) : (<><Plus size={16} className="text-gray-400" /><span className="text-[10px] font-bold text-gray-500">{t("Logo")}</span></>)}
+            </div>
+            <input type="file" accept="image/*" className="hidden" onChange={e => uploadBranding('logo')(e.target.files?.[0])} />
+          </label>
+          <label className="flex-[2] cursor-pointer">
+            <div className="border-2 border-dashed border-gray-200 rounded-xl h-24 flex flex-col items-center justify-center gap-1 overflow-hidden">
+              {(merchant as any)?.coverUrl ? (
+                <img src={(merchant as any).coverUrl} alt="Storefront" className="w-full h-full object-cover" />
+              ) : (<><Plus size={16} className="text-gray-400" /><span className="text-[10px] font-bold text-gray-500">{t("Storefront photo")}</span></>)}
+            </div>
+            <input type="file" accept="image/*" className="hidden" onChange={e => uploadBranding('cover')(e.target.files?.[0])} />
+          </label>
+        </div>
+        {brandingBusy && <p className="text-[11px] text-zana-primary font-semibold mt-2">Uploading {brandingBusy === 'logo' ? 'logo' : 'storefront photo'}…</p>}
+        {brandingNote && !brandingBusy && <p className="text-[11px] text-gray-500 mt-2">{brandingNote}</p>}
+        <p className="text-[10px] text-gray-400 mt-2">{t("Shops with a photo get noticeably more orders.")}</p>
       </div>
-
       {/* Merchant status */}
       {(merchant as any)?.status === 'PENDING' && (
         <div className="mt-5 bg-amber-50 border border-amber-200 rounded-xl p-4">

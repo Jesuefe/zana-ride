@@ -164,6 +164,7 @@ export type Product = {
   stock: number;
   available: boolean;
   adminNote: string | null;
+  spiceLevels?: boolean;
 };
 
 export async function createProduct(data: {
@@ -173,6 +174,7 @@ export async function createProduct(data: {
   category: MerchantCategory;
   imageBase64?: string;
   stock?: number;
+  spiceLevels?: boolean;
 }) {
   return api.post<Product>('/merchant/products', data);
 }
@@ -187,6 +189,7 @@ export async function updateProduct(id: string, data: Partial<{
   price: number;
   stock: number;
   available: boolean;
+  spiceLevels: boolean;
 }>) {
   return api.patch<Product>(`/merchant/products/${id}`, data);
 }
