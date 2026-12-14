@@ -8,6 +8,8 @@ import {
   Home, Search, Share2, Wallet
 } from 'lucide-react';
 import BrandedMap from '../components/BrandedMap';
+import StorefrontSlider from '../components/StorefrontSlider';
+import RatePrompt from '../components/RatePrompt';
 import { SERVICES } from '../lib/services';
 import { fetchMe, ApiUser } from '../lib/api/auth';
 import { fetchWallet, recoverActiveRide } from '../lib/api/trips';
@@ -298,23 +300,7 @@ export default function HomePage() {
           </div>
 
           <div className="zana-city-sheet-secondary">
-            <section className="zana-city-delivery-promo">
-              <div className="zana-city-delivery-copy">
-                <span>{t('ZANA DELIVERY')}</span>
-                <h2>{t('Send it across the city.')}</h2>
-                <button onClick={() => router.push('/deliver')}>{t('Send a package')} <ArrowRight size={15} /></button>
-              </div>
-              <svg className="zana-city-parcel-art" viewBox="0 0 150 110" aria-hidden="true">
-                <path d="M27 38 76 13l48 24-49 26z" fill="#EBC58B" />
-                <path d="M27 38v43l48 22V63z" fill="#C9904D" />
-                <path d="M75 63l49-26v44l-49 22z" fill="#A96F38" />
-                <path d="M76 13v29l-49-4z" fill="#F4D9A8" />
-                <path d="m54 25 48 24" stroke="#FFF1D4" strokeWidth="5" />
-                <path d="M75 63v40" stroke="#E9B96F" strokeWidth="2" />
-                <path d="M12 82q14-18 29-5" stroke="#76C7A7" strokeWidth="3" fill="none" />
-                <circle cx="12" cy="82" r="4" fill="#FFC244" />
-              </svg>
-            </section>
+            <StorefrontSlider lat={pickup?.lat} lng={pickup?.lng} />
             <div className="zana-city-shortcuts">
               <button onClick={() => router.push('/schedule')}><CalendarClock size={17} /><span>{t('Schedule a ride')}</span><ArrowRight size={14} /></button>
               <button onClick={() => router.push('/share-location')}><Share2 size={17} /><span>{t('Share your location')}</span><ArrowRight size={14} /></button>
@@ -332,6 +318,7 @@ export default function HomePage() {
           <button onClick={() => setSheetState('full')} aria-label={t('Expand panel')}><ChevronUp size={15} /></button>
         </div>
       </section>
+      <RatePrompt />
     </main>
   );
 }

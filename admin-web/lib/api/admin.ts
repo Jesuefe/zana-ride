@@ -340,3 +340,5 @@ export type MerchantContainers = { merchantType: 'RESTAURANT' | 'RETAIL_STORE'; 
 export const getMerchantContainers = (merchantId: string) => api.get<MerchantContainers>(`/admin/packaging/merchants/${merchantId}/rules`);
 export const saveMerchantContainer = (merchantId: string, body: Record<string, unknown>) => api.put(`/admin/packaging/merchants/${merchantId}/rules`, body);
 export const removeMerchantContainer = (merchantId: string, ruleId: string) => api.delete(`/admin/packaging/merchants/${merchantId}/rules/${ruleId}`);
+
+export const getPointsSummary = (days?: number) => api.get<any>(`/admin/points/summary${days ? `?days=${days}` : ''}`);

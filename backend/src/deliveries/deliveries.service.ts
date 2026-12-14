@@ -16,11 +16,22 @@ import { CommissionDebtService } from '../trips/commission-debt.service';
 import { assertValidDeliveryTransition } from './delivery-state-machine';
 import { FinanceService } from '../finance/finance.service';
 import { DriverMarketService } from '../driver-market/driver-market.service';
+import { PointsService } from '../trips/points.service';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 
 // Deliveries are priced on distance like rides, with a multiplier for heavier
 // packages — a 20kg load is a different job from an envelope even over the
 // same route.
+// Vehicle the customer asks for. MOTO is the standard bike price; a car costs more per trip.
+// Mini and big trucks are coming soon and are not accepted yet.
+export type DeliveryVehicle = 'MOTO' | 'CAR';
+const VEHICLE_MULTIPLIER: Record<DeliveryVehicle, number> = { MOTO: 1, CAR: 1.8 };
+const normalizeVehicle = (v?: string): DeliveryVehicle => {
+  const x = String(v ?? 'MOTO').toUpperCase();
+  if (x === 'MOTO' || x === 'CAR') return x;
+  throw new BadRequestException('VEHICLE_NOT_AVAILABLE_YET');
+};
+
 const WEIGHT_MULTIPLIER: Record<PackageWeight, number> = {
   UNDER_1KG: 1,
   KG_1_TO_5: 1.15,
@@ -51,6 +62,7 @@ export type CreateDeliveryInput = {
   // charging a ride via momo-charge; a customer deserves the same.
   momoPhone?: string;
   promoCode?: string;
+  vehicleType?: string;
 };
 
 @Injectable()
@@ -68,24 +80,27 @@ export class DeliveriesService {
     private promos: PromoCodesService,
     private receipts: ReceiptsService,
     private driverMarket: DriverMarketService,
+    private points: PointsService,
   ) {
     registerDeliveryRatesSource(this.prisma);
   }
 
-  quote(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, weight: PackageWeight) {
+  quote(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, weight: PackageWeight, vehicle?: string) {
+    const vehicleType = normalizeVehicle(vehicle);
     const distanceKm = Math.max(0.8, haversineKm(pickupLat, pickupLng, dropoffLat, dropoffLng));
     const durationMin = estimateDurationMinutes(distanceKm);
     // Same price as a bike ride over this distance; heavier packages add a multiplier.
-    const raw = bikeFareForDistance(distanceKm) * WEIGHT_MULTIPLIER[weight];
+    const raw = bikeFareForDistance(distanceKm) * WEIGHT_MULTIPLIER[weight] * VEHICLE_MULTIPLIER[vehicleType];
     return {
+      vehicleType,
       distanceKm: Math.round(distanceKm * 10) / 10,
       durationMinutes: durationMin,
       fee: Math.round(raw),
     };
   }
 
-  async validatePromo(userId: string, input: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight; code: string }) {
-    const { fee } = this.quote(input.pickupLat, input.pickupLng, input.dropoffLat, input.dropoffLng, input.weight);
+  async validatePromo(userId: string, input: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight; code: string; vehicleType?: string }) {
+    const { fee } = this.quote(input.pickupLat, input.pickupLng, input.dropoffLat, input.dropoffLng, input.weight, input.vehicleType);
     const result = await this.promos.validate(userId, input.code, 'DELIVERIES', fee);
     return { code: result.promo.code, discountAmount: result.discountAmount, originalAmount: fee, payableAmount: result.payableAmount };
   }
@@ -110,12 +125,13 @@ export class DeliveriesService {
       throw new BadRequestException('A delivery location or location code is required');
     }
 
-    const { distanceKm, fee } = this.quote(
+    const { distanceKm, fee, vehicleType } = this.quote(
       input.pickupLat,
       input.pickupLng,
       dropoffLat,
       dropoffLng,
       input.weight,
+      input.vehicleType,
     );
 
     let imageUrl: string | null = null;
@@ -150,6 +166,7 @@ export class DeliveriesService {
         merchantId: owner.merchantId,
         itemDescription: input.itemDescription,
         weight: input.weight,
+        vehicleType,
         imageUrl,
         pickupAddress: input.pickupAddress,
         pickupLat: input.pickupLat,
@@ -518,6 +535,19 @@ export class DeliveriesService {
       }).then(() => this.receipts.orderCompleted((delivery as any).orderId)).catch(() => {});
     }
 
+    // Zana Points: 1 point per 10,000 RWF spent. A restaurant order earns on its total; a plain
+    // parcel earns on the delivery fee actually paid. Counted once per purchase.
+    try {
+      if ((delivery as any).orderId) {
+        const o = await this.prisma.order.findUnique({ where: { id: (delivery as any).orderId }, select: { customerId: true, total: true } });
+        if (o?.customerId) await this.points.earnForSpend(o.customerId, o.total, { orderId: (delivery as any).orderId });
+      } else if (delivery.customerId) {
+        await this.points.earnForSpend(delivery.customerId, Math.max(0, Number(delivery.fee ?? 0) - Number((delivery as any).promoDiscount ?? 0)), { deliveryId });
+      }
+    } catch (e: any) {
+      this.logger.warn(`Points not credited for delivery ${deliveryId}: ${e?.message}`);
+    }
+
     // Market-agent markup is released only after the rider has completed the
     // delivery. FinanceService is idempotent on orderId, so a retry cannot
     // credit the agent twice.
@@ -665,10 +695,16 @@ export class DeliveriesService {
    * so they can see at a glance what they are allowed to take.
    */
   async findPendingForDriver(lat: number, lng: number, radiusKm = 10, driverId?: string) {
+    // A bike rider sees motorbike jobs; a car driver sees car jobs.
+    const riderType = driverId
+      ? (await this.prisma.driver.findUnique({ where: { id: driverId }, select: { serviceType: true } }))?.serviceType
+      : undefined;
+    const vehicleFilter = riderType ? { vehicleType: riderType === 'BIKE' ? 'MOTO' : 'CAR' } : {};
     const deliveries = await this.prisma.delivery.findMany({
       where: {
         status: 'REQUESTED',
         driverId: null,
+        ...(vehicleFilter as any),
         // A driver shouldn't see something they'd immediately be
         // rejected for accepting — a digital payment that hasn't
         // actually been confirmed yet shouldn't appear as available,
@@ -752,8 +788,12 @@ export class DeliveriesService {
     // display already hides delivery offers from an offline driver, but
     // nothing here ever actually verified it.
     const acceptingDriver = await this.prisma.driver.findUnique({
-      where: { id: driverId }, select: { onlineStatus: true },
+      where: { id: driverId }, select: { onlineStatus: true, serviceType: true },
     });
+    const wantsCar = ((delivery as any).vehicleType ?? 'MOTO') === 'CAR';
+    if (acceptingDriver && wantsCar !== (acceptingDriver.serviceType !== 'BIKE')) {
+      throw new BadRequestException('WRONG_VEHICLE_FOR_THIS_DELIVERY');
+    }
     if (acceptingDriver?.onlineStatus !== 'ONLINE') {
       throw new BadRequestException('You must be online to accept a delivery');
     }
@@ -1115,6 +1155,9 @@ export class DeliveriesService {
       const o = await this.prisma.order.findUnique({ where: { id: data.orderId } });
       if (!o) throw new NotFoundException('Order not found');
       if (o.customerId !== userId) throw new ForbiddenException('NOT_YOUR_ORDER');
+      if (o.status !== 'DELIVERED') throw new BadRequestException('ORDER_NOT_COMPLETE');
+      // The rating always goes to the restaurant that cooked this order.
+      if (o.merchantId) data.merchantId = o.merchantId;
 
       const already = await this.prisma.review.findFirst({
         where: { orderId: data.orderId, fromUserId: userId, target: 'MERCHANT' },

@@ -385,6 +385,20 @@ export class PointsController {
   }
 }
 
+// Zana Points for the books: issued, redeemed and what is still owed to customers.
+@Controller('admin/points')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('ADMIN')
+export class AdminPointsController {
+  constructor(private pointsService: PointsService) {}
+
+  @Get('summary')
+  summary(@Query('days') days?: string) {
+    const d = Number(days);
+    return this.pointsService.adminSummary(Number.isFinite(d) && d > 0 ? new Date(Date.now() - Math.min(d, 1000) * 86400000) : undefined);
+  }
+}
+
 @Controller('scheduled-rides')
 @UseGuards(JwtAuthGuard)
 export class ScheduledRidesController {

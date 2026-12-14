@@ -6,7 +6,7 @@ import { ArrowLeft, Star, Loader2 } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
 
-type PointsData = { balance: number; totalEarned: number; rwfValue: number; transactions: any[] };
+type PointsData = { balance: number; totalEarned: number; rwfValue: number; transactions: any[]; pointValueRwf?: number; spendPerPoint?: number; minRedeem?: number; spendCarry?: number };
 
 export default function PointsPage() {
   const { t } = useLang();
@@ -22,7 +22,8 @@ export default function PointsPage() {
 
   const handleRedeem = async () => {
     const pts = Number(redeemAmount);
-    if (!pts || pts < 100) { setMsg(t('Minimum 100 points')); return; }
+    const min = data?.minRedeem ?? 10;
+    if (!pts || pts < min) { setMsg(`${t('Minimum')} ${min} ${t('points')}`); return; }
     setRedeeming(true);
     try {
       const res = await api.post<any>('/points/redeem', { points: pts });
@@ -58,10 +59,9 @@ export default function PointsPage() {
         <p className="font-semibold text-gray-900 mb-3 text-sm">{t('How to earn points')}</p>
         <div className="space-y-2">
           {[
-            ['', 'Per ride', '1 point per 100 RWF spent'],
-            ['📦', 'Per delivery', '1 point per 200 RWF spent'],
-            ['', 'Rate a driver', '+2 bonus points'],
-            ['', 'First ride ever', '+5 bonus points'],
+            ['🧾', 'Every order, delivery and ride', `1 point for every ${(data?.spendPerPoint ?? 10000).toLocaleString()} RWF you spend`],
+            ['💰', 'What a point is worth', `1 point = ${data?.pointValueRwf ?? 50} RWF (0.5% back)`],
+            ['➕', 'Small spends add up', data?.spendCarry ? `${data.spendCarry.toLocaleString()} RWF toward your next point` : 'Spend that is not yet a full point carries over'],
           ].map(([icon, title, sub]) => (
             <div key={title} className="flex items-center gap-3">
               <span className="text-lg">{icon}</span>
@@ -77,7 +77,7 @@ export default function PointsPage() {
       {/* Redeem */}
       <div className="bg-white rounded-2xl p-4 shadow-sm mb-4">
         <p className="font-semibold text-gray-900 mb-1 text-sm">{t('Redeem points')}</p>
-        <p className="text-xs text-gray-400 mb-3">{t('100 points = 500 RWF wallet credit (min 100 points)')}</p>
+        <p className="text-xs text-gray-400 mb-3">{`${t('1 point =')} ${data?.pointValueRwf ?? 50} RWF ${t('wallet credit')} · ${t('min')} ${data?.minRedeem ?? 10} ${t('points')}`}</p>
         <div className="flex gap-2">
           <input value={redeemAmount} onChange={e => setRedeemAmount(e.target.value.replace(/\D/g,''))}
             placeholder={t('Points to redeem')} inputMode="numeric"
@@ -98,7 +98,7 @@ export default function PointsPage() {
           <div className="space-y-2">
             {data.transactions.map((t: any) => (
               <div key={t.id} className="flex items-center justify-between">
-                <span className="text-sm text-gray-700 capitalize">{t.reason.replace(/_/g, ' ')}</span>
+                <span className="text-sm text-gray-700 capitalize">{t.reason === 'purchase' ? 'Purchase' : t.reason.replace(/_/g, ' ')}</span>
                 <span className={`text-sm font-semibold ${t.amount > 0 ? 'text-green-600' : 'text-red-500'}`}>
                   {t.amount > 0 ? '+' : ''}{t.amount} pts
                 </span>

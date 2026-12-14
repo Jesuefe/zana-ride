@@ -9,6 +9,11 @@ import { login } from '../../lib/api/merchant';
 import { ApiError } from '../../lib/api/client';
 import RememberedSignIn from '../../components/RememberedSignIn';
 
+// A password copied from WhatsApp, email or a notes app often carries a trailing space, a line break
+// or invisible characters that look fine on screen but make the sign-in fail.
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+const cleanPassword = (value: string) => value.replace(INVISIBLE, '').replace(/^[\s\u00A0]+|[\s\u00A0]+$/g, '');
+
 export default function LoginPage() { const {t}=useLang();
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -35,7 +40,14 @@ export default function LoginPage() { const {t}=useLang();
     setLoading(true);
     setError(null);
     try {
-      enter(await login(email.trim(), password, remember));
+      const cleaned = cleanPassword(password);
+      try {
+        enter(await login(email.trim(), cleaned, remember));
+      } catch (first) {
+        // Exactly what was typed is the fallback, for a password that really does start or end with a space.
+        if (cleaned === password) throw first;
+        enter(await login(email.trim(), password, remember));
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Invalid email or password.');
     } finally {
@@ -88,6 +100,14 @@ export default function LoginPage() { const {t}=useLang();
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
+                  onPaste={e => {
+                    const pasted = e.clipboardData.getData('text');
+                    const cleaned = cleanPassword(pasted);
+                    if (cleaned !== pasted) { e.preventDefault(); setPassword(cleaned); }
+                  }}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   onKeyDown={e => e.key === 'Enter' && handleLogin()}
                   placeholder="••••••••"
                   autoComplete="current-password"

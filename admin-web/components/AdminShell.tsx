@@ -39,6 +39,7 @@ const SENIOR_NAV = [
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
   { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },
   { label: 'Promo Codes', href: '/dashboard/promotions', icon: Tag, group: 'Commerce' },
+  { label: 'Zana Points', href: '/dashboard/points', icon: Star, group: 'Commerce' },
   { label: 'Combo Promotions', href: '/dashboard/merchant-promotions', icon: Tag, group: 'Commerce' },
   { label: 'Markets', href: '/dashboard/markets', icon: MapPin, group: 'Commerce' },
   { label: 'Media Library', href: '/dashboard/media', icon: ImageIcon, group: 'Commerce' },

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pause, RefreshCw, Download } from 'lucide-react';
 import AdminShell from '../../../components/AdminShell';
-import { getMerchants, approveMerchant, suspendMerchant, setMerchantFeatured, verifyMerchantLocation, unverifyMerchantLocation, setMerchantType } from '../../../lib/api/admin';
+import { getMerchants, approveMerchant, suspendMerchant, verifyMerchantLocation, unverifyMerchantLocation, setMerchantType } from '../../../lib/api/admin';
 
 export default function MerchantsPage() {
   const router = useRouter();
@@ -146,15 +146,6 @@ export default function MerchantsPage() {
                   <div className="flex flex-col gap-2 shrink-0">
                     <button onClick={() => router.push('/dashboard/merchants/view?id=' + encodeURIComponent(m.id))} className="rounded-xl bg-zana-primary px-4 py-2.5 text-xs font-bold text-white">Open merchant</button>
                     <button onClick={() => router.push('/dashboard/merchant-review?id=' + encodeURIComponent(m.id))} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:border-zana-primary">Review application</button>
-                    {m.status === 'APPROVED' && (
-                      <button
-                        onClick={() => act(m.id, () => setMerchantFeatured(m.id, !m.featured, m.featured ? null : 1), m.featured ? `${m.businessName} removed from featured` : `${m.businessName} is now featured`)}
-                        disabled={acting === m.id}
-                        className={`rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50 ${m.featured ? 'bg-amber-100 text-amber-800' : 'border border-slate-200 bg-white text-slate-700 hover:border-zana-primary'}`}
-                      >
-                        {m.featured ? '★ Featured' : '☆ Feature'}
-                      </button>
-                    )}
                     {m.status === 'APPROVED' && (
                       <button
                         onClick={() => act(m.id, () => setMerchantType(m.id, m.merchantType === 'RETAIL_STORE' ? 'RESTAURANT' : 'RETAIL_STORE'), `${m.businessName} is now a ${m.merchantType === 'RETAIL_STORE' ? 'restaurant' : 'retail store'}`)}

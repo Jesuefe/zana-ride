@@ -63,6 +63,7 @@ export default function DeliverPage() {
   const [selectedPackageType, setSelectedPackageType] = useState('');
   const [itemDetails, setItemDetails] = useState('');
   const [weight, setWeight] = useState<PackageWeight>('UNDER_1KG');
+  const [vehicleType, setVehicleType] = useState<'MOTO' | 'CAR'>('MOTO');
 
   const PACKAGE_TYPES = [
     ['Food', Utensils],
@@ -149,11 +150,12 @@ export default function DeliverPage() {
       dropoffLat: dropoff.lat,
       dropoffLng: dropoff.lng,
       weight,
+      vehicleType,
     })
       .then((q) => setQuote({ fee: q.fee, distanceKm: q.distanceKm, durationMinutes: q.durationMinutes }))
       .catch(() => setQuote(null))
       .finally(() => setQuoteLoading(false));
-  }, [dropoff, weight, pickup?.lat, pickup?.lng]);
+  }, [dropoff, weight, vehicleType, pickup?.lat, pickup?.lng]);
 
   const handleImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -165,8 +167,22 @@ export default function DeliverPage() {
     }
   };
 
-  const handleCapture = () => {
+  const handleCapture = async () => {
     setError('');
+    // In the Android app the web view cannot ask Android for camera permission itself, so use
+    // the app's own camera plugin, which asks properly. Browsers and older installs keep the
+    // in-page camera.
+    try {
+      const cap = (window as any).Capacitor;
+      const camera = cap?.isNativePlatform?.() ? cap?.Plugins?.Camera : null;
+      if (camera?.getPhoto) {
+        const photo = await camera.getPhoto({ source: 'CAMERA', resultType: 'dataUrl', quality: 80, width: 1280, allowEditing: false, saveToGallery: false });
+        if (photo?.dataUrl) await handleCapturedPhoto(photo.dataUrl);
+        return;
+      }
+    } catch (e: any) {
+      if (/cancel/i.test(String(e?.message ?? e))) return; // closed without taking a photo
+    }
     setCameraOpen(true);
   };
 
@@ -216,7 +232,7 @@ export default function DeliverPage() {
     if (!quote || !dropoff || !pickup || !promoCode.trim()) return;
     setPromoLoading(true); setPromoError(null); setPromoPreview(null);
     try {
-      const result = await validateDeliveryPromo({ pickupLat: pickup.lat, pickupLng: pickup.lng, dropoffLat: dropoff.lat, dropoffLng: dropoff.lng, weight, code: promoCode.trim() });
+      const result = await validateDeliveryPromo({ pickupLat: pickup.lat, pickupLng: pickup.lng, dropoffLat: dropoff.lat, dropoffLng: dropoff.lng, weight, vehicleType, code: promoCode.trim() });
       setPromoPreview({ code: result.code, discountAmount: result.discountAmount, payableAmount: result.payableAmount });
     } catch (e) {
       setPromoError(e instanceof ApiError ? e.message : t('This promo code could not be applied.'));
@@ -237,6 +253,7 @@ export default function DeliverPage() {
           ? `${t(selectedPackageType)}: ${itemDetails.trim()}`
           : t(selectedPackageType).trim(),
         weight,
+        vehicleType,
         imageBase64: imageBase64 ?? undefined,
         pickupAddress,
         pickupLat: pickup.lat,
@@ -366,6 +383,30 @@ export default function DeliverPage() {
                     </span>
                     <span className="text-[11px] font-bold leading-tight">{t(label)}</span>
                     {selectedPackageType === label && <Check size={13} strokeWidth={3} />}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-zana-border bg-[var(--zana-surface)] p-4">
+              <label className="mb-2 block text-sm font-bold text-gray-900">{t('Delivery vehicle')}</label>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  { id: 'MOTO', label: 'Motorbike', hint: 'Fast, for small parcels', soon: false },
+                  { id: 'CAR', label: 'Car', hint: 'Bigger or fragile items', soon: false },
+                  { id: 'MINI_TRUCK', label: 'Mini truck', hint: 'Coming soon', soon: true },
+                  { id: 'BIG_TRUCK', label: 'Big truck', hint: 'Coming soon', soon: true },
+                ] as const).map((v) => (
+                  <button key={v.id} type="button" disabled={v.soon}
+                    onClick={() => !v.soon && setVehicleType(v.id as 'MOTO' | 'CAR')}
+                    aria-pressed={!v.soon && vehicleType === v.id}
+                    className={"rounded-xl border px-3 py-3 text-left transition-colors " + (v.soon
+                      ? "cursor-not-allowed border-zana-border bg-gray-50 text-gray-400"
+                      : vehicleType === v.id
+                        ? "border-zana-primary bg-zana-primary-light text-zana-primary"
+                        : "border-zana-border bg-[var(--zana-surface)] text-gray-700")}>
+                    <span className="block text-xs font-extrabold">{t(v.label)}</span>
+                    <span className="mt-0.5 block text-[10px] font-semibold">{v.soon ? t('Coming soon') : t(v.hint)}</span>
                   </button>
                 ))}
               </div>

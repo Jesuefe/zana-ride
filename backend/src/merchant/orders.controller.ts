@@ -53,6 +53,10 @@ export class CustomerOrdersController {
   @Get('payment-request')
   paymentRequest(@CurrentUser() user: JwtPayload) { return this.ordersService.pendingPaymentFor(user.sub); }
 
+  // The latest delivered order from a restaurant the customer has not rated yet.
+  @Get('rating-pending')
+  ratingPending(@CurrentUser() user: JwtPayload) { return this.ordersService.ratingPendingFor(user.sub); }
+
   @Post(':id/pay-momo')
   payMomo(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { phone?: string; otpPinId?: string; otpPin?: string }) {
     return this.ordersService.payOrderMomo(id, user.sub, body?.phone, body?.otpPinId && body?.otpPin ? { pinId: body.otpPinId, pin: body.otpPin } : undefined);
