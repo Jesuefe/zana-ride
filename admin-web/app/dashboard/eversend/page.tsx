@@ -2,6 +2,7 @@
 
 import AdminShell from '../../../components/AdminShell';
 import EversendPaymentSettings from '../../../components/EversendPaymentSettings';
+import EversendKeyRotation from '../../../components/EversendKeyRotation';
 
 export default function EversendSetupPage() {
   return (
@@ -15,6 +16,7 @@ export default function EversendSetupPage() {
           </p>
         </div>
         <EversendPaymentSettings />
+        <EversendKeyRotation />
       </div>
     </AdminShell>
   );

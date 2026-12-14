@@ -1208,17 +1208,37 @@ export class AdminController {
     return Buffer.concat([decipher.update(Buffer.from(encryptedHex, 'hex')), decipher.final()]).toString('utf8');
   }
 
-  private eversendPublicSettings(row: any) {
+  // Keys should be replaced every 30 days; the admin is warned a week before.
+  private static readonly EVERSEND_ROTATION_DAYS = 30;
+  private static readonly EVERSEND_ROTATION_WARN_DAYS = 23;
+
+  private async eversendPublicSettings(row: any) {
+    const configured = Boolean(row?.clientIdEncrypted && row?.clientSecretEncrypted);
+    const since: Date | null = configured ? (row?.credentialsRotatedAt || row?.createdAt || null) : null;
+    const daysSinceRotation = since ? Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000) : null;
+    const rotationStatus = !configured || daysSinceRotation === null ? 'NOT_CONFIGURED'
+      : daysSinceRotation >= AdminController.EVERSEND_ROTATION_DAYS ? 'OVERDUE'
+      : daysSinceRotation >= AdminController.EVERSEND_ROTATION_WARN_DAYS ? 'DUE_SOON' : 'OK';
+    // Payments still waiting for Eversend to confirm. Rotating does not touch them: they are
+    // identified by Eversend's own transaction reference, not by the key that created them.
+    const pendingPayments = await this.prisma.walletTransaction.count({
+      where: { status: 'PENDING', providerRef: { not: null }, createdAt: { gt: new Date(Date.now() - 3 * 86_400_000) } },
+    });
     return {
       provider: 'EVERSEND',
       environment: row?.environment === 'production' ? 'production' : 'sandbox',
       baseUrl: 'https://api.eversend.co/v1',
-      configured: Boolean(row?.clientIdEncrypted && row?.clientSecretEncrypted),
+      configured,
       clientIdHint: row?.clientIdHint || null,
       lastTestedAt: row?.lastTestedAt || null,
       lastTestStatus: row?.lastTestStatus || 'NOT_TESTED',
       paymentsActive: true,
       activeProvider: 'EVERSEND',
+      credentialsRotatedAt: since,
+      daysSinceRotation,
+      rotationIntervalDays: AdminController.EVERSEND_ROTATION_DAYS,
+      rotationStatus,
+      pendingPayments,
     };
   }
 
@@ -1227,7 +1247,7 @@ export class AdminController {
   async getEversendSettings(@CurrentUser() user: JwtPayload) {
     await this.assertFounderPaymentSettingsAccess(user);
     const row = await this.prisma.paymentProviderConfig.findUnique({ where: { provider: 'EVERSEND' } });
-    return this.eversendPublicSettings(row);
+    return await this.eversendPublicSettings(row);
   }
 
   @Roles('ADMIN')
@@ -1270,9 +1290,11 @@ export class AdminController {
       create: {
         provider: 'EVERSEND', environment, clientIdEncrypted, clientSecretEncrypted, clientIdHint,
         configured, lastTestStatus: configured ? 'NOT_TESTED' : 'NOT_CONFIGURED', updatedBy: user.sub,
+        credentialsRotatedAt: configured ? new Date() : null,
       },
       update: {
         environment, clientIdEncrypted, clientSecretEncrypted, clientIdHint, configured, updatedBy: user.sub,
+        ...(credentialsChanged ? { credentialsRotatedAt: configured ? new Date() : null } : {}),
         ...((credentialsChanged || environmentChanged) ? { lastTestedAt: null, lastTestStatus: configured ? 'NOT_TESTED' : 'NOT_CONFIGURED' } : {}),
       },
     });
@@ -1283,7 +1305,7 @@ export class AdminController {
         afterJson: JSON.stringify({ environment, configured, clientIdHint, credentialsChanged, at: new Date().toISOString() }),
       },
     });
-    return this.eversendPublicSettings(row);
+    return await this.eversendPublicSettings(row);
   }
 
   @Roles('ADMIN')
@@ -1336,6 +1358,64 @@ export class AdminController {
     });
     if (!ok) throw new BadGatewayException('EVERSEND_AUTHENTICATION_FAILED');
     return { ok: true, provider: 'EVERSEND', environment: row.environment, testedAt, message: 'Eversend accepted the credentials.' };
+  }
+
+  /**
+   * Safe key rotation. The NEW keys are verified with Eversend first; only if Eversend accepts them
+   * are they swapped in. A wrong or unauthorised key leaves the working keys untouched, so payments
+   * never see a broken moment. Payments already waiting for confirmation are not affected: they are
+   * tracked by Eversend's transaction reference, and webhooks use a separate secret. Revoke the old
+   * key at Eversend only after the pending count shows zero.
+   */
+  @Roles('ADMIN')
+  @Post('settings/payments/eversend/rotate')
+  async rotateEversendKeys(@CurrentUser() user: JwtPayload, @Body() body: { clientId?: string; clientSecret?: string }) {
+    await this.assertFounderPaymentSettingsAccess(user);
+    const previous = await this.prisma.paymentProviderConfig.findUnique({ where: { provider: 'EVERSEND' } });
+    if (!previous?.clientIdEncrypted || !previous?.clientSecretEncrypted) throw new BadRequestException('EVERSEND_NOT_CONFIGURED');
+    const clientId = typeof body.clientId === 'string' ? body.clientId.trim() : '';
+    const clientSecret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : '';
+    if (!clientId || !clientSecret) throw new BadRequestException('BOTH_EVERSEND_CLIENT_ID_AND_SECRET_REQUIRED');
+    if (clientId.length > 255 || clientSecret.length > 4096) throw new BadRequestException('EVERSEND_CREDENTIAL_TOO_LONG');
+
+    let accepted = false;
+    try {
+      const response = await new Promise<{ statusCode?: number; body: string }>((resolve, reject) => {
+        const req = httpsRequest('https://api.eversend.co/v1/auth/token', {
+          method: 'GET', headers: { clientId, clientSecret, Accept: 'application/json' },
+        }, incoming => {
+          let raw = ''; incoming.setEncoding('utf8');
+          incoming.on('data', chunk => { raw += chunk; });
+          incoming.on('end', () => resolve({ statusCode: incoming.statusCode, body: raw }));
+        });
+        req.setTimeout(15000, () => req.destroy(new Error('EVERSEND_AUTH_TIMEOUT')));
+        req.on('error', reject);
+        req.end();
+      });
+      let payload: any = {};
+      try { payload = response.body ? JSON.parse(response.body) : {}; } catch { payload = {}; }
+      accepted = (response.statusCode ?? 0) >= 200 && (response.statusCode ?? 0) < 300 && typeof payload?.token === 'string' && payload.token.length > 0;
+    } catch { accepted = false; }
+
+    if (!accepted) {
+      await this.prisma.auditLog.create({ data: { actorId: user.sub, action: 'EVERSEND_ROTATION_REJECTED', entityType: 'PAYMENT_SETTINGS', entityId: 'EVERSEND', afterJson: JSON.stringify({ at: new Date().toISOString() }) } });
+      throw new BadRequestException('NEW_EVERSEND_KEYS_REJECTED_CURRENT_KEYS_KEPT');
+    }
+
+    const now = new Date();
+    const row = await this.prisma.paymentProviderConfig.update({
+      where: { provider: 'EVERSEND' },
+      data: {
+        clientIdEncrypted: this.encryptEversendSecret(clientId),
+        clientSecretEncrypted: this.encryptEversendSecret(clientSecret),
+        clientIdHint: clientId.length > 9 ? clientId.slice(0, 4) + '…' + clientId.slice(-4) : '••••',
+        configured: true, credentialsRotatedAt: now, lastTestedAt: now, lastTestStatus: 'SUCCESS', updatedBy: user.sub,
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: { actorId: user.sub, action: 'EVERSEND_KEYS_ROTATED', entityType: 'PAYMENT_SETTINGS', entityId: 'EVERSEND', afterJson: JSON.stringify({ environment: row.environment, clientIdHint: row.clientIdHint, at: now.toISOString() }) },
+    });
+    return await this.eversendPublicSettings(row);
   }
 
   @Get('settings/ai')
