@@ -271,7 +271,7 @@ export type PackagingCatalogItem = { id: string; name: string; description: stri
 export type PackagingRuleRow = {
   id: string; scope: 'ITEM' | 'ORDER'; productId: string | null; quantityPer: number; enabled: boolean;
   customName: string | null; customUnitPrice: number | null;
-  packagingProduct: { id: string; name: string; unitPrice: number } | null; product: { id: string; name: string } | null;
+  packagingProduct: { id: string; name: string; unitPrice: number; imageUrl?: string | null } | null; product: { id: string; name: string } | null;
 };
 export type PackagingOverview = {
   merchantType: 'RESTAURANT' | 'RETAIL_STORE';

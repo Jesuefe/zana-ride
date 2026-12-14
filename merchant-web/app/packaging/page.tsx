@@ -10,6 +10,10 @@ import {
 
 const rwf = (n: number) => `${n.toLocaleString()} RWF`;
 
+const Thumb = ({ url, size = 40 }: { url?: string | null; size?: number }) => url
+  ? <img src={url} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-lg object-cover" />
+  : <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-300"><Box size={size / 2} /></span>;
+
 export default function PackagingPage() {
   const [data, setData] = useState<PackagingOverview | null>(null);
   const [catalog, setCatalog] = useState<PackagingCatalogItem[]>([]);
@@ -71,7 +75,8 @@ export default function PackagingPage() {
         <ul className="mb-4 space-y-2">
           {data.rules.map(r => (
             <li key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3 text-sm">
-              <div className="min-w-0">
+              <Thumb url={r.packagingProduct?.imageUrl} />
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-gray-900">{r.packagingProduct?.name ?? r.customName} × {r.quantityPer}</p>
                 <p className="text-[11px] text-gray-500">
                   {r.scope === 'ORDER' ? 'Once per order' : `Per unit of ${r.product?.name ?? 'item'}`} · {rwf(r.packagingProduct?.unitPrice ?? r.customUnitPrice ?? 0)} each
@@ -99,10 +104,17 @@ export default function PackagingPage() {
             </select>
           )}
           {restaurant ? (
-            <select value={rule.packagingProductId} onChange={e => setRule({ ...rule, packagingProductId: e.target.value })} className="rounded-lg border border-gray-200 p-2">
-              <option value="">Choose Zana packaging…</option>
-              {catalog.map(c => <option key={c.id} value={c.id}>{c.name} — {rwf(c.unitPrice)}</option>)}
-            </select>
+            <div className="grid grid-cols-3 gap-2">
+              {catalog.map(c => (
+                <button type="button" key={c.id} onClick={() => setRule({ ...rule, packagingProductId: c.id })}
+                  className={`flex flex-col items-center gap-1 rounded-xl border p-2 text-center text-[11px] ${rule.packagingProductId === c.id ? 'border-zana-primary bg-white ring-2 ring-zana-primary' : 'border-gray-200 bg-white'}`}>
+                  <Thumb url={c.imageUrl} size={56} />
+                  <span className="font-semibold leading-tight text-gray-900">{c.name}</span>
+                  <span className="text-gray-500">{rwf(c.unitPrice)}</span>
+                </button>
+              ))}
+              {catalog.length === 0 && <p className="col-span-3 text-xs text-gray-400">Zana has not listed any packaging yet.</p>}
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <input placeholder="Packaging name" value={rule.customName} onChange={e => setRule({ ...rule, customName: e.target.value })} className="rounded-lg border border-gray-200 p-2" />
@@ -121,7 +133,8 @@ export default function PackagingPage() {
             <ul className="mb-3 space-y-2">
               {catalog.map(c => (
                 <li key={c.id} className="flex items-center justify-between gap-3 text-sm">
-                  <div className="min-w-0"><p className="truncate font-semibold text-gray-900">{c.name}</p><p className="text-[11px] text-gray-500">{rwf(c.unitPrice)} · min {c.minSupplyQty}</p></div>
+                  <Thumb url={c.imageUrl} />
+                  <div className="min-w-0 flex-1"><p className="truncate font-semibold text-gray-900">{c.name}</p><p className="text-[11px] text-gray-500">{rwf(c.unitPrice)} · min {c.minSupplyQty}</p></div>
                   <input inputMode="numeric" placeholder="0" value={qty[c.id] ?? ''} onChange={e => setQty({ ...qty, [c.id]: e.target.value.replace(/\D/g, '') })} className="w-20 rounded-lg border border-gray-200 p-2 text-right" />
                 </li>
               ))}
