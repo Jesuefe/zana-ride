@@ -5,29 +5,38 @@ import type { JwtPayload } from './auth/jwt.strategy';
 import { PrismaService } from './prisma/prisma.service';
 
 const chatInclude = {
-  user: { select: { id: true, firstName: true, lastName: true, phone: true, language: true, createdAt: true } },
+  user: { select: { id: true, firstName: true, lastName: true, phone: true, language: true, createdAt: true, role: true, merchant: { select: { businessName: true } } } },
   assignedStaff: { select: { id: true, firstName: true, lastName: true, role: true } },
   messages: { orderBy: { createdAt: 'desc' as const }, take: 1 },
 };
 
+// Internal notes are for staff: they must never be sent to the person chatting.
+const visibleToUser = { where: { sender: { in: ['customer', 'staff'] } }, orderBy: { createdAt: 'asc' as const } };
+function isUnread(c: { lastCustomerMessageAt: Date | null; lastStaffReadAt: Date | null; lastStaffMessageAt: Date | null }) {
+  const at = c.lastCustomerMessageAt;
+  return Boolean(at && (!c.lastStaffReadAt || at > c.lastStaffReadAt) && (!c.lastStaffMessageAt || at > c.lastStaffMessageAt));
+}
+const CHAT_ROLES = ['CUSTOMER', 'MERCHANT', 'DRIVER'];
+
 @Controller('support/chats')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('CUSTOMER')
+@Roles('CUSTOMER', 'MERCHANT', 'DRIVER')
 export class CustomerSupportChatsController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Post()
   async openOrCreate(@CurrentUser() user: JwtPayload) {
-    const customer = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { id: true, role: true, status: true } });
-    if (!customer || customer.role !== 'CUSTOMER' || customer.status !== 'ACTIVE') throw new BadRequestException('An active customer account is required');
-    const existing = await this.prisma.supportChat.findFirst({ where: { userId: user.sub, status: { in: ['open', 'assigned'] } }, include: { messages: { orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'desc' } });
+    const account = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { id: true, role: true, status: true } });
+    if (!account || !CHAT_ROLES.includes(account.role) || account.status !== 'ACTIVE') throw new BadRequestException('An active account is required');
+    const existing = await this.prisma.supportChat.findFirst({ where: { userId: user.sub, status: { in: ['open', 'assigned'] } }, include: { messages: visibleToUser }, orderBy: { createdAt: 'desc' } });
     if (existing) return existing;
-    return this.prisma.supportChat.create({ data: { userId: user.sub }, include: { messages: true } });
+    const category = account.role === 'CUSTOMER' ? 'GENERAL' : account.role;
+    return this.prisma.supportChat.create({ data: { userId: user.sub, category }, include: { messages: true } });
   }
 
   @Get()
   async mine(@CurrentUser() user: JwtPayload) {
-    return this.prisma.supportChat.findMany({ where: { userId: user.sub }, include: { messages: { orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'desc' }, take: 20 });
+    return this.prisma.supportChat.findMany({ where: { userId: user.sub }, include: { messages: visibleToUser }, orderBy: { createdAt: 'desc' }, take: 20 });
   }
 
   @Get(':id/messages')
@@ -58,7 +67,8 @@ export class AdminSupportChatsController {
 
   @Get()
   async list(@CurrentUser() user: JwtPayload, @Query('tab') tab = 'open', @Query('search') search = '', @Query('priority') priority = '', @Query('category') category = '') {
-    const where: any = {};
+    // A chat opened but never written in is not waiting for anyone.
+    const where: any = { messages: { some: {} } };
     if (tab === 'mine') { where.assignedStaffId = user.sub; where.status = { in: ['open', 'assigned'] }; }
     else if (tab === 'completed') where.status = 'completed';
     else where.status = { in: ['open', 'assigned'] };
@@ -68,10 +78,22 @@ export class AdminSupportChatsController {
       { firstName: { contains: search.trim(), mode: 'insensitive' } },
       { lastName: { contains: search.trim(), mode: 'insensitive' } },
       { phone: { contains: search.trim() } },
+      { merchant: { businessName: { contains: search.trim(), mode: 'insensitive' } } },
     ] };
     const chats = await this.prisma.supportChat.findMany({ where, include: chatInclude, orderBy: [{ createdAt: 'desc' }], take: 150 });
-    return chats.map(chat => ({ ...chat, lastMessage: chat.messages[0] ?? null, unread: Boolean(chat.lastCustomerMessageAt && (!chat.lastStaffReadAt || chat.lastCustomerMessageAt > chat.lastStaffReadAt) && (!chat.lastStaffMessageAt || chat.lastCustomerMessageAt > chat.lastStaffMessageAt)) }))
+    return chats.map(chat => ({ ...chat, lastMessage: chat.messages[0] ?? null, unread: isUnread(chat) }))
       .sort((a, b) => (['URGENT','HIGH','NORMAL','LOW'].indexOf(a.priority) - ['URGENT','HIGH','NORMAL','LOW'].indexOf(b.priority)) || new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  }
+
+  // Conversations where the other person spoke last and nobody has opened it yet.
+  @Get('unread-count')
+  async unreadCount() {
+    const rows = await this.prisma.supportChat.findMany({
+      where: { status: { in: ['open', 'assigned'] }, lastCustomerMessageAt: { not: null } },
+      select: { lastCustomerMessageAt: true, lastStaffReadAt: true, lastStaffMessageAt: true },
+      take: 500,
+    });
+    return { count: rows.filter(isUnread).length };
   }
 
   @Get(':id/messages')
@@ -152,7 +174,9 @@ export class AdminCustomerSummaryController {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: {
-        id: true, firstName: true, lastName: true, phone: true, language: true, createdAt: true,
+        id: true, firstName: true, lastName: true, phone: true, language: true, createdAt: true, role: true,
+        merchant: { select: { id: true, businessName: true, status: true, isOpen: true, orders: { orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, status: true, total: true, createdAt: true } } } },
+        driver: { select: { id: true, vehicle: true, plate: true, approvalStatus: true, rating: true, trips: { orderBy: { requestedAt: 'desc' }, take: 5, select: { id: true, status: true, estimatedFare: true, finalFare: true, requestedAt: true } } } },
         wallet: { select: { balance: true, transactions: { orderBy: { createdAt: 'desc' }, where: { amount: { gt: 0 } }, take: 5, select: { amount: true, status: true, description: true, createdAt: true, reference: true } } } },
         tripsAsCustomer: { orderBy: { requestedAt: 'desc' }, take: 5, select: { id: true, status: true, estimatedFare: true, finalFare: true, requestedAt: true, driver: { select: { user: { select: { firstName: true, lastName: true, phone: true } } } } } },
         reportsReceived: { orderBy: { createdAt: 'desc' }, take: 5, select: { reason: true, details: true, createdAt: true } },

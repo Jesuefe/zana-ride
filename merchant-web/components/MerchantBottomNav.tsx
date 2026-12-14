@@ -26,7 +26,7 @@ export default function MerchantBottomNav() {
   const { t } = useLang();
 
   // Do not show authenticated navigation on sign-in or onboarding screens.
-  if (['/login', '/register', '/forgot-password'].includes(pathname)) return null;
+  if (['/login', '/register', '/forgot-password', '/support'].includes(pathname)) return null;
 
   const isAgent = pathname === '/agent' || pathname.startsWith('/agent/');
   const items = isAgent ? agentItems : merchantItems;
