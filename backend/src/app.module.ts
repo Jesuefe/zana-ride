@@ -1,3 +1,4 @@
+import { EmailModule } from './email/email.module';
 import { BusinessModule } from './business/business.module';
 import { Module } from '@nestjs/common';
 import { DiscoveryModule } from './discovery/discovery.module';
@@ -40,6 +41,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
 
 @Module({
   imports: [
+    EmailModule,
     ScheduleModule.forRoot(),
     WaitlistModule,
     RedisModule,

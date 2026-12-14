@@ -6,8 +6,9 @@ import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type Person = { id: string; firstName?: string; lastName?: string; phone: string; language?: string; role?: string; merchant?: { businessName: string } | null };
-type Chat = { id: string; status: string; priority: string; category: string; createdAt: string; lastCustomerMessageAt?: string | null; user: Person; assignedStaff?: { firstName?: string } | null; lastMessage?: { sender: string; text: string; createdAt: string } | null; unread: boolean };
-type Message = { id: string; sender: string; text: string; createdAt: string };
+type Chat = { contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; topic?: string | null; escalatedAt?: string | null; escalatedByName?: string | null; escalationNote?: string | null; id: string; status: string; priority: string; category: string; createdAt: string; lastCustomerMessageAt?: string | null; user: Person; assignedStaff?: { firstName?: string } | null; lastMessage?: { sender: string; text: string; authorName?: string | null; createdAt: string } | null; unread: boolean };
+type Message = { id: string; sender: string; text: string; authorName?: string | null; createdAt: string };
+const systemText = (m: { text: string; authorName?: string | null }) => (m.text === 'ASSIGNED' ? `${m.authorName || 'Staff'} was assigned` : `${m.authorName || 'Staff'} escalated this to tech`);
 
 const WHO: Record<string, { label: string; chip: string; avatar: string }> = {
   CUSTOMER: { label: 'Customer', chip: 'bg-sky-50 text-sky-700', avatar: 'bg-sky-100 text-sky-800' },
@@ -24,7 +25,7 @@ const nice = (s?: string) => String(s ?? '').replace(/_/g, ' ').toLowerCase().re
 const QUICK = ['Thanks for contacting Zana. I am checking this for you.', 'Please share the order or transaction reference.', 'This is fixed now. Please try again.'];
 
 export default function SupportPage() {
-  const [tab, setTab] = useState<'open' | 'mine' | 'completed'>('open');
+  const [tab, setTab] = useState<'open' | 'mine' | 'tech' | 'completed'>('open');
   const [audience, setAudience] = useState('ALL');
   const [search, setSearch] = useState('');
   const [chats, setChats] = useState<Chat[]>([]);
@@ -88,6 +89,12 @@ export default function SupportPage() {
     if (!selected || !text || busy) return;
     run(async () => { await api.post(`/admin/support/chats/${selected.id}/messages`, { text, sender: note ? 'note' : 'staff' }); setDraft(''); setNote(false); await loadMessages(selected.id); });
   };
+  const escalate = () => {
+    if (!selected) return;
+    const reason = window.prompt('What is the technical problem? The tech team will see this.')?.trim();
+    if (!reason) return;
+    run(async () => { await api.patch(`/admin/support/chats/${selected.id}/escalate`, { note: reason }); await loadMessages(selected.id); });
+  };
   const resolve = () => selected && run(async () => { await api.patch(`/admin/support/chats/${selected.id}/complete`); close(); });
 
   const shown = chats.filter(c => audience === 'ALL' || (c.user.role ?? 'CUSTOMER') === audience)
@@ -115,7 +122,7 @@ export default function SupportPage() {
         <section className={`${selected ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-slate-200 lg:w-[320px] lg:border-r`}>
           <div className="space-y-2 border-b border-slate-200 p-3">
             <div className="flex rounded-lg bg-slate-100 p-1">
-              {([['open', 'Open'], ['mine', 'Mine'], ['completed', 'Resolved']] as const).map(([k, l]) => <button key={k} onClick={() => { waiting.current = null; setTab(k); close(); }} className={`flex-1 rounded-md py-1.5 text-xs font-bold ${tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{l}</button>)}
+              {([['open', 'Open'], ['mine', 'Mine'], ['tech', 'Tech'], ['completed', 'Resolved']] as const).map(([k, l]) => <button key={k} onClick={() => { waiting.current = null; setTab(k); close(); }} className={`flex-1 rounded-md py-1.5 text-xs font-bold ${tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{l}</button>)}
             </div>
             <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 focus-within:border-[#00A082]"><Search size={14} className="text-slate-400" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, shop or phone" className="w-full bg-transparent text-sm outline-none" /></label>
             <div className="flex flex-wrap gap-1">
@@ -128,10 +135,12 @@ export default function SupportPage() {
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-black ${who(c.user).avatar}`}>{nameOf(c.user)[0]?.toUpperCase()}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2"><b className="truncate text-sm text-slate-900">{nameOf(c.user)}</b><span className="shrink-0 text-[10px] text-slate-400">{short(c.lastMessage?.createdAt ?? c.createdAt)}</span></span>
-                  <span className={`mt-0.5 block truncate text-xs ${c.unread ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{c.lastMessage?.sender === 'staff' ? 'You: ' : c.lastMessage?.sender === 'note' ? 'Note: ' : ''}{c.lastMessage?.text}</span>
+                  <span className={`mt-0.5 block truncate text-xs ${c.unread ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{!c.lastMessage ? '' : c.lastMessage.sender === 'system' ? systemText(c.lastMessage) : `${c.lastMessage.sender === 'staff' ? `${c.lastMessage.authorName || 'Staff'}: ` : c.lastMessage.sender === 'note' ? 'Note: ' : ''}${c.lastMessage.text}`}</span>
                   <span className="mt-1.5 flex items-center gap-1.5">
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${who(c.user).chip}`}>{who(c.user).label}</span>
-                    {c.unread && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">Needs reply</span>}
+                    {c.escalatedAt && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">Tech</span>}
+                    {c.topic && <span className="truncate text-[10px] text-slate-500">{c.topic}</span>}
+                    {c.unread && <span className="shrink-0 whitespace-nowrap rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">Needs reply</span>}
                     {['HIGH', 'URGENT'].includes(c.priority) && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">{nice(c.priority)}</span>}
                   </span>
                 </span>
@@ -148,9 +157,10 @@ export default function SupportPage() {
             <>
               <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-3">
                 <button onClick={close} aria-label="Back to list" className="rounded-lg p-1.5 text-slate-500 lg:hidden"><ArrowLeft size={18} /></button>
-                <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-black text-slate-900">{nameOf(selected.user)}</h2><p className="text-xs text-slate-500">{who(selected.user).label} · {selected.user.phone}{selected.assignedStaff ? ` · with ${selected.assignedStaff.firstName || 'staff'}` : ''}</p></div>
-                <a href={`tel:${selected.user.phone}`} aria-label="Call" className="rounded-lg border border-slate-200 p-2 text-slate-600"><Phone size={15} /></a>
+                <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-black text-slate-900">{nameOf(selected.user)}</h2>{selected.topic && <p className="truncate text-xs font-semibold text-slate-700">{selected.topic}{selected.escalatedAt ? ' · Escalated to tech' : ''}</p>}<p className="text-xs text-slate-500">{who(selected.user).label} · {selected.contactPhone || selected.user.phone}{selected.assignedStaff ? ` · Assigned to ${selected.assignedStaff.firstName || 'staff'}` : ' · Not assigned'}</p></div>
+                <a href={`tel:${selected.contactPhone || selected.user.phone}`} aria-label="Call" className="rounded-lg border border-slate-200 p-2 text-slate-600"><Phone size={15} /></a>
                 {!done && <button disabled={busy} onClick={() => run(() => api.patch(`/admin/support/chats/${selected.id}/assign`))} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"><UserPlus size={14} /> Take it</button>}
+                {!done && !selected.escalatedAt && <button disabled={busy} onClick={escalate} className="rounded-lg border border-orange-300 px-3 py-2 text-xs font-bold text-orange-700">Escalate</button>}
                 {!done && <button disabled={busy} onClick={resolve} className="flex items-center gap-1 rounded-lg bg-[#00A082] px-3 py-2 text-xs font-bold text-white"><CheckCheck size={14} /> Resolve</button>}
                 <button onClick={() => setDetails(v => !v)} aria-label="Show details" className="rounded-lg border border-slate-200 p-2 text-slate-600 2xl:hidden"><Info size={15} /></button>
               </header>
@@ -158,13 +168,14 @@ export default function SupportPage() {
                 {messages.map((m, i) => (
                   <div key={m.id}>
                     {(i === 0 || day(messages[i - 1].createdAt) !== day(m.createdAt)) && <p className="my-2 text-center text-[10px] font-bold uppercase text-slate-400">{day(m.createdAt)}</p>}
-                    <div className={`flex ${m.sender === 'customer' ? 'justify-start' : 'justify-end'}`}>
+                    {m.sender === 'system' ? <p className="mx-auto w-fit rounded-full bg-slate-200/70 px-3 py-1 text-center text-xs text-slate-600">{systemText(m)} · {clock(m.createdAt)}</p> : <div className={`flex ${m.sender === 'customer' ? 'justify-start' : 'justify-end'}`}>
                       <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${m.sender === 'note' ? 'border border-amber-200 bg-amber-50 text-amber-900' : m.sender === 'customer' ? 'rounded-bl-sm border border-slate-200 bg-white text-slate-800' : 'rounded-br-sm bg-[#00A082] text-white'}`}>
-                        {m.sender === 'note' && <p className="text-[10px] font-bold uppercase">Staff-only note</p>}
+                        {m.sender === 'note' && <p className="text-[10px] font-bold uppercase">Staff-only note{m.authorName ? ` · ${m.authorName}` : ''}</p>}
+                        {m.sender === 'staff' && <p className="text-[11px] font-bold opacity-80">{m.authorName || 'Staff'}</p>}
                         <p className="whitespace-pre-wrap break-words text-sm">{m.text}</p>
                         <p className="mt-0.5 text-right text-[10px] opacity-60">{clock(m.createdAt)}</p>
                       </div>
-                    </div>
+                    </div>}
                   </div>
                 ))}
                 <div ref={bottom} />
@@ -187,8 +198,15 @@ export default function SupportPage() {
               <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-black text-slate-900">Details</h3>{details && <button onClick={() => setDetails(false)} aria-label="Close details" className="2xl:hidden"><X size={16} /></button>}</div>
               <div className="mb-3 flex gap-2">
                 <select aria-label="Priority" disabled={busy || done} value={selected.priority} onChange={e => run(() => api.patch(`/admin/support/chats/${selected.id}/metadata`, { priority: e.target.value }))} className={`${select} flex-1`}>{['LOW', 'NORMAL', 'HIGH', 'URGENT'].map(v => <option key={v} value={v}>{nice(v)} priority</option>)}</select>
-                <select aria-label="Topic" disabled={busy || done} value={selected.category} onChange={e => run(() => api.patch(`/admin/support/chats/${selected.id}/metadata`, { category: e.target.value }))} className={`${select} flex-1`}>{['GENERAL', 'PAYMENT', 'RIDE', 'DELIVERY', 'DRIVER', 'MERCHANT', 'ACCOUNT', 'SAFETY', 'REFUND'].map(v => <option key={v} value={v}>{nice(v)}</option>)}</select>
+                <select aria-label="Topic" disabled={busy || done} value={selected.category} onChange={e => run(() => api.patch(`/admin/support/chats/${selected.id}/metadata`, { category: e.target.value }))} className={`${select} flex-1`}>{['GENERAL', 'PAYMENT', 'RIDE', 'DELIVERY', 'DRIVER', 'MERCHANT', 'ACCOUNT', 'SAFETY', 'REFUND', 'TECHNICAL'].map(v => <option key={v} value={v}>{nice(v)}</option>)}</select>
               </div>
+              {selected.contactName && <div className="mb-3 rounded-xl bg-[#E3F5F1] p-3">
+                <p className="text-xs font-bold text-slate-900">To call back</p>
+                <p className="mt-1 text-sm font-semibold text-slate-800">{selected.contactName}</p>
+                <a href={`tel:${selected.contactPhone}`} className="block text-sm text-[#00806A]">{selected.contactPhone}</a>
+                <a href={`mailto:${selected.contactEmail}`} className="block break-all text-sm text-[#00806A]">{selected.contactEmail}</a>
+              </div>}
+              {selected.escalatedAt && <div className="mb-3 rounded-xl border border-orange-200 bg-orange-50 p-3 text-xs text-orange-900"><b>Escalated by {selected.escalatedByName}</b>{selected.escalationNote && <p className="mt-1">{selected.escalationNote}</p>}</div>}
               {!summary ? <p className="text-xs text-slate-400">Loading account…</p> : (
                 <>
                   <Row label="Name" value={[summary.firstName, summary.lastName].filter(Boolean).join(' ') || '—'} />
