@@ -1,3 +1,4 @@
+import { merchantPackagingPosition, allMerchantPackaging } from './packaging.stock';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { quotePackaging } from './packaging.quote';
@@ -47,8 +48,11 @@ export class PackagingService {
       this.prisma.packagingSupplyRequest.findMany({ where: { merchantId: m.id }, include: { items: { include: { packagingProduct: true } } }, orderBy: { createdAt: 'desc' }, take: 30 }),
       this.prisma.product.findMany({ where: { merchantId: m.id }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
-    return { merchantType: m.merchantType, rules, stock, requests, products };
+    const position = await merchantPackagingPosition(this.prisma, m.id);
+    return { merchantType: m.merchantType, rules, stock, requests, products, position };
   }
+
+  async adminMerchantStock() { return allMerchantPackaging(this.prisma); }
 
   async catalogForMerchant(userId: string) {
     const m = await this.merchantOf(userId);
