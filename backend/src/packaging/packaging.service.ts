@@ -20,7 +20,7 @@ export class PackagingService {
     const url = await this.storage.uploadImage(data, 'packaging');
     if (url) return url;
     // No CDN storage configured: keep a small thumbnail inline. The catalog is tiny, so this is fine.
-    if (!/^data:image\/(jpeg|png|webp);base64,/.test(data) || data.length > 120_000) throw new BadRequestException('IMAGE_TOO_LARGE');
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(data) || data.length > 260_000) throw new BadRequestException('IMAGE_TOO_LARGE');
     return data;
   }
 
