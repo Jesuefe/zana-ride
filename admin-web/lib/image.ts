@@ -26,7 +26,8 @@ export function compressImage(file: File, maxDimension = MAX_DIMENSION): Promise
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY));
+        // Keep transparency for PNG cut-outs (JPEG would turn it black).
+        resolve(file.type === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', JPEG_QUALITY));
       };
       img.src = reader.result as string;
     };
