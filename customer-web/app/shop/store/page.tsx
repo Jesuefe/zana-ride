@@ -8,6 +8,7 @@ import { getLivePosition, LOCATION_ERROR_MESSAGE, type Coords } from '../../../l
 import { reverseGeocode } from '../../../lib/geocode';
 import OrderRecipient, { OrderRecipient as OrderRecipientValue } from '../../../components/OrderRecipient';
 import { useLang } from '../../../lib/LangContext';
+import ReviewsSheet from '../../../components/ReviewsSheet';
 import ZanaLoading from '../../../components/ZanaLoading';
 import { useServiceCharge } from '../../../lib/serviceCharge';
 
@@ -21,6 +22,7 @@ function StoreContent() {
   const [locationFailed, setLocationFailed] = useState(false);
 
   const [merchant, setMerchant] = useState<MarketplaceMerchant | null>(null);
+  const [showReviews, setShowReviews] = useState(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
@@ -251,7 +253,8 @@ function StoreContent() {
             <p role="status" className="mt-2 rounded-xl bg-gray-900 px-3 py-2 text-xs font-bold text-white">{t('This shop is closed right now. You can browse, but ordering is paused until it opens.')}</p>
           )}
           {(
-            <div className="mt-2 flex items-center gap-1.5 text-xs">
+            <>
+            <button type="button" onClick={() => setShowReviews(true)} className="mt-2 flex items-center gap-1.5 text-xs">
               {typeof merchant.averageRating === 'number' && (merchant.reviewCount ?? 0) > 0 ? (
                 <>
                   <Star size={14} className="fill-amber-400 text-amber-400" />
@@ -261,7 +264,10 @@ function StoreContent() {
               ) : (
                 <span className="font-semibold text-gray-400">{t('New shop — be the first to review')}</span>
               )}
-            </div>
+              <span className="font-bold text-zana-primary underline">{t('Read reviews')}</span>
+            </button>
+            {showReviews && <ReviewsSheet target="MERCHANT" id={merchant.id} name={merchant.businessName} onClose={() => setShowReviews(false)} />}
+            </>
           )}
           <div className="flex items-center gap-2.5 mt-2 text-[11px] flex-wrap">
             <span className="flex items-center gap-1 text-gray-500">
