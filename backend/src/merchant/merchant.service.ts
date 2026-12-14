@@ -6,6 +6,34 @@ import { ProductStatus, MerchantCategory, Prisma } from '@prisma/client';
 import { validateOpeningHours } from './open-hours';
 import { isValidCoordinate, isWithinServiceBounds } from '../common/geo';
 
+export type AdminProductInput = {
+  name?: string; description?: string; price?: number; stock?: number;
+  available?: boolean; spiceLevels?: boolean; category?: MerchantCategory; imageBase64?: string;
+};
+
+// Only these fields may be written, each checked. `partial` allows an edit to send a subset.
+function cleanAdminProduct(body: AdminProductInput, partial: boolean) {
+  const has = (k: keyof AdminProductInput) => body?.[k] !== undefined;
+  const out: { name?: string; description?: string; price?: number; stock?: number; available?: boolean; spiceLevels?: boolean } = {};
+  if (!partial || has('name')) {
+    const name = String(body?.name ?? '').trim();
+    if (!name || name.length > 120) throw new BadRequestException('PRODUCT_NAME_REQUIRED');
+    out.name = name;
+  }
+  if (!partial || has('price')) {
+    if (!Number.isInteger(body?.price) || body.price! <= 0 || body.price! > 100_000_000) throw new BadRequestException('INVALID_PRICE');
+    out.price = body.price;
+  }
+  if (has('stock')) {
+    if (!Number.isInteger(body.stock) || body.stock! < 0 || body.stock! > 1_000_000) throw new BadRequestException('INVALID_STOCK');
+    out.stock = body.stock;
+  }
+  if (has('description')) out.description = String(body.description ?? '').trim().slice(0, 1000);
+  if (has('available')) out.available = body.available === true;
+  if (has('spiceLevels')) out.spiceLevels = body.spiceLevels === true;
+  return out;
+}
+
 @Injectable()
 export class MerchantService {
   constructor(
@@ -247,6 +275,29 @@ export class MerchantService {
     return this.prisma.merchant.update({ where: { id: merchant.id }, data: patch });
   }
 
+
+  // An admin filling in a shop's menu for them. The admin is the reviewer, so
+  // the product goes live without sitting in the approval queue.
+  async adminCreateProduct(merchantId: string, body: AdminProductInput) {
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { id: true, category: true } });
+    if (!merchant) throw new NotFoundException('Merchant not found');
+    const data = cleanAdminProduct(body, false);
+    const category = body.category ?? (merchant.category as MerchantCategory);
+    if (!Object.values(MerchantCategory).includes(category)) throw new BadRequestException('INVALID_CATEGORY');
+    const product = await this.createProduct(merchant.id, {
+      name: data.name!, description: data.description, price: data.price!, stock: data.stock,
+      spiceLevels: data.spiceLevels, category, imageBase64: body.imageBase64,
+    });
+    return this.prisma.product.update({ where: { id: product.id }, data: { status: ProductStatus.APPROVED } });
+  }
+
+  async adminUpdateProduct(merchantId: string, productId: string, body: AdminProductInput) {
+    const product = await this.prisma.product.findFirst({ where: { id: productId, merchantId } });
+    if (!product) throw new NotFoundException('Product not found');
+    const data = cleanAdminProduct(body, true);
+    if (body.imageBase64) await this.updateProductImage(merchantId, productId, body.imageBase64);
+    return this.prisma.product.update({ where: { id: productId }, data });
+  }
 
   /** Everything an admin needs about one merchant, in one call. */
   async adminWorkspace(merchantId: string) {

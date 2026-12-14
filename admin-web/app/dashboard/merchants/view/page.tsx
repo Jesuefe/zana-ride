@@ -3,6 +3,8 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Phone, MessageCircle, BellRing, XCircle, Clock, Star, MapPin } from 'lucide-react';
 import AdminShell from '../../../../components/AdminShell';
+import ProductUploader from '../../../../components/ProductUploader';
+import ProductEditor from '../../../../components/ProductEditor';
 import { getMerchantWorkspace, adminCancelOrder, adminNudgeOrder, reviewProduct, deleteProduct } from '../../../../lib/api/admin';
 
 const rwf = (n: number) => `${Number(n || 0).toLocaleString()} RWF`;
@@ -29,6 +31,7 @@ function Content() {
   const [now, setNow] = useState(Date.now());
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<any>(null);
 
   const load = useCallback(async () => {
     try { setD(await getMerchantWorkspace(id)); } catch (e: any) { setToast(e?.message ?? 'Could not load merchant.'); }
@@ -127,6 +130,12 @@ function Content() {
           </div>
         )}
 
+        {/* Kept mounted so half-typed rows survive switching tabs. */}
+        <div className={tab === 'menu' ? '' : 'hidden'}>
+          <ProductUploader merchantId={id} existingNames={d.products.map((p: any) => p.name)} onSaved={load} />
+        </div>
+        {editing && <ProductEditor merchantId={id} product={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+
         {tab === 'menu' && (
           <div className="space-y-2">
             {d.products.map((p: any) => (
@@ -140,6 +149,7 @@ function Content() {
                   <button onClick={() => act('a' + p.id, () => reviewProduct(p.id, 'APPROVED'), 'Product approved.')} className="rounded-lg bg-[#00A082] px-3 py-1.5 text-xs font-bold text-white">Approve</button>
                   <button onClick={() => { const n = prompt('Reason for rejecting?') || undefined; act('r' + p.id, () => reviewProduct(p.id, 'REJECTED', n), 'Product rejected.'); }} className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600">Reject</button>
                 </>}
+                <button onClick={() => setEditing(p)} className="text-xs font-bold text-slate-600">Edit</button>
                 <button onClick={() => { if (confirm(`Delete ${p.name}?`)) act('d' + p.id, () => deleteProduct(p.id), 'Product deleted.'); }} className="text-xs font-bold text-red-500">Delete</button>
               </div>
             ))}

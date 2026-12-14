@@ -328,3 +328,6 @@ export const getPackagingReport = (from?: string, to?: string) => api.get<any>(`
 export const getMerchantWorkspace = (id: string) => api.get<any>(`/admin/merchants/${id}/workspace`);
 export const adminCancelOrder = (id: string, reason: string) => api.post(`/admin/orders/${id}/cancel`, { reason });
 export const adminNudgeOrder = (id: string) => api.post<{ pushed: number }>(`/admin/orders/${id}/nudge`, {});
+export type AdminProductInput = { name?: string; description?: string; price?: number; stock?: number; available?: boolean; spiceLevels?: boolean; category?: string; imageBase64?: string };
+export const adminAddProduct = (merchantId: string, body: AdminProductInput) => api.post<any>(`/admin/merchants/${merchantId}/products`, body);
+export const adminEditProduct = (merchantId: string, productId: string, body: AdminProductInput) => api.patch<any>(`/admin/merchants/${merchantId}/products/${productId}`, body);
