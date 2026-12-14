@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import { AdminAuditInterceptor } from '../admin/admin-audit.interceptor';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
@@ -32,9 +33,13 @@ export class MerchantPackagingController {
 @Controller('admin/packaging')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
+@UseInterceptors(AdminAuditInterceptor)
 export class AdminPackagingController {
   constructor(private svc: PackagingService) {}
   @Get('catalog') catalog() { return this.svc.adminCatalog(); }
+  @Get('merchants/:id/rules') rules(@Param('id') id: string) { return this.svc.adminRules(id); }
+  @Put('merchants/:id/rules') saveRule(@Param('id') id: string, @Body() b: any) { return this.svc.adminSaveRule(id, b); }
+  @Delete('merchants/:id/rules/:ruleId') delRule(@Param('id') id: string, @Param('ruleId') ruleId: string) { return this.svc.adminDeleteRule(id, ruleId); }
   @Get('merchant-stock') merchantStock() { return this.svc.adminMerchantStock(); }
   @Post('catalog') create(@CurrentUser() u: JwtPayload, @Body() b: any) { return this.svc.adminCreate(u.sub, b); }
   @Patch('catalog/:id') update(@Param('id') id: string, @Body() b: any) { return this.svc.adminUpdate(id, b); }

@@ -1,13 +1,13 @@
 'use client';
 import { useState } from 'react';
 import { Camera, ClipboardList, Plus, X } from 'lucide-react';
-import { adminAddProduct } from '../lib/api/admin';
+import { adminAddProduct, saveMerchantContainer } from '../lib/api/admin';
 import { compressImage } from '../lib/image';
 
-type Row = { key: number; name: string; price: string; stock: string; description: string; image: string; spice: boolean; error?: string };
+type Row = { key: number; name: string; price: string; stock: string; description: string; image: string; spice: boolean; container: string; error?: string };
 
 let nextKey = 1;
-const blank = (over: Partial<Row> = {}): Row => ({ key: nextKey++, name: '', price: '', stock: '', description: '', image: '', spice: false, ...over });
+const blank = (over: Partial<Row> = {}): Row => ({ key: nextKey++, name: '', price: '', stock: '', description: '', image: '', spice: false, container: '', ...over });
 const isEmpty = (r: Row) => !r.name && !r.price && !r.image && !r.description;
 const nameFromFile = (f: string) => {
   const n = f.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
@@ -16,10 +16,11 @@ const nameFromFile = (f: string) => {
 };
 const input = 'w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm';
 
-export default function ProductUploader({ merchantId, existingNames, onSaved }: { merchantId: string; existingNames: string[]; onSaved: () => void }) {
+export default function ProductUploader({ merchantId, existingNames, catalog, onSaved }: { merchantId: string; existingNames: string[]; catalog: { id: string; name: string; unitPrice: number }[]; onSaved: () => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [paste, setPaste] = useState<string | null>(null);
   const [defaultStock, setDefaultStock] = useState('');
+  const [defaultContainer, setDefaultContainer] = useState('');
   const [saving, setSaving] = useState('');
   const [note, setNote] = useState('');
   const taken = new Set(existingNames.map(n => n.trim().toLowerCase()));
@@ -64,7 +65,7 @@ export default function ProductUploader({ merchantId, existingNames, onSaved }: 
     const checked = todo.map(r => ({ ...r, error: problem(r) || undefined }));
     setRows(checked);
     if (checked.some(r => r.error)) { setNote('Fix the marked rows, then save again.'); return; }
-    let done = 0, noPhoto = 0, failed = 0;
+    let done = 0, noPhoto = 0, noContainer = 0, failed = 0;
     for (let i = 0; i < checked.length; i++) {
       const r = checked[i];
       setSaving(`Saving ${i + 1} of ${checked.length}…`);
@@ -75,6 +76,12 @@ export default function ProductUploader({ merchantId, existingNames, onSaved }: 
         });
         done++;
         if (r.image && !p?.imageUrl) noPhoto++;
+        const container = r.container === 'none' ? '' : r.container || defaultContainer;
+        if (container) {
+          // The product is already saved, so a failure here must not re-queue the row.
+          try { await saveMerchantContainer(merchantId, { scope: 'ITEM', productId: p.id, packagingProductId: container, quantityPer: 1 }); }
+          catch { noContainer++; }
+        }
         // Drop each saved row at once so pressing save again cannot duplicate it.
         setRows(rs => rs.filter(x => x.key !== r.key));
       } catch (e: any) {
@@ -83,7 +90,7 @@ export default function ProductUploader({ merchantId, existingNames, onSaved }: 
       }
     }
     setSaving('');
-    setNote(`${done} product${done === 1 ? '' : 's'} added and live.${noPhoto ? ` ${noPhoto} saved without a photo: add it with Edit.` : ''}${failed ? ` ${failed} failed, still listed above.` : ''}`);
+    setNote(`${done} product${done === 1 ? '' : 's'} added and live.${noPhoto ? ` ${noPhoto} saved without a photo: add it with Edit.` : ''}${noContainer ? ` ${noContainer} saved without its container: assign it on the menu below.` : ''}${failed ? ` ${failed} failed, still listed above.` : ''}`);
     onSaved();
   };
 
@@ -111,6 +118,14 @@ export default function ProductUploader({ merchantId, existingNames, onSaved }: 
           <label className="mt-3 flex items-center gap-2 text-xs text-slate-600">Stock for rows left blank
             <input type="number" min={0} value={defaultStock} onChange={e => setDefaultStock(e.target.value)} className="w-24 rounded-lg border border-slate-200 px-2 py-1 text-sm" />
           </label>
+          {catalog.length > 0 && (
+            <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">Container for all rows
+              <select value={defaultContainer} onChange={e => setDefaultContainer(e.target.value)} className="min-w-0 rounded-lg border border-slate-200 px-2 py-1 text-sm">
+                <option value="">No container</option>
+                {catalog.map(c => <option key={c.id} value={c.id}>{c.name} ({c.unitPrice.toLocaleString()} RWF)</option>)}
+              </select>
+            </label>
+          )}
           <div className="mt-2 space-y-2">
             {rows.map(r => (
               <div key={r.key} className={`flex gap-3 rounded-xl border p-3 ${r.error ? 'border-red-300 bg-red-50' : 'border-slate-200'}`}>
@@ -125,6 +140,13 @@ export default function ProductUploader({ merchantId, existingNames, onSaved }: 
                     <input type="number" value={r.stock} onChange={e => set(r.key, { stock: e.target.value })} placeholder="Stock" className={input} />
                   </div>
                   <input value={r.description} onChange={e => set(r.key, { description: e.target.value })} placeholder="Description (optional)" className={input} />
+                  {catalog.length > 0 && (
+                    <select aria-label="Container" value={r.container} onChange={e => set(r.key, { container: e.target.value })} className={input}>
+                      <option value="">{defaultContainer ? 'Container: same as all rows' : 'No container'}</option>
+                      {defaultContainer && <option value="none">No container</option>}
+                      {catalog.map(c => <option key={c.id} value={c.id}>{c.name} ({c.unitPrice.toLocaleString()} RWF)</option>)}
+                    </select>
+                  )}
                   <label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={r.spice} onChange={e => set(r.key, { spice: e.target.checked })} /> Customer chooses spice level</label>
                   {taken.has(r.name.trim().toLowerCase()) && <p className="text-xs font-semibold text-amber-700">This shop already has a product with this name.</p>}
                   {r.error && <p className="text-xs font-semibold text-red-600">{r.error}</p>}
