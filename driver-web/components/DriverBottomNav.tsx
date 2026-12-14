@@ -11,7 +11,7 @@ const tabs = [
   { href: '/profile', label: 'Profile', icon: User },
 ];
 
-const HIDE_ON = ['/login', '/signup', '/trip'];
+const HIDE_ON = ['/login', '/signup', '/trip', '/support'];
 
 export default function DriverBottomNav() {
   const { dt } = useLang();

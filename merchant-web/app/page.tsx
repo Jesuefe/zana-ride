@@ -6,6 +6,7 @@ import { ZanaMark } from '../components/ZanaLogo';
 import Link from 'next/link';
 import { Package, Wallet, ShoppingBag, Plus, TrendingUp, Clock3, RefreshCw, Box, Star, Tag } from 'lucide-react';
 import Topbar from '../components/Topbar';
+import SupportLink from '../components/SupportLink';
 import StorefrontPanel from '../components/StorefrontPanel';
 import { fetchMyMerchant, fetchDeliveries, fetchWallet, fetchMyOrders, updateMerchantTimings, ApiMerchant, ApiDelivery } from '../lib/api/merchant';
 import { ApiError, api } from '../lib/api/client';
@@ -149,6 +150,7 @@ export default function OverviewPage() {
           <button onClick={() => window.location.reload()} className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#00a082] px-4 py-3 text-sm font-bold text-white hover:bg-[#087d68]">
             <RefreshCw size={16} /> Refresh verification status
           </button>
+          <SupportLink className="mt-4 border border-gray-100 text-left" />
           <p className="mt-4 text-xs text-gray-400">Zana Business · Thank you for your patience</p>
         </section>
       </div>
@@ -158,6 +160,8 @@ export default function OverviewPage() {
   return (
     <div>
       <Topbar title={merchant?.businessName ?? 'Dashboard'} subtitle={undefined} />
+
+      <SupportLink className="mb-4" />
 
       {/* Hero */}
       <section className="mb-4 overflow-hidden rounded-3xl bg-gradient-to-br from-zana-primary to-emerald-700 p-5 text-white shadow-lg">

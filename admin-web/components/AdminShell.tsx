@@ -84,6 +84,16 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const { choice, setChoice } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [supportWaiting, setSupportWaiting] = useState(0);
+
+  // So a waiting merchant, driver or customer is noticed from any admin page.
+  useEffect(() => {
+    if (!getToken()) return;
+    const check = () => api.get<{ count: number }>('/admin/support/chats/unread-count').then(r => setSupportWaiting(r.count)).catch(() => {});
+    check();
+    const t = setInterval(check, 20000);
+    return () => clearInterval(t);
+  }, [pathname]);
 
   useEffect(() => {
     const token = getToken();
@@ -149,6 +159,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] transition-all duration-150 ${active ? 'bg-[#00A082] text-white shadow-lg shadow-black/10 font-semibold' : 'text-white/60 hover:bg-white/[0.07] hover:text-white'}`}>
                   <Icon size={16} strokeWidth={active ? 2.3 : 1.8} />
                   <span className="min-w-0 flex-1">{item.label}</span>
+                  {item.href === '/dashboard/support' && supportWaiting > 0 && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{supportWaiting}</span>}
                   {active && <ChevronRight size={14} className="text-white/70" />}
                 </Link>;
               })}

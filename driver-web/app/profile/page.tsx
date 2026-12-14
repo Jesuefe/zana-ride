@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import ThemePicker from '../../components/ThemePicker';
 import LanguageSelector from '../../components/LanguageSelector';
+import SupportLink from '../../components/SupportLink';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Star, Car, Truck, TrendingUp, Calendar, AlertTriangle, CheckCircle, LogOut } from 'lucide-react';
 import { api, clearToken } from '../../lib/api/client';
@@ -51,6 +52,7 @@ export default function DriverProfilePage() {
   return (
     <div className="min-h-screen bg-gray-50 pb-8">
       <div className="px-4 pt-4">
+        <SupportLink className="mb-3" />
         <button
           onClick={() => router.push('/documents')}
           className="w-full flex items-center justify-between bg-white rounded-2xl px-4 py-3.5 shadow-sm"
