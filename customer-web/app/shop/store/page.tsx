@@ -29,6 +29,7 @@ function StoreContent() {
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'MOBILE_MONEY'>('WALLET');
+  const [shopNote, setShopNote] = useState('');
   const [packaging, setPackaging] = useState<PackagingQuote>({ total: 0, lines: [] });
   const sc = useServiceCharge();
   const [promoCode, setPromoCode] = useState('');
@@ -174,7 +175,7 @@ function StoreContent() {
         expectedPackagingFee: packagingFee,
         receiverName: recipient.forSomeoneElse ? recipient.name.trim() : undefined,
         receiverPhone: recipient.forSomeoneElse ? recipient.phone.trim() : undefined,
-        note: recipient.note.trim() || undefined,
+        note: [shopNote.trim(), recipient.note.trim()].filter(Boolean).join(' | ').slice(0, 300) || undefined,
       });
       if (paymentMethod === 'MOBILE_MONEY') { try { window.dispatchEvent(new Event('zana:check-payment')); } catch {} }
       router.push(`/orders?highlight=${order.id}`);
@@ -441,6 +442,8 @@ function StoreContent() {
             </div>
 
             <div className="mb-4 rounded-xl border border-gray-200 px-3 py-3">
+              <label htmlFor="store-note" className="mb-1.5 block text-xs font-bold text-gray-600">{t('Note for the shop (optional)')}</label>
+              <textarea id="store-note" value={shopNote} onChange={e => setShopNote(e.target.value.slice(0, 200))} rows={2} placeholder={t('e.g. no onions, extra sauce, call when you arrive')} className="mb-3 w-full resize-none rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-zana-primary" />
               <label htmlFor="store-promo-code" className="mb-1.5 block text-xs font-bold text-gray-600">{t('Promo code')}</label>
               <div className="flex gap-2"><input id="store-promo-code" value={promoCode} onChange={e => { setPromoCode(e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 32)); setPromoDiscount(0); setPromoMessage(''); }} placeholder={t('Enter promo code (optional)')} autoCapitalize="characters" className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-semibold uppercase tracking-wide text-gray-900 outline-none focus:border-zana-primary" /><button type="button" onClick={applyOrderPromo} disabled={validatingPromo || !cart.length || !promoCode.trim()} className="rounded-lg bg-zana-primary px-4 py-2 text-xs font-black text-white disabled:opacity-50">{validatingPromo ? '...' : t('Apply')}</button></div>
               {promoMessage && <p className={`mt-2 text-xs font-semibold ${promoDiscount > 0 ? 'text-emerald-700' : 'text-red-600'}`}>{promoMessage}</p>}

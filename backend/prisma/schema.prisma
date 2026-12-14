@@ -14,6 +14,7 @@ model User {
   phone                String               @unique
   phoneVerified        Boolean              @default(true)
   email                String?              @unique
+  googleId             String?              @unique
   marketingConsent     Boolean              @default(false)
   marketingConsentAt   DateTime?
   waitlistExempt       Boolean              @default(false)

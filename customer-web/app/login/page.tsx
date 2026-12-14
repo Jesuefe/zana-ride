@@ -11,6 +11,7 @@ import { haptic } from '../../lib/haptics';
 import { ApiError } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
 import RememberedSignIn from '../../components/RememberedSignIn';
+import GoogleSignIn from '../../components/GoogleSignIn';
 
 export default function LoginPage() {
   const { t } = useLang();
@@ -87,6 +88,7 @@ export default function LoginPage() {
         </div>
 
         <RememberedSignIn onSignedIn={enter} />
+        <GoogleSignIn onSignedIn={enter} />
 
         <div className="mt-6 space-y-3">
           <input
@@ -108,7 +110,7 @@ export default function LoginPage() {
 
         <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-gray-600">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4" />
-          Remember this device for 30 days
+          Keep me signed in on this device
         </label>
 
         {error && <p className="text-xs text-zana-error mt-3">{error}</p>}
@@ -122,12 +124,6 @@ export default function LoginPage() {
         </button>
 
         <div className="flex flex-col gap-1 mt-3">
-          <button
-            onClick={() => router.push('/login-code')}
-            className="text-sm font-bold text-zana-primary py-2"
-          >
-            Sign in with a code instead
-          </button>
           <button
             onClick={() => router.push('/forgot-password')}
             className="text-sm text-gray-500 py-1"

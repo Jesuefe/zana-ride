@@ -155,6 +155,16 @@ export default function OrdersPage() { const {t}=useLang();
                   ))}
                 </div>
 
+                {o.note && (
+                  <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+                    <p className="text-[10px] font-black uppercase tracking-wide text-amber-700">Customer note</p>
+                    <p className="mt-0.5 text-sm font-semibold text-gray-900">{o.note}</p>
+                  </div>
+                )}
+                {o.packagingLines?.length > 0 && (
+                  <p className="mb-3 text-[11px] text-gray-500">📦 Packaging: {o.packagingLines.map((l: any) => `${l.name} ×${l.quantity}`).join(', ')}</p>
+                )}
+
                 {/* Merchant amount: food/products only. Delivery is paid separately by the customer to Zana. */}
                 {(() => {
                   const foodTotal = (o.items ?? []).reduce(

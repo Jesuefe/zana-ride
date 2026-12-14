@@ -433,6 +433,7 @@ export class OrdersService {
       where: { merchantId, NOT: { paymentMethod: 'MOBILE_MONEY', paid: false } } as any,
       include: {
         items: { include: { product: true } },
+        packagingLines: true,
         customer: true,
         merchant: { select: { businessName: true, prepMinutes: true, deliveryMinutes: true } },
         delivery: {
@@ -455,6 +456,7 @@ export class OrdersService {
       where: { id, merchantId, NOT: { paymentMethod: 'MOBILE_MONEY', paid: false } } as any,
       include: {
         items: { include: { product: true } },
+        packagingLines: true,
         customer: true,
         merchant: { select: { businessName: true, prepMinutes: true, deliveryMinutes: true } },
         delivery: {

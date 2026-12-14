@@ -12,26 +12,30 @@ import type { JwtPayload } from './jwt.strategy';
 export class AuthController {
   constructor(private authService: AuthService) {}
 
-  @Post('request-otp')
-  requestOtp(@Body() dto: RequestOtpDto) {
-    return this.authService.requestOtp(dto.phone, dto.email);
-  }
-
-  @Post('verify-otp')
-  verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: any) {
-    return this.authService.verifyOtp(dto.phone, dto.code, undefined, dto.email, dto.confirmedAdult, {
-      remember: dto.rememberDevice === true,
-      label: dto.deviceLabel,
-      userAgent: req?.headers?.['user-agent'],
-      ip: req?.ip,
-    });
-  }
-
   // Sign in from a device the person chose to trust: no code needed.
   @Post('device-login')
   @Throttle({ short: { limit: 3, ttl: 1000 }, long: { limit: 10, ttl: 60000 } })
   deviceLogin(@Body() dto: DeviceLoginDto) {
     return this.authService.deviceLogin(dto.phone, dto.deviceToken);
+  }
+
+  // ── Sign in with Google ─────────────────────────────────────────────────
+  @Post('google')
+  @Throttle({ short: { limit: 3, ttl: 1000 }, long: { limit: 20, ttl: 60000 } })
+  google(@Body() body: { idToken: string; rememberDevice?: boolean; deviceLabel?: string }, @Req() req: any) {
+    return this.authService.googleSignIn(body?.idToken, { remember: body?.rememberDevice !== false, label: typeof body?.deviceLabel === 'string' ? body.deviceLabel : undefined, userAgent: req?.headers?.['user-agent'], ip: req?.ip });
+  }
+
+  @Post('google/phone')
+  @Throttle({ short: { limit: 2, ttl: 1000 }, long: { limit: 6, ttl: 60000 } })
+  googlePhone(@Body() body: { signupToken: string; phone: string }) {
+    return this.authService.googleSendPhoneCode(body?.signupToken, body?.phone);
+  }
+
+  @Post('google/complete')
+  @Throttle({ short: { limit: 2, ttl: 1000 }, long: { limit: 10, ttl: 60000 } })
+  googleComplete(@Body() body: { signupToken: string; phone: string; code: string; confirmedAdult?: boolean; marketingConsent?: boolean; deviceLabel?: string }, @Req() req: any) {
+    return this.authService.googleComplete(body?.signupToken, body?.phone, body?.code, { confirmedAdult: body?.confirmedAdult, marketingConsent: body?.marketingConsent }, { remember: true, label: typeof body?.deviceLabel === 'string' ? body.deviceLabel : undefined, userAgent: req?.headers?.['user-agent'], ip: req?.ip });
   }
 
   @Get('devices')
@@ -121,23 +125,6 @@ export class AuthController {
     return this.authService.registerMerchantPublic(body);
   }
 
-
-  // ── Sign in with a code instead of a password ─────────────────────────────
-
-  @Post('login/request-code')
-  requestLoginCode(@Body() body: { phone: string; email?: boolean }) {
-    return this.authService.requestLoginCode(body.phone, body.email === true);
-  }
-
-  @Post('login/code')
-  loginWithCode(@Body() body: { phone: string; code: string; rememberDevice?: boolean; deviceLabel?: string }, @Req() req: any) {
-    return this.authService.loginWithCode(body.phone, body.code, {
-      remember: body.rememberDevice === true,
-      label: typeof body.deviceLabel === 'string' ? body.deviceLabel : undefined,
-      userAgent: req?.headers?.['user-agent'],
-      ip: req?.ip,
-    });
-  }
 
   // ── Forgotten password ────────────────────────────────────────────────────
 

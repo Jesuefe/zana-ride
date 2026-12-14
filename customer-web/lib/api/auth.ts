@@ -20,16 +20,6 @@ type AuthResponse = { token: string; user: ApiUser };
 export type CodeChannel = 'whatsapp' | 'email' | 'sms';
 type CodeDelivery = { sent: boolean; channel?: CodeChannel };
 
-export async function requestOtp(phone: string) {
-  return api.post<{ sent: boolean }>('/auth/request-otp', { phone });
-}
-
-export async function verifyOtp(phone: string, code: string) {
-  const result = await api.post<AuthResponse>('/auth/verify-otp', { phone, code });
-  setToken(result.token);
-  return result;
-}
-
 export async function register(data: {
   phone: string;
   email: string;
@@ -80,21 +70,6 @@ export async function updatePrelaunchProfile(data: { email: string; marketingCon
   return api.patch<ApiUser>('/users/me/prelaunch', data);
 }
 
-// ── Signing in with a code ──────────────────────────────────────────────────
-
-export async function requestLoginCode(phone: string, useEmail = false) {
-  return api.post<{ sent: boolean }>('/auth/login/request-code', { phone, email: useEmail });
-}
-
-export async function loginWithCode(phone: string, code: string, rememberDevice = false) {
-  const result = await api.post<AuthResponse & { deviceToken?: string }>('/auth/login/code', {
-    phone, code, rememberDevice, deviceLabel: rememberDevice ? deviceLabel() : undefined,
-  });
-  if (result?.token) setToken(result.token);
-  if (result?.deviceToken) storeTrustedDevice(phone, result.deviceToken);
-  return result;
-}
-
 // ── Forgotten password ──────────────────────────────────────────────────────
 
 export async function lookupPasswordReset(identifier: string) {
@@ -119,4 +94,27 @@ export async function changePassword(currentPassword: string, newPassword: strin
   return api.post<{ changed: boolean }>('/auth/password/change', {
     currentPassword, newPassword,
   });
+}
+
+// ── Sign in with Google ─────────────────────────────────────────────────────
+
+export type GoogleResult =
+  | (AuthResponse & { deviceToken?: string; needsProfile?: undefined })
+  | { needsProfile: true; signupToken: string; email: string; firstName: string; lastName: string };
+
+export async function googleSignIn(idToken: string) {
+  const result = await api.post<GoogleResult>('/auth/google', { idToken, rememberDevice: true, deviceLabel: deviceLabel() });
+  if (!result.needsProfile) { setToken(result.token); rememberSignIn(result, true); }
+  return result;
+}
+
+export async function googleSendPhoneCode(signupToken: string, phone: string) {
+  return api.post<{ sent: boolean; channel?: CodeChannel; phone: string }>('/auth/google/phone', { signupToken, phone });
+}
+
+export async function googleComplete(data: { signupToken: string; phone: string; code: string; confirmedAdult: boolean; marketingConsent: boolean }) {
+  const result = await api.post<AuthResponse & { deviceToken?: string }>('/auth/google/complete', { ...data, deviceLabel: deviceLabel() });
+  setToken(result.token);
+  rememberSignIn(result, true);
+  return result;
 }

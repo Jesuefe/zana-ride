@@ -22,7 +22,22 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// Only a rejected session token (not a business error such as a wrong password or code) means the
+// person is signed out. Before signing out, a remembered device quietly signs back in once.
+const SESSION_ERRORS = ['Unauthorized', 'ACCOUNT_NOT_ACTIVE'];
+let silentLogin: Promise<boolean> | null = null;
+async function trySilentRelogin(): Promise<boolean> {
+  if (!silentLogin) {
+    silentLogin = import('./trustedDevice')
+      .then(m => m.tryRememberedLogin())
+      .then(r => !!r)
+      .catch(() => false)
+      .finally(() => { setTimeout(() => { silentLogin = null; }, 3000); });
+  }
+  return silentLogin;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -33,10 +48,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
 
   if (!res.ok) {
-    if (res.status === 401 && typeof window !== 'undefined') {
-      clearToken();
-      if (!window.location.pathname.startsWith('/login')) {
-        window.location.assign('/login');
+    if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/')) {
+      let msg = '';
+      try { msg = String((await res.clone().json())?.message ?? ''); } catch { /* not JSON */ }
+      if (SESSION_ERRORS.includes(msg)) {
+        if (!retried && await trySilentRelogin()) return request<T>(path, options, true);
+        clearToken();
+        if (!window.location.pathname.startsWith('/login')) window.location.replace('/login');
       }
     }
     let message = res.statusText;

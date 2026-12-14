@@ -66,7 +66,7 @@ export default function LoginPage() {
 
         <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-gray-600">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4" />
-          {dt('Remember this device for 30 days')}
+          {dt('Keep me signed in on this device')}
         </label>
 
         {error && <p className="text-xs text-zana-error mt-3">{error}</p>}
@@ -80,12 +80,6 @@ export default function LoginPage() {
         </button>
 
         <div className="flex flex-col items-center gap-1 mt-3">
-          <button
-            onClick={() => router.push('/login-code')}
-            className="text-sm font-bold text-zana-primary py-1.5"
-          >
-            {dt('Sign in with a code instead')}
-          </button>
           <button
             onClick={() => router.push('/forgot-password')}
             className="text-sm text-gray-500 py-1"

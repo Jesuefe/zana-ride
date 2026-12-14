@@ -102,7 +102,7 @@ export default function LoginPage() { const {t}=useLang();
 
           <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-gray-600">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4" />
-            Remember this device for 30 days
+            Keep me signed in on this device
           </label>
 
           {error && (

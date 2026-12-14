@@ -26,16 +26,6 @@ export async function login(identifier: string, password: string, rememberDevice
   return result;
 }
 
-export async function requestOtp(phone: string) {
-  return api.post<{ sent: boolean }>('/auth/request-otp', { phone });
-}
-
-export async function verifyOtp(phone: string, code: string) {
-  const result = await api.post<{ token: string; user: ApiUser }>('/auth/verify-otp', { phone, code });
-  setToken(result.token);
-  return result;
-}
-
 export async function fetchMyMerchant() {
   return api.get<MerchantProfile>('/merchant/me');
 }

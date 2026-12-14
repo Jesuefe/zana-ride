@@ -13,7 +13,7 @@ import RealtimeNotificationAlert from './RealtimeNotificationAlert';
 // makes no sense on these, and showing it implies the app is usable.
 const PRE_LOGIN = [
   '/login', '/signup', '/verify', '/onboarding',
-  '/login-code', '/forgot-password',
+  '/forgot-password',
 ];
 
 export default function DriverShell({ children }: { children: React.ReactNode }) {
