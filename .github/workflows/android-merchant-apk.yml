@@ -73,7 +73,7 @@ jobs:
           p = sys.argv[1]
           s = open(p).read()
           i = s.rindex("}")
-          s = s[:i] + "\n    @Override\n    protected void onResume() {\n        super.onResume();\n        ZanaMessagingService.clearOrderAlerts(this);\n    }\n}\n"
+          s = s[:i] + "\n    @Override\n    public void onResume() {\n        super.onResume();\n        ZanaMessagingService.clearOrderAlerts(this);\n    }\n}\n"
           open(p, "w").write(s)
           PY
 
