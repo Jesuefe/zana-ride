@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pause, RefreshCw, Download } from 'lucide-react';
 import AdminShell from '../../../components/AdminShell';
-import { getMerchants, approveMerchant, suspendMerchant, setMerchantFeatured, verifyMerchantLocation, unverifyMerchantLocation, setMerchantType } from '../../../lib/api/admin';
+import LocationReview from '../../../components/LocationReview';
+import { getMerchants, approveMerchant, suspendMerchant, setMerchantFeatured, unverifyMerchantLocation, setMerchantType } from '../../../lib/api/admin';
 
 export default function MerchantsPage() {
   const router = useRouter();
@@ -12,6 +13,7 @@ export default function MerchantsPage() {
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const [reviewing, setReviewing] = useState<any>(null);
 
   const load = async () => {
     setLoading(true);
@@ -55,6 +57,10 @@ export default function MerchantsPage() {
   return (
     <AdminShell>
       <div className="relative">
+        {reviewing && (
+          <LocationReview shop={reviewing} onClose={() => { setReviewing(null); void load(); }}
+            onDone={message => { setReviewing(null); setToast(message); setTimeout(() => setToast(''), 5000); void load(); }} />
+        )}
         {/* Toast */}
         {toast && (
           <div className="fixed top-4 right-4 z-50 bg-gray-900 text-white text-sm font-semibold px-4 py-3 rounded-xl shadow-lg">
@@ -138,7 +144,7 @@ export default function MerchantsPage() {
                       {m.branch ? ` · ${m.branch}` : ''}
                     </p>
                     <p className="text-xs mt-0.5 text-gray-400">
-                      {m.businessLat != null ? `📍 ${Number(m.businessLat).toFixed(5)}, ${Number(m.businessLng).toFixed(5)}` : '📍 No location set'} · {m.locationStatus === 'VERIFIED' ? 'verified' : m.locationStatus === 'PENDING_VERIFICATION' ? 'waiting for verification' : 'not set'}
+                      {m.businessLat != null ? `📍 ${Number(m.businessLat).toFixed(5)}, ${Number(m.businessLng).toFixed(5)}` : '📍 No location set'} · {m.locationStatus === 'VERIFIED' ? 'verified' : m.locationStatus === 'PENDING_VERIFICATION' ? 'waiting for verification' : m.locationStatus === 'REJECTED' ? `rejected: ${m.locationRejectionReason ?? ''}` : 'not set'}
                     </p>
                   </div>
 
@@ -165,7 +171,7 @@ export default function MerchantsPage() {
                     )}
                     {m.status === 'APPROVED' && m.businessLat != null && m.locationStatus !== 'VERIFIED' && (
                       <button
-                        onClick={() => act(m.id, () => verifyMerchantLocation(m.id), `${m.businessName} location verified`)}
+                        onClick={() => setReviewing(m)}
                         disabled={acting === m.id}
                         className="rounded-xl bg-zana-primary px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
                       >

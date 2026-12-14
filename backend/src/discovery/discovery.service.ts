@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { EmailService } from '../email/email.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { bikeFareForDistance } from '../common/delivery-fee';
 import {
@@ -20,7 +21,7 @@ type Outlet = { merchantId: string; outletId: string | null; outletName: string 
 
 @Injectable()
 export class DiscoveryService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private email: EmailService) {}
 
   // Distance always comes from the customer's real coordinates and a VERIFIED
   // outlet. Merchants/branches without verified coordinates never appear.
@@ -140,6 +141,7 @@ export class DiscoveryService {
         businessLat: lat, businessLng: lng,
         ...(address !== undefined ? { businessAddress: address } : {}),
         locationStatus: 'VERIFIED', locationVerifiedAt: new Date(), locationVerifiedById: adminId,
+        locationRejectionReason: null,
       },
     });
     await this.audit(adminId, 'MERCHANT_LOCATION_SET', merchantId, {
@@ -148,18 +150,59 @@ export class DiscoveryService {
     return updated;
   }
 
-  // Verify the coordinates the merchant submitted themselves.
-  async verifyMerchantLocation(adminId: string, merchantId: string) {
-    const m = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
+  // Loads the merchant for a location decision. `seen` is the pin the admin
+  // actually looked at: if the merchant moved it meanwhile, nothing is decided.
+  private async locationUnderReview(merchantId: string, seen?: { lat?: number; lng?: number }) {
+    const m = await this.prisma.merchant.findUnique({
+      where: { id: merchantId },
+      include: { user: { select: { email: true, firstName: true } } },
+    });
     if (!m) throw new NotFoundException('MERCHANT_NOT_FOUND');
     if (m.businessLat == null || m.businessLng == null) throw new BadRequestException('NO_COORDINATES_TO_VERIFY');
+    if (seen?.lat != null && seen?.lng != null && (Math.abs(seen.lat - m.businessLat) > 1e-6 || Math.abs(seen.lng - m.businessLng) > 1e-6)) {
+      throw new ConflictException('The merchant changed the pin. Refresh and check the new location.');
+    }
+    return m;
+  }
+
+  // The decision is saved first; a mail problem must not undo it, so the
+  // admin is told whether the message went out.
+  private async mailDecision(m: any, reason: string | null): Promise<boolean> {
+    if (!m.user?.email) return false;
+    try {
+      return await this.email.sendLocationDecision(m.user.email, {
+        firstName: m.user.firstName, businessName: m.businessName,
+        lat: m.businessLat, lng: m.businessLng, rejectionReason: reason,
+      });
+    } catch { return false; }
+  }
+
+  // Verify the coordinates the merchant submitted themselves.
+  async verifyMerchantLocation(adminId: string, merchantId: string, seen?: { lat?: number; lng?: number }) {
+    const m = await this.locationUnderReview(merchantId, seen);
     this.checkPoint(m.businessLat, m.businessLng);
     const updated = await this.prisma.merchant.update({
       where: { id: merchantId },
-      data: { locationStatus: 'VERIFIED', locationVerifiedAt: new Date(), locationVerifiedById: adminId },
+      data: { locationStatus: 'VERIFIED', locationVerifiedAt: new Date(), locationVerifiedById: adminId, locationRejectionReason: null },
     });
     await this.audit(adminId, 'MERCHANT_LOCATION_VERIFIED', merchantId, { lat: m.businessLat, lng: m.businessLng });
-    return updated;
+    // Pressing accept twice must not mail the merchant twice.
+    const emailSent = m.locationStatus === 'VERIFIED' ? false : await this.mailDecision(m, null);
+    return { ...updated, emailSent };
+  }
+
+  async rejectMerchantLocation(adminId: string, merchantId: string, reason: string, seen?: { lat?: number; lng?: number }) {
+    const clean = String(reason ?? '').trim();
+    if (clean.length < 5) throw new BadRequestException('Write the reason for rejection (at least 5 characters).');
+    if (clean.length > 500) throw new BadRequestException('Keep the reason under 500 characters.');
+    const m = await this.locationUnderReview(merchantId, seen);
+    const updated = await this.prisma.merchant.update({
+      where: { id: merchantId },
+      data: { locationStatus: 'REJECTED', locationVerifiedAt: null, locationVerifiedById: null, locationRejectionReason: clean },
+    });
+    await this.audit(adminId, 'MERCHANT_LOCATION_REJECTED', merchantId, { lat: m.businessLat, lng: m.businessLng, reason: clean });
+    const emailSent = await this.mailDecision(m, clean);
+    return { ...updated, emailSent };
   }
 
   async unverifyMerchantLocation(adminId: string, merchantId: string) {
@@ -167,7 +210,7 @@ export class DiscoveryService {
     if (!m) throw new NotFoundException('MERCHANT_NOT_FOUND');
     const updated = await this.prisma.merchant.update({
       where: { id: merchantId },
-      data: { locationStatus: m.businessLat != null ? 'PENDING_VERIFICATION' : 'UNSET', locationVerifiedAt: null, locationVerifiedById: null },
+      data: { locationStatus: m.businessLat != null ? 'PENDING_VERIFICATION' : 'UNSET', locationVerifiedAt: null, locationVerifiedById: null, locationRejectionReason: null },
     });
     await this.audit(adminId, 'MERCHANT_LOCATION_UNVERIFIED', merchantId, {});
     return updated;

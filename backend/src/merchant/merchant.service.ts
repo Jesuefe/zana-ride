@@ -158,6 +158,7 @@ export class MerchantService {
       data: {
         businessLat: lat, businessLng: lng, businessAddress: address,
         locationStatus: 'PENDING_VERIFICATION', locationVerifiedAt: null, locationVerifiedById: null,
+        locationRejectionReason: null,
       },
     });
   }

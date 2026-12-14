@@ -13,7 +13,8 @@ export type MerchantProfile = {
   promoExempt?: boolean;
   isOpen?: boolean;
   openingHours?: Record<string, { open: string; close: string } | null> | null;
-  locationStatus?: 'UNSET' | 'PENDING_VERIFICATION' | 'VERIFIED';
+  locationStatus?: 'UNSET' | 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED';
+  locationRejectionReason?: string | null;
   featured?: boolean;
 };
 

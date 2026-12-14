@@ -42,8 +42,13 @@ export class AdminDiscoveryController {
   }
 
   @Patch(':id/location/verify')
-  verify(@CurrentUser() admin: JwtPayload, @Param('id') id: string) {
-    return this.discovery.verifyMerchantLocation(admin.sub, id);
+  verify(@CurrentUser() admin: JwtPayload, @Param('id') id: string, @Body() body?: { lat?: number; lng?: number }) {
+    return this.discovery.verifyMerchantLocation(admin.sub, id, body);
+  }
+
+  @Patch(':id/location/reject')
+  reject(@CurrentUser() admin: JwtPayload, @Param('id') id: string, @Body() body: { reason: string; lat?: number; lng?: number }) {
+    return this.discovery.rejectMerchantLocation(admin.sub, id, body?.reason, body);
   }
 
   @Patch(':id/location/unverify')
