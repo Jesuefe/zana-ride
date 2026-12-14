@@ -64,7 +64,38 @@ export class PackagingService {
   }
 
   async saveRule(userId: string, body: any) {
-    const m = await this.merchantOf(userId);
+    return this.saveRuleFor(await this.merchantOf(userId), body);
+  }
+
+  // ── Admin assigning containers for a merchant ───────────────────────────
+  private async merchantById(id: string) {
+    const m = await this.prisma.merchant.findUnique({ where: { id }, select: { id: true, merchantType: true } });
+    if (!m) throw new NotFoundException('MERCHANT_NOT_FOUND');
+    return m;
+  }
+
+  async adminRules(merchantId: string) {
+    const m = await this.merchantById(merchantId);
+    const [rules, catalog] = await Promise.all([
+      this.prisma.packagingRule.findMany({ where: { merchantId: m.id }, include: { packagingProduct: true }, orderBy: { createdAt: 'asc' } }),
+      m.merchantType === 'RESTAURANT'
+        ? this.prisma.packagingProduct.findMany({ where: { active: true, restaurantEligible: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }], select: { id: true, name: true, unitPrice: true } })
+        : Promise.resolve([]),
+    ]);
+    return { merchantType: m.merchantType, rules, catalog };
+  }
+
+  async adminSaveRule(merchantId: string, body: any) {
+    return this.saveRuleFor(await this.merchantById(merchantId), body);
+  }
+
+  async adminDeleteRule(merchantId: string, id: string) {
+    const r = await this.prisma.packagingRule.deleteMany({ where: { id, merchantId } });
+    if (!r.count) throw new NotFoundException('RULE_NOT_FOUND');
+    return { ok: true };
+  }
+
+  private async saveRuleFor(m: { id: string; merchantType: string }, body: any) {
     const scope = body?.scope === 'ORDER' ? 'ORDER' : body?.scope === 'ITEM' ? 'ITEM' : null;
     if (!scope) throw new BadRequestException('INVALID_SCOPE');
     const quantityPer = int(body.quantityPer ?? 1, 'quantity', 1);
@@ -89,6 +120,12 @@ export class PackagingService {
       if (!own) throw new NotFoundException('RULE_NOT_FOUND');
       return this.prisma.packagingRule.update({ where: { id: own.id }, data });
     }
+    // Adding the same container twice would bill the customer twice, so update the one there.
+    const same = await this.prisma.packagingRule.findFirst({
+      where: { merchantId: m.id, scope, productId: data.productId, packagingProductId: data.packagingProductId, customName: data.customName },
+      select: { id: true },
+    });
+    if (same) return this.prisma.packagingRule.update({ where: { id: same.id }, data });
     return this.prisma.packagingRule.create({ data });
   }
 

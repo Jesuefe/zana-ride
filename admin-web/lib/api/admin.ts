@@ -332,3 +332,7 @@ export const adminNudgeOrder = (id: string) => api.post<{ pushed: number }>(`/ad
 export type AdminProductInput = { name?: string; description?: string; price?: number; stock?: number; available?: boolean; spiceLevels?: boolean; category?: string; imageBase64?: string };
 export const adminAddProduct = (merchantId: string, body: AdminProductInput) => api.post<any>(`/admin/merchants/${merchantId}/products`, body);
 export const adminEditProduct = (merchantId: string, productId: string, body: AdminProductInput) => api.patch<any>(`/admin/merchants/${merchantId}/products/${productId}`, body);
+export type MerchantContainers = { merchantType: 'RESTAURANT' | 'RETAIL_STORE'; rules: any[]; catalog: { id: string; name: string; unitPrice: number }[] };
+export const getMerchantContainers = (merchantId: string) => api.get<MerchantContainers>(`/admin/packaging/merchants/${merchantId}/rules`);
+export const saveMerchantContainer = (merchantId: string, body: Record<string, unknown>) => api.put(`/admin/packaging/merchants/${merchantId}/rules`, body);
+export const removeMerchantContainer = (merchantId: string, ruleId: string) => api.delete(`/admin/packaging/merchants/${merchantId}/rules/${ruleId}`);

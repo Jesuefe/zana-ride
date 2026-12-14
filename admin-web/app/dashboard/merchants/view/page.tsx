@@ -5,7 +5,8 @@ import { ArrowLeft, Phone, MessageCircle, BellRing, XCircle, Clock, Star, MapPin
 import AdminShell from '../../../../components/AdminShell';
 import ProductUploader from '../../../../components/ProductUploader';
 import ProductEditor from '../../../../components/ProductEditor';
-import { getMerchantWorkspace, adminCancelOrder, adminNudgeOrder, reviewProduct, deleteProduct } from '../../../../lib/api/admin';
+import ProductContainers from '../../../../components/ProductContainers';
+import { getMerchantWorkspace, adminCancelOrder, adminNudgeOrder, reviewProduct, deleteProduct, getMerchantContainers, type MerchantContainers } from '../../../../lib/api/admin';
 
 const rwf = (n: number) => `${Number(n || 0).toLocaleString()} RWF`;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -32,6 +33,11 @@ function Content() {
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<any>(null);
+  const [containers, setContainers] = useState<MerchantContainers | null>(null);
+  const loadContainers = useCallback(async () => {
+    try { setContainers(await getMerchantContainers(id)); } catch { /* the menu still works without it */ }
+  }, [id]);
+  useEffect(() => { loadContainers(); }, [loadContainers]);
 
   const load = useCallback(async () => {
     try { setD(await getMerchantWorkspace(id)); } catch (e: any) { setToast(e?.message ?? 'Could not load merchant.'); }
@@ -132,14 +138,15 @@ function Content() {
 
         {/* Kept mounted so half-typed rows survive switching tabs. */}
         <div className={tab === 'menu' ? '' : 'hidden'}>
-          <ProductUploader merchantId={id} existingNames={d.products.map((p: any) => p.name)} onSaved={load} />
+          <ProductUploader merchantId={id} existingNames={d.products.map((p: any) => p.name)} catalog={containers?.catalog ?? []} onSaved={() => { load(); loadContainers(); }} />
         </div>
         {editing && <ProductEditor merchantId={id} product={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
 
         {tab === 'menu' && (
           <div className="space-y-2">
             {d.products.map((p: any) => (
-              <div key={p.id} className="flex items-center gap-3 rounded-xl bg-white p-3 shadow-sm">
+              <div key={p.id} className="rounded-xl bg-white p-3 shadow-sm">
+              <div className="flex items-center gap-3">
                 {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <div className="h-12 w-12 rounded-lg bg-slate-100" />}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{p.name}{p.spiceLevels ? ' 🌶' : ''}</p>
@@ -151,6 +158,8 @@ function Content() {
                 </>}
                 <button onClick={() => setEditing(p)} className="text-xs font-bold text-slate-600">Edit</button>
                 <button onClick={() => { if (confirm(`Delete ${p.name}?`)) act('d' + p.id, () => deleteProduct(p.id), 'Product deleted.'); }} className="text-xs font-bold text-red-500">Delete</button>
+              </div>
+              {containers && <ProductContainers merchantId={id} productId={p.id} data={containers} onChanged={loadContainers} />}
               </div>
             ))}
             {d.products.length === 0 && <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-400">No products.</p>}
