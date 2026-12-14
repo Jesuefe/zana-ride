@@ -4,15 +4,9 @@ import Link from 'next/link';
 import { ChevronRight, Headphones } from 'lucide-react';
 import { api } from '../lib/api/client';
 import { useLang } from '../lib/LangContext';
+import { lastReply, readSeen } from './supportSeen';
 
-const KEY = 'zana_support_seen';
 type Message = { sender: string; createdAt: string };
-const lastReply = (messages: Message[]) => messages.filter(m => m.sender === 'staff').map(m => m.createdAt).sort().pop() ?? '';
-
-export function markSupportSeen(messages: Message[]) {
-  const at = lastReply(messages);
-  if (at) try { localStorage.setItem(KEY, at); } catch { /* the dot just stays */ }
-}
 
 const TEXT = {
   en: { title: 'Chat with Zana Support', sub: 'Ask us anything about your account', reply: 'New reply from Zana' },
@@ -27,9 +21,7 @@ export default function SupportLink({ className = '' }: { className?: string }) 
   const [unread, setUnread] = useState(false);
   useEffect(() => {
     const check = () => api.get<{ messages: Message[] }[]>('/support/chats').then(chats => {
-      let seen = '';
-      try { seen = localStorage.getItem(KEY) ?? ''; } catch { /* treat as unseen */ }
-      setUnread(lastReply(chats.flatMap(c => c.messages)) > seen);
+      setUnread(lastReply(chats.flatMap(c => c.messages)) > readSeen());
     }).catch(() => {});
     check();
     const t = setInterval(check, 20000);

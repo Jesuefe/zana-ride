@@ -3,6 +3,8 @@ import { JwtAuthGuard, Roles, RolesGuard } from './auth/roles.guard';
 import { CurrentUser } from './auth/current-user.decorator';
 import type { JwtPayload } from './auth/jwt.strategy';
 import { PrismaService } from './prisma/prisma.service';
+import { EmailService } from './email/email.service';
+import { escHtml } from './email/notice-template';
 
 const chatInclude = {
   user: { select: { id: true, firstName: true, lastName: true, phone: true, language: true, createdAt: true, role: true, merchant: { select: { businessName: true } } } },
@@ -10,8 +12,66 @@ const chatInclude = {
   messages: { orderBy: { createdAt: 'desc' as const }, take: 1 },
 };
 
-// Internal notes are for staff: they must never be sent to the person chatting.
-const visibleToUser = { where: { sender: { in: ['customer', 'staff'] } }, orderBy: { createdAt: 'asc' as const } };
+// What the person chatting may see: never internal notes, staff ids or escalation notes.
+const userMessages = {
+  where: { sender: { in: ['customer', 'staff', 'system'] } },
+  orderBy: { createdAt: 'asc' as const },
+  select: { id: true, sender: true, text: true, authorName: true, createdAt: true },
+};
+const userChat = {
+  id: true, status: true, topic: true, contactName: true, createdAt: true,
+  assignedStaff: { select: { firstName: true } },
+  messages: userMessages,
+};
+
+// What a person can report, and how it is filed.
+const TOPICS: Record<string, { label: string; category: string; priority?: string }> = {
+  RIDE: { label: 'Ride problem', category: 'RIDE' },
+  DELIVERY: { label: 'Delivery or order problem', category: 'DELIVERY' },
+  PAYMENT: { label: 'Payment or wallet', category: 'PAYMENT' },
+  PAYOUT: { label: 'Payout or earnings', category: 'PAYMENT' },
+  REFUND: { label: 'Refund', category: 'REFUND' },
+  MENU: { label: 'Menu or products', category: 'MERCHANT' },
+  PACKAGING: { label: 'Packaging', category: 'MERCHANT' },
+  DOCUMENTS: { label: 'Documents or approval', category: 'DRIVER' },
+  ACCOUNT: { label: 'My account', category: 'ACCOUNT' },
+  SAFETY: { label: 'Safety concern', category: 'SAFETY', priority: 'URGENT' },
+  TECHNICAL: { label: 'App not working', category: 'TECHNICAL', priority: 'HIGH' },
+  OTHER: { label: 'Something else', category: 'GENERAL' },
+};
+
+type Intake = { topic?: string; details?: string; reference?: string; name?: string; phone?: string; email?: string };
+
+function readIntake(body: Intake) {
+  const clean = (v: unknown) => String(v ?? '').trim();
+  const topic = TOPICS[clean(body.topic)];
+  const name = clean(body.name), phone = clean(body.phone), email = clean(body.email);
+  const details = clean(body.details), reference = clean(body.reference).slice(0, 80);
+  if (!topic) throw new BadRequestException('Choose what you want to report');
+  if (name.length < 2 || name.length > 80) throw new BadRequestException('Enter your name');
+  if (!/^\+?[0-9 ()-]{7,20}$/.test(phone)) throw new BadRequestException('Enter a phone number we can call');
+  if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Enter a valid email address');
+  if (details.length < 5 || details.length > 3000) throw new BadRequestException('Tell us what happened');
+  return {
+    chat: { topic: topic.label, category: topic.category, priority: topic.priority ?? 'NORMAL', contactName: name, contactPhone: phone, contactEmail: email, lastCustomerMessageAt: new Date() },
+    message: reference ? `${details}\nReference: ${reference}` : details,
+    technical: topic.category === 'TECHNICAL',
+  };
+}
+
+async function staffName(prisma: any, id: string): Promise<string> {
+  const staff = await prisma.user.findUnique({ where: { id }, select: { firstName: true } });
+  return staff?.firstName?.trim() || 'Zana team';
+}
+
+// Tells the tech team by email; the chat is saved whether or not the mail goes out.
+function alertTech(email: EmailService, chat: { contactName: string | null; contactPhone: string | null; contactEmail: string | null; topic: string | null }, problem: string) {
+  const to = process.env.SUPPORT_ESCALATION_EMAIL || 'support@zanaride.rw';
+  const rows = [['Name', chat.contactName], ['Phone', chat.contactPhone], ['Email', chat.contactEmail], ['Topic', chat.topic], ['Problem', problem]];
+  void Promise.resolve(email.send(to, `[Zana support] Technical issue from ${String(chat.contactName ?? 'a user').replace(/[\r\n]+/g, ' ')}`,
+    `<h3>Technical issue</h3>${rows.map(([k, v]) => `<p><b>${k}:</b> ${escHtml(v ?? '-')}</p>`).join('')}<p>Open Admin, Support, Tech tab.</p>`)).catch(() => {});
+}
+
 function isUnread(c: { lastCustomerMessageAt: Date | null; lastStaffReadAt: Date | null; lastStaffMessageAt: Date | null }) {
   const at = c.lastCustomerMessageAt;
   return Boolean(at && (!c.lastStaffReadAt || at > c.lastStaffReadAt) && (!c.lastStaffMessageAt || at > c.lastStaffMessageAt));
@@ -22,28 +82,42 @@ const CHAT_ROLES = ['CUSTOMER', 'MERCHANT', 'DRIVER'];
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('CUSTOMER', 'MERCHANT', 'DRIVER')
 export class CustomerSupportChatsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly email: EmailService) {}
 
+  // Starts a conversation. Contact details and the problem come first, so staff can call back.
   @Post()
-  async openOrCreate(@CurrentUser() user: JwtPayload) {
+  async open(@CurrentUser() user: JwtPayload, @Body() body: Intake = {}) {
     const account = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { id: true, role: true, status: true } });
     if (!account || !CHAT_ROLES.includes(account.role) || account.status !== 'ACTIVE') throw new BadRequestException('An active account is required');
-    const existing = await this.prisma.supportChat.findFirst({ where: { userId: user.sub, status: { in: ['open', 'assigned'] } }, include: { messages: visibleToUser }, orderBy: { createdAt: 'desc' } });
-    if (existing) return existing;
-    const category = account.role === 'CUSTOMER' ? 'GENERAL' : account.role;
-    return this.prisma.supportChat.create({ data: { userId: user.sub, category }, include: { messages: true } });
+    const existing = await this.prisma.supportChat.findFirst({ where: { userId: user.sub, status: { in: ['open', 'assigned'] } }, select: userChat, orderBy: { createdAt: 'desc' } });
+    if (existing?.contactName) return existing;
+    const intake = readIntake(body);
+    const data = { ...intake.chat, ...(intake.technical ? { escalatedAt: new Date(), escalatedByName: 'Automatic' } : {}) };
+    const first = { sender: 'customer', text: intake.message };
+    const chat = existing
+      ? await this.prisma.supportChat.update({ where: { id: existing.id }, data: { ...data, messages: { create: first } }, select: userChat })
+      : await this.prisma.supportChat.create({ data: { ...data, userId: user.sub, messages: { create: first } }, select: userChat });
+    if (intake.technical) alertTech(this.email, intake.chat, intake.message);
+    return chat;
   }
 
   @Get()
   async mine(@CurrentUser() user: JwtPayload) {
-    return this.prisma.supportChat.findMany({ where: { userId: user.sub }, include: { messages: visibleToUser }, orderBy: { createdAt: 'desc' }, take: 20 });
+    return this.prisma.supportChat.findMany({ where: { userId: user.sub }, select: userChat, orderBy: { createdAt: 'desc' }, take: 20 });
+  }
+
+  @Get(':id')
+  async one(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    const chat = await this.prisma.supportChat.findFirst({ where: { id, userId: user.sub }, select: userChat });
+    if (!chat) throw new NotFoundException('Support chat not found');
+    return chat;
   }
 
   @Get(':id/messages')
   async messages(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     const chat = await this.prisma.supportChat.findFirst({ where: { id, userId: user.sub } });
     if (!chat) throw new NotFoundException('Support chat not found');
-    return this.prisma.supportMessage.findMany({ where: { chatId: id, sender: { in: ['customer', 'staff'] } }, orderBy: { createdAt: 'asc' } });
+    return this.prisma.supportMessage.findMany({ ...userMessages, where: { chatId: id, ...userMessages.where } });
   }
 
   @Post(':id/messages')
@@ -54,7 +128,7 @@ export class CustomerSupportChatsController {
     if (!chat) throw new NotFoundException('Support chat not found');
     return this.prisma.$transaction(async tx => {
       await tx.supportChat.update({ where: { id }, data: { lastCustomerMessageAt: new Date(), ...(chat.status === 'completed' ? { status: 'open', closedAt: null, resolvedAt: null } : {}) } });
-      return tx.supportMessage.create({ data: { chatId: id, sender: 'customer', text } });
+      return tx.supportMessage.create({ data: { chatId: id, sender: 'customer', text }, select: userMessages.select });
     });
   }
 }
@@ -63,7 +137,7 @@ export class CustomerSupportChatsController {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN', 'STAFF')
 export class AdminSupportChatsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly email: EmailService) {}
 
   @Get()
   async list(@CurrentUser() user: JwtPayload, @Query('tab') tab = 'open', @Query('search') search = '', @Query('priority') priority = '', @Query('category') category = '') {
@@ -71,6 +145,7 @@ export class AdminSupportChatsController {
     const where: any = { messages: { some: {} } };
     if (tab === 'mine') { where.assignedStaffId = user.sub; where.status = { in: ['open', 'assigned'] }; }
     else if (tab === 'completed') where.status = 'completed';
+    else if (tab === 'tech') { where.escalatedAt = { not: null }; where.status = { in: ['open', 'assigned'] }; }
     else where.status = { in: ['open', 'assigned'] };
     if (['LOW', 'NORMAL', 'HIGH', 'URGENT'].includes(priority.toUpperCase())) where.priority = priority.toUpperCase();
     if (category.trim() && /^[A-Z_]{2,40}$/.test(category.toUpperCase())) where.category = category.toUpperCase();
@@ -108,14 +183,17 @@ export class AdminSupportChatsController {
     const text = String(body?.text ?? '').trim();
     const sender = body?.sender === 'note' ? 'note' : 'staff';
     if (!text || text.length > 4000) throw new BadRequestException('Message must contain 1–4000 characters');
-    const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true, status: true, firstResponseAt: true } });
+    const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true, status: true, firstResponseAt: true, assignedStaffId: true } });
     if (!chat) throw new NotFoundException('Support chat not found');
+    const authorName = await staffName(this.prisma, user.sub);
     return this.prisma.$transaction(async tx => {
+      // The person is told whenever someone new picks up their conversation.
+      if (sender === 'staff' && chat.assignedStaffId !== user.sub) await tx.supportMessage.create({ data: { chatId: id, sender: 'system', text: 'ASSIGNED', authorId: user.sub, authorName } });
       await tx.supportChat.update({ where: { id }, data: {
         ...(sender === 'staff' && chat.status === 'completed' ? { status: 'assigned', closedAt: null, resolvedAt: null } : {}),
         ...(sender === 'staff' ? { assignedStaffId: user.sub, status: 'assigned', lastStaffMessageAt: new Date(), ...(chat.firstResponseAt ? {} : { firstResponseAt: new Date() }) } : {}),
       } });
-      return tx.supportMessage.create({ data: { chatId: id, sender, text } });
+      return tx.supportMessage.create({ data: { chatId: id, sender, text, authorId: user.sub, authorName } });
     });
   }
 
@@ -139,7 +217,7 @@ export class AdminSupportChatsController {
     }
     if (body.category !== undefined) {
       const value = body.category.toUpperCase();
-      if (!['GENERAL','PAYMENT','RIDE','DELIVERY','DRIVER','MERCHANT','ACCOUNT','SAFETY','REFUND'].includes(value)) throw new BadRequestException('Invalid category');
+      if (!['GENERAL','PAYMENT','RIDE','DELIVERY','DRIVER','MERCHANT','ACCOUNT','SAFETY','REFUND','TECHNICAL'].includes(value)) throw new BadRequestException('Invalid category');
       data.category = value;
     }
     if (!Object.keys(data).length) throw new BadRequestException('Priority or category is required');
@@ -150,9 +228,34 @@ export class AdminSupportChatsController {
 
   @Patch(':id/assign')
   async assign(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true, status: true } });
+    const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true, status: true, assignedStaffId: true } });
     if (!chat) throw new NotFoundException('Support chat not found');
+    if (chat.assignedStaffId !== user.sub) {
+      const authorName = await staffName(this.prisma, user.sub);
+      await this.prisma.supportMessage.create({ data: { chatId: id, sender: 'system', text: 'ASSIGNED', authorId: user.sub, authorName } });
+    }
     return this.prisma.supportChat.update({ where: { id }, data: { assignedStaffId: user.sub, status: 'assigned', closedAt: null, resolvedAt: null }, include: chatInclude });
+  }
+
+  // Hands a technical problem to the tech queue: it waits there for someone to take it.
+  @Patch(':id/escalate')
+  async escalate(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { note?: string }) {
+    const note = String(body?.note ?? '').trim();
+    if (note.length < 3 || note.length > 1000) throw new BadRequestException('Say what the technical problem is');
+    const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true, escalatedAt: true } });
+    if (!chat) throw new NotFoundException('Support chat not found');
+    if (chat.escalatedAt) throw new BadRequestException('This conversation is already escalated');
+    const authorName = await staffName(this.prisma, user.sub);
+    const updated = await this.prisma.supportChat.update({ where: { id }, data: {
+      escalatedAt: new Date(), escalatedByName: authorName, escalationNote: note,
+      category: 'TECHNICAL', priority: 'HIGH', status: 'open', assignedStaffId: null, closedAt: null, resolvedAt: null,
+      messages: { create: [
+        { sender: 'note', text: `Escalated to tech: ${note}`, authorId: user.sub, authorName },
+        { sender: 'system', text: 'ESCALATED', authorId: user.sub, authorName },
+      ] },
+    }, include: chatInclude });
+    alertTech(this.email, updated, note);
+    return updated;
   }
 
   @Patch(':id/complete')
