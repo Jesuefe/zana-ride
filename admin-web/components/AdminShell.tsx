@@ -37,7 +37,6 @@ const SENIOR_NAV = [
   { label: 'Support', href: '/dashboard/support', icon: MessageCircle, group: 'Operations' },
   { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
-  { label: 'Products', href: '/dashboard/products', icon: Package, group: 'Commerce' },
   { label: 'Promo Codes', href: '/dashboard/promotions', icon: Tag, group: 'Commerce' },
   { label: 'Combo Promotions', href: '/dashboard/merchant-promotions', icon: Tag, group: 'Commerce' },
   { label: 'Markets', href: '/dashboard/markets', icon: MapPin, group: 'Commerce' },

@@ -1,3 +1,4 @@
+import { isOpenNow } from './open-hours';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../deliveries/storage.service';
@@ -246,4 +247,40 @@ export class MerchantService {
     return this.prisma.merchant.update({ where: { id: merchant.id }, data: patch });
   }
 
+
+  /** Everything an admin needs about one merchant, in one call. */
+  async adminWorkspace(merchantId: string) {
+    const m: any = await this.prisma.merchant.findUnique({
+      where: { id: merchantId },
+      include: { user: { select: { firstName: true, lastName: true, phone: true, email: true, wallet: { select: { balance: true } } } } },
+    });
+    if (!m) throw new NotFoundException('Merchant not found');
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [products, orders, rating, byStatus, delivered] = await Promise.all([
+      this.prisma.product.findMany({ where: { merchantId }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.order.findMany({
+        where: { merchantId }, orderBy: { createdAt: 'desc' }, take: 60,
+        include: { customer: { select: { firstName: true, lastName: true, phone: true } }, items: { include: { product: { select: { name: true } } } } },
+      }),
+      this.prisma.review.aggregate({ where: { merchantId, target: 'MERCHANT' as any }, _avg: { rating: true }, _count: { rating: true } }),
+      this.prisma.order.groupBy({ by: ['status'], where: { merchantId, createdAt: { gte: since } }, _count: true }),
+      this.prisma.order.aggregate({ where: { merchantId, status: 'DELIVERED', createdAt: { gte: since } }, _sum: { total: true, deliveryFee: true } }),
+    ]);
+    return {
+      merchant: {
+        id: m.id, businessName: m.businessName, branch: m.branch, status: m.status, category: m.category, merchantType: m.merchantType,
+        isOpen: m.isOpen, isOpenNow: isOpenNow(m), openingHours: m.openingHours, prepMinutes: m.prepMinutes, deliveryMinutes: m.deliveryMinutes,
+        businessAddress: m.businessAddress, businessLat: m.businessLat, businessLng: m.businessLng, locationStatus: m.locationStatus,
+        featured: m.featured, logoUrl: m.logoUrl, coverUrl: m.coverUrl, whatsappPhone: m.whatsappPhone,
+        owner: { name: [m.user?.firstName, m.user?.lastName].filter(Boolean).join(' '), phone: m.user?.phone, email: m.user?.email },
+        walletBalance: m.user?.wallet?.balance ?? 0,
+      },
+      rating: { average: rating._avg.rating, count: rating._count.rating },
+      stats30d: {
+        byStatus: Object.fromEntries(byStatus.map(r => [r.status, r._count])),
+        revenue: Math.max(0, (delivered._sum.total ?? 0) - (delivered._sum.deliveryFee ?? 0)),
+      },
+      products, orders,
+    };
+  }
 }

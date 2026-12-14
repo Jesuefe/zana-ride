@@ -323,3 +323,8 @@ export const decidePackagingRequest = (id: string, approve: boolean, adminNote?:
 export const fulfilPackagingRequest = (id: string) => api.post(`/admin/packaging/requests/${id}/fulfil`, {});
 export const setMerchantType = (id: string, merchantType: 'RESTAURANT' | 'RETAIL_STORE') => api.patch(`/admin/packaging/merchants/${id}/type`, { merchantType });
 export const getPackagingReport = (from?: string, to?: string) => api.get<any>(`/admin/packaging/report?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`);
+
+// ── Merchant workspace ──────────────────────────────────────────────────────
+export const getMerchantWorkspace = (id: string) => api.get<any>(`/admin/merchants/${id}/workspace`);
+export const adminCancelOrder = (id: string, reason: string) => api.post(`/admin/orders/${id}/cancel`, { reason });
+export const adminNudgeOrder = (id: string) => api.post<{ pushed: number }>(`/admin/orders/${id}/nudge`, {});
