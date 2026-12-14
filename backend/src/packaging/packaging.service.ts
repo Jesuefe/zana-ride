@@ -16,9 +16,12 @@ export class PackagingService {
 
   private async storeImage(b: any): Promise<string | undefined> {
     if (!b?.imageBase64) return undefined;
-    const url = await this.storage.uploadImage(String(b.imageBase64), 'packaging');
-    if (!url) throw new BadRequestException('IMAGE_UPLOAD_UNAVAILABLE');
-    return url;
+    const data = String(b.imageBase64);
+    const url = await this.storage.uploadImage(data, 'packaging');
+    if (url) return url;
+    // No CDN storage configured: keep a small thumbnail inline. The catalog is tiny, so this is fine.
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(data) || data.length > 120_000) throw new BadRequestException('IMAGE_TOO_LARGE');
+    return data;
   }
 
   private async merchantOf(userId: string) {
