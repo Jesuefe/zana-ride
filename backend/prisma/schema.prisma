@@ -1531,6 +1531,7 @@ model PaymentProviderConfig {
   configured            Boolean  @default(false)
   lastTestedAt          DateTime?
   lastTestStatus        String?
+  credentialsRotatedAt  DateTime?
   updatedBy             String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
