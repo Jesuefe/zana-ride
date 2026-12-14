@@ -11,7 +11,7 @@ function setup(existing: any = null) {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
   };
-  return { prisma, svc: new PackagingService(prisma, {} as any) };
+  return { prisma, svc: new PackagingService(prisma, {} as any, {} as any) };
 }
 
 describe('admin container assignment', () => {

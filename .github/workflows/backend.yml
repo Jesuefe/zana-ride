@@ -34,5 +34,7 @@ jobs:
       - run: npx prisma validate
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zana_test
+      # The server type-checks tests before deploying; jest alone does not.
+      - run: npx tsc --noEmit -p tsconfig.json
       - run: npm test -- --runInBand
       - run: npm run build
