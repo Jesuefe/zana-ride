@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ShoppingCart, Plus, Minus, MapPin, Loader2, Store, Package, Search, Star, Clock3, Tag } from 'lucide-react';
-import { fetchMarketplaceWithLocation, placeOrder, validateOrderPromo, quotePackaging, PackagingQuote, MarketplaceMerchant, MarketplaceProduct, CartItem } from '../../../lib/api/marketplace';
+import { fetchMarketplaceWithLocation, placeOrder, validateOrderPromo, quotePackaging, SPICE_LEVELS, SpiceLevel, PackagingQuote, MarketplaceMerchant, MarketplaceProduct, CartItem } from '../../../lib/api/marketplace';
 import { getLivePosition, LOCATION_ERROR_MESSAGE, type Coords } from '../../../lib/location';
 import { reverseGeocode } from '../../../lib/geocode';
 import OrderRecipient, { OrderRecipient as OrderRecipientValue } from '../../../components/OrderRecipient';
@@ -108,9 +108,11 @@ function StoreContent() {
     setCart(prev => {
       const idx = prev.findIndex(i => i.product.id === product.id);
       if (idx >= 0) return prev.map((i, n) => n === idx ? { ...i, quantity: i.quantity + 1 } : i);
-      return [...prev, { product, quantity: 1, merchantId: merchant!.id }];
+      return [...prev, { product, quantity: 1, merchantId: merchant!.id, spice: product.spiceLevels ? 'MEDIUM' as SpiceLevel : undefined }];
     });
   };
+
+  const setSpice = (productId: string, spice: SpiceLevel) => setCart(prev => prev.map(i => i.product.id === productId ? { ...i, spice } : i));
 
   const addComboToCart = (promotion: NonNullable<MarketplaceMerchant['promotions']>[number]) => {
     setPromoDiscount(0); setPromoMessage('');
@@ -119,7 +121,7 @@ function StoreContent() {
       for (const item of promotion.items) {
         const index = next.findIndex(i => i.product.id === item.product.id);
         if (index >= 0) next[index] = { ...next[index], quantity: 1 };
-        else next.push({ product: item.product, quantity: 1, merchantId: merchant!.id });
+        else next.push({ product: item.product, quantity: 1, merchantId: merchant!.id, spice: item.product.spiceLevels ? 'MEDIUM' as SpiceLevel : undefined });
       }
       return next;
     });
@@ -162,7 +164,7 @@ function StoreContent() {
       const order = await placeOrder({
         merchantId: merchant.id,
         promotionId: promotionValid ? selectedPromotionId ?? undefined : undefined,
-        items: cart.map(i => ({ productId: i.product.id, quantity: i.quantity })),
+        items: cart.map(i => ({ productId: i.product.id, quantity: i.quantity, spiceLevel: i.spice })),
         dropoffLat: recipient.lat,
         dropoffLng: recipient.lng,
         dropoffAddress: recipient.address || 'Current location',
@@ -393,7 +395,8 @@ function StoreContent() {
 
             <div className="space-y-2 my-4">
               {cart.map(i => (
-                <div key={i.product.id} className="flex items-center gap-3 rounded-xl border border-gray-100 p-2.5">
+                <div key={i.product.id} className="rounded-xl border border-gray-100 p-2.5">
+                <div className="flex items-center gap-3">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-gray-800 truncate">{i.product.name}</p>
                     <p className="text-xs text-gray-400">{(i.product.price * i.quantity).toLocaleString()} RWF</p>
@@ -407,6 +410,18 @@ function StoreContent() {
                       <Plus size={14} className="text-white" />
                     </button>
                   </div>
+                </div>
+                {i.product.spiceLevels && (
+                  <div className="mt-2">
+                    <p className="mb-1 text-[11px] font-bold text-gray-500">🌶 {t('Spice level')}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SPICE_LEVELS.map(l => (
+                        <button type="button" key={l.id} onClick={() => setSpice(i.product.id, l.id)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold ${i.spice === l.id ? 'bg-zana-primary text-white' : 'bg-gray-100 text-gray-600'}`}>{t(l.label)}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 </div>
               ))}
               {promoSavings > 0 && <div className="flex justify-between text-xs font-bold text-emerald-700"><span>Combo promotion savings</span><span>−{promoSavings.toLocaleString()} RWF</span></div>}

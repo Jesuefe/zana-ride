@@ -56,7 +56,7 @@ export class MerchantController {
   @Post('products')
   async createProduct(
     @CurrentUser() user: JwtPayload,
-    @Body() body: { name: string; description?: string; price: number; category: MerchantCategory; imageUrl?: string; imageBase64?: string; stock?: number },
+    @Body() body: { name: string; description?: string; price: number; category: MerchantCategory; imageUrl?: string; imageBase64?: string; stock?: number; spiceLevels?: boolean },
   ) {
     const merchant = await this.merchantService.findByUserId(user.sub);
     return this.merchantService.createProduct(merchant.id, body);
