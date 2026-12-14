@@ -11,11 +11,11 @@ on:
       versionName:
         description: "Merchant app version"
         required: true
-        default: "1.0.2"
+        default: "1.0.3"
       versionCode:
         description: "Android version code"
         required: true
-        default: "3"
+        default: "4"
 
 jobs:
   build:
@@ -52,10 +52,19 @@ jobs:
           sed -i 's/rw\.zanaride\.app/rw.zanaride.merchant/g' "$STR"
           sed -i -E 's#(<string name="(app_name|title_activity_main)">)[^<]*#\1Zana Merchant#' "$STR"
           grep -q 'Zana Merchant' "$STR"
-          mkdir -p native/merchant/android/app/src/main/java/rw/zanaride/merchant
-          cp native/merchant/android/app/src/main/java/rw/zanaride/app/MainActivity.java native/merchant/android/app/src/main/java/rw/zanaride/merchant/MainActivity.java
-          sed -i 's/package rw\.zanaride\.app;/package rw.zanaride.merchant;/' native/merchant/android/app/src/main/java/rw/zanaride/merchant/MainActivity.java
-          rm -rf native/merchant/android/app/src/main/java/rw/zanaride/app
+          # Copy every Java class: MainActivity and the manifest refer to the call classes too.
+          SRC=native/merchant/android/app/src/main/java/rw/zanaride/app
+          DST=native/merchant/android/app/src/main/java/rw/zanaride/merchant
+          mkdir -p "$DST"
+          cp "$SRC"/*.java "$DST"/
+          sed -i 's/package rw\.zanaride\.app;/package rw.zanaride.merchant;/' "$DST"/*.java
+          sed -i 's#https://app\.zanaride\.rw#https://merchant.zanaride.rw#' "$DST"/MainActivity.java
+          # Merchants take no voice calls, so never ask for the full-screen call permission.
+          sed -i '/^ *askFullScreenCallPermissionOnce();$/d' "$DST"/MainActivity.java
+          rm -rf "$SRC"
+          # The customer Firebase file has no merchant client and fails the build.
+          GS=native/merchant/android/app/google-services.json
+          if ! grep -q '"rw.zanaride.merchant"' "$GS"; then rm -f "$GS"; fi
 
       - name: Install dependencies
         working-directory: native/merchant
@@ -119,8 +128,8 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > app/zana.jks
           chmod +x gradlew
           ./gradlew clean assembleRelease --no-daemon \
-            -PZANA_VERSION_CODE='${{ inputs.versionCode || '3' }}' \
-            -PZANA_VERSION_NAME='${{ inputs.versionName || '1.0.2' }}' \
+            -PZANA_VERSION_CODE='${{ inputs.versionCode || '4' }}' \
+            -PZANA_VERSION_NAME='${{ inputs.versionName || '1.0.3' }}' \
             -PZANA_KEYSTORE_FILE=zana.jks \
             -PZANA_KEYSTORE_PASSWORD="$STORE_PASSWORD" \
             -PZANA_KEY_ALIAS="$KEY_ALIAS" \
@@ -153,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          cp native/merchant/android/app/build/outputs/apk/release/app-release.apk "out/zana-merchant-${{ inputs.versionName || '1.0.2' }}.apk"
+          cp native/merchant/android/app/build/outputs/apk/release/app-release.apk "out/zana-merchant-${{ inputs.versionName || '1.0.3' }}.apk"
 
       - name: Remove signing key
         if: always()
