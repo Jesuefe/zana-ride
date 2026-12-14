@@ -610,9 +610,10 @@ export class OrdersService {
     });
     await this.promoCodes.cancelReservation(undefined, id).catch(() => {});
     await this.notifyAdmins('order:status', { orderId: id, status: OrderStatus.CANCELLED });
-    if (by === 'MERCHANT') {
-      // Tell the customer straight away, with the reason the shop gave.
-      this.push.sendToUser(order.customerId, { title: 'Your order was declined', body: reason ? `The shop could not take your order: ${reason}. You have been refunded.` : 'The shop could not take your order. You have been refunded.' }, { type: 'ORDER_DECLINED', orderId: id }).catch(() => {});
+    if (by === 'MERCHANT' || by === 'ADMIN') {
+      // Tell the customer straight away, with the reason given.
+      const who = by === 'ADMIN' ? 'Zana cancelled your order' : 'The shop could not take your order';
+      this.push.sendToUser(order.customerId, { title: 'Your order was declined', body: reason ? `${who}: ${reason}. You have been refunded.` : `${who}. You have been refunded.` }, { type: 'ORDER_DECLINED', orderId: id }).catch(() => {});
       this.gateway.sendToUser(order.customerId, 'order:status', { orderId: id, status: 'CANCELLED', reason: reason ?? null });
     }
     if (order.marketId) {
@@ -620,6 +621,16 @@ export class OrdersService {
       for (const a of agents) this.gateway.sendToUser(a.userId, 'order:cancelled', { orderId: id });
     }
     return result;
+  }
+
+  /** Admin nudge: push the merchant about an order that is waiting. */
+  async nudgeMerchantAboutOrder(orderId: string) {
+    const o: any = await this.prisma.order.findUnique({ where: { id: orderId }, include: { merchant: { select: { userId: true, businessName: true } } } });
+    if (!o?.merchant) throw new NotFoundException('Order not found');
+    if (o.status !== 'PENDING') throw new BadRequestException('ORDER_NOT_WAITING');
+    const r = await this.push.sendToUser(o.merchant.userId, { title: 'Order waiting', body: 'A customer is waiting for you to confirm their order.' }, { type: 'ORDER_NEW', orderId });
+    this.gateway.sendToUser(o.merchant.userId, 'order:new', { orderId, reminder: true });
+    return { pushed: r.sent };
   }
 
   // Fetches approved products grouped by merchant for the marketplace.

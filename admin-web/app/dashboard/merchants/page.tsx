@@ -144,6 +144,7 @@ export default function MerchantsPage() {
 
                   {/* Application review and account actions */}
                   <div className="flex flex-col gap-2 shrink-0">
+                    <button onClick={() => router.push('/dashboard/merchants/view?id=' + encodeURIComponent(m.id))} className="rounded-xl bg-zana-primary px-4 py-2.5 text-xs font-bold text-white">Open merchant</button>
                     <button onClick={() => router.push('/dashboard/merchant-review?id=' + encodeURIComponent(m.id))} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:border-zana-primary">Review application</button>
                     {m.status === 'APPROVED' && (
                       <button

@@ -6,6 +6,7 @@ import { EversendService } from '../wallet/eversend.service';
 import { WalletModule } from '../wallet/wallet.module';
 import { MerchantController, PublicProductsController } from './merchant.controller';
 import { MarketplaceController, CustomerOrdersController, MerchantOrdersController } from './orders.controller';
+import { AdminMerchantController } from './admin-merchant.controller';
 import { MerchantService } from './merchant.service';
 import { StorageService } from '../deliveries/storage.service';
 import { OrdersService } from './orders.service';
@@ -23,6 +24,7 @@ import { PromoCodesService } from '../promotions/promo-codes.service';
     MarketplaceController,
     CustomerOrdersController,
     MerchantOrdersController,
+    AdminMerchantController,
   ],
   providers: [PromoCodesService, MerchantService, StorageService, OrdersService, EversendPaymentAdapter, EversendService],
   exports: [MerchantService, OrdersService],
