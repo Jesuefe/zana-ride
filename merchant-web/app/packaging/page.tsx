@@ -5,7 +5,7 @@ import { Box, Plus, Trash2 } from 'lucide-react';
 import Topbar from '../../components/Topbar';
 import {
   PackagingOverview, PackagingCatalogItem, fetchPackaging, fetchPackagingCatalog, savePackagingRule,
-  togglePackagingRule, deletePackagingRule, requestPackagingSupply, cancelPackagingRequest,
+  togglePackagingRule, deletePackagingRule, requestPackagingSupply, cancelPackagingRequest, receivePackagingSupply,
 } from '../../lib/api/merchant';
 
 const rwf = (n: number) => `${n.toLocaleString()} RWF`;
@@ -21,6 +21,7 @@ export default function PackagingPage() {
   const [busy, setBusy] = useState(false);
   const [rule, setRule] = useState({ scope: 'ORDER', productId: '', packagingProductId: '', customName: '', customUnitPrice: '', quantityPer: '1' });
   const [qty, setQty] = useState<Record<string, string>>({});
+  const [recv, setRecv] = useState<{ id: string; code: string; counts: Record<string, string>; note: string } | null>(null);
 
   const load = async () => {
     try {
@@ -147,14 +148,47 @@ export default function PackagingPage() {
             <h2 className="mb-3 text-sm font-bold text-gray-900">My requests</h2>
             {data.requests.length === 0 && <p className="text-xs text-gray-400">No requests yet.</p>}
             <ul className="space-y-2">
-              {data.requests.map(r => (
-                <li key={r.id} className="rounded-xl border border-gray-100 p-3 text-sm">
-                  <div className="flex items-center justify-between"><span className="font-bold text-gray-900">{r.status}</span><span className="text-[11px] text-gray-400">{new Date(r.createdAt).toLocaleDateString()}</span></div>
-                  <p className="text-xs text-gray-500">{r.items.map(i => `${i.packagingProduct.name} × ${i.quantity}`).join(', ')}</p>
-                  {r.adminNote && <p className="mt-1 text-xs text-gray-600">Zana: {r.adminNote}</p>}
-                  {r.status === 'PENDING' && <button onClick={() => run(() => cancelPackagingRequest(r.id))} className="mt-1 text-xs font-bold text-red-600">Cancel</button>}
-                </li>
-              ))}
+              {data.requests.map(r => {
+                const label: Record<string, [string, string]> = {
+                  PENDING: ['Waiting for Zana', 'bg-gray-100 text-gray-600'], APPROVED: ['Approved — being prepared', 'bg-blue-50 text-blue-700'],
+                  OUT_FOR_DELIVERY: ['On the way', 'bg-amber-50 text-amber-700'], RECEIVED: ['Received', 'bg-green-50 text-green-700'],
+                  FULFILLED: ['Delivered', 'bg-green-50 text-green-700'], REJECTED: ['Declined', 'bg-red-50 text-red-600'], CANCELLED: ['Cancelled', 'bg-gray-100 text-gray-500'],
+                };
+                const [text, cls] = label[r.status] ?? [r.status, 'bg-gray-100 text-gray-600'];
+                const open = recv?.id === r.id;
+                return (
+                  <li key={r.id} className="rounded-xl border border-gray-100 p-3 text-sm">
+                    <div className="flex items-center justify-between"><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${cls}`}>{text}</span><span className="text-[11px] text-gray-400">{new Date(r.createdAt).toLocaleDateString()}</span></div>
+                    <p className="mt-1 text-xs text-gray-500">{r.items.map(i => `${i.packagingProduct.name} × ${r.status === 'RECEIVED' && i.receivedQty != null ? i.receivedQty : i.quantity}`).join(', ')}</p>
+                    {r.shortfall && <p className="mt-1 text-xs font-semibold text-amber-700">Some items arrived short — Zana has been told.</p>}
+                    {r.adminNote && <p className="mt-1 text-xs text-gray-600">Zana: {r.adminNote}</p>}
+                    {r.status === 'PENDING' && <button onClick={() => run(() => cancelPackagingRequest(r.id))} className="mt-1 text-xs font-bold text-red-600">Cancel</button>}
+                    {r.status === 'OUT_FOR_DELIVERY' && (
+                      <div className="mt-2 rounded-lg bg-amber-50 p-3">
+                        <p className="text-xs font-semibold text-amber-800">{r.carrierName} is bringing this to you{r.dispatchedAt ? ` · left ${new Date(r.dispatchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+                        {r.carrierPhone && <a href={`tel:${r.carrierPhone}`} className="mt-1 inline-block text-xs font-bold text-amber-900 underline">Call {r.carrierPhone}</a>}
+                        {!open ? (
+                          <button onClick={() => setRecv({ id: r.id, code: '', counts: Object.fromEntries(r.items.map(i => [i.id, String(i.quantity)])), note: '' })} className="mt-2 block w-full rounded-lg bg-zana-primary p-2 text-sm font-bold text-white">I received it</button>
+                        ) : (
+                          <div className="mt-2 space-y-2">
+                            <p className="text-xs text-amber-800">Ask the courier for the 4-digit handover code and check the counts.</p>
+                            {r.items.map(i => (
+                              <div key={i.id} className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{i.packagingProduct.name} (sent {i.quantity})</span>
+                                <input inputMode="numeric" value={recv!.counts[i.id] ?? ''} onChange={e => setRecv({ ...recv!, counts: { ...recv!.counts, [i.id]: e.target.value.replace(/\D/g, '') } })} className="w-16 rounded-lg border border-gray-200 p-1.5 text-right" /></div>
+                            ))}
+                            <input placeholder="Handover code" inputMode="numeric" maxLength={4} value={recv!.code} onChange={e => setRecv({ ...recv!, code: e.target.value.replace(/\D/g, '') })} className="w-full rounded-lg border border-gray-200 p-2 text-center text-lg font-black tracking-[0.5em]" />
+                            <input placeholder="Note (optional)" value={recv!.note} onChange={e => setRecv({ ...recv!, note: e.target.value })} className="w-full rounded-lg border border-gray-200 p-2 text-xs" />
+                            <div className="flex gap-2">
+                              <button onClick={() => setRecv(null)} className="flex-1 rounded-lg border border-gray-200 p-2 text-xs font-bold text-gray-600">Back</button>
+                              <button disabled={busy || recv!.code.length !== 4} onClick={() => run(async () => { await receivePackagingSupply(r.id, recv!.code, r.items.map(i => ({ itemId: i.id, receivedQty: Number(recv!.counts[i.id] ?? 0) })), recv!.note || undefined); setRecv(null); })} className="flex-1 rounded-lg bg-zana-primary p-2 text-xs font-bold text-white disabled:opacity-50">Confirm received</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
 
@@ -168,7 +202,7 @@ export default function PackagingPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{r.name}</p>
                     <p className="truncate text-xs text-gray-400">{r.attachedTo.join(', ') || 'Not attached to any dish'}</p>
-                    <p className="text-xs text-gray-500">Received {r.received} · Used {r.used}</p>
+                    <p className="text-xs text-gray-500">Received {r.received} · Used {r.used}{r.inTransit ? ` · ${r.inTransit} on the way` : ''}</p>
                   </div>
                   <div className="text-right">
                     <p className={`text-lg font-black ${r.out ? 'text-red-600' : r.low ? 'text-amber-600' : 'text-green-700'}`}>{r.left}</p>

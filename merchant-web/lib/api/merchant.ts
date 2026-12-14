@@ -270,9 +270,9 @@ export type PackagingOverview = {
   merchantType: 'RESTAURANT' | 'RETAIL_STORE';
   rules: PackagingRuleRow[];
   stock: { id: string; quantity: number; packagingProduct: { name: string } }[];
-  requests: { id: string; status: string; createdAt: string; adminNote: string | null; items: { id: string; quantity: number; packagingProduct: { name: string } }[] }[];
+  requests: { id: string; status: string; createdAt: string; adminNote: string | null; carrierName?: string | null; carrierPhone?: string | null; dispatchedAt?: string | null; receivedAt?: string | null; shortfall?: boolean; items: { id: string; quantity: number; receivedQty?: number | null; packagingProduct: { name: string } }[] }[];
   products: { id: string; name: string }[];
-  position?: { rows: { packagingProductId: string; name: string; imageUrl: string | null; received: number; used: number; left: number; low: boolean; out: boolean; attachedTo: string[] }[]; lowCount: number };
+  position?: { rows: { packagingProductId: string; name: string; imageUrl: string | null; received: number; used: number; left: number; inTransit?: number; low: boolean; out: boolean; attachedTo: string[] }[]; lowCount: number };
 };
 export const fetchPackaging = () => api.get<PackagingOverview>('/merchant/packaging');
 export const fetchPackagingCatalog = () => api.get<PackagingCatalogItem[]>('/merchant/packaging/catalog');
@@ -280,4 +280,5 @@ export const savePackagingRule = (b: Record<string, unknown>) => api.put('/merch
 export const togglePackagingRule = (id: string, enabled: boolean) => api.patch(`/merchant/packaging/rules/${id}`, { enabled });
 export const deletePackagingRule = (id: string) => api.delete(`/merchant/packaging/rules/${id}`);
 export const requestPackagingSupply = (items: { packagingProductId: string; quantity: number }[], note?: string) => api.post('/merchant/packaging/requests', { items, note });
+export const receivePackagingSupply = (id: string, code: string, items: { itemId: string; receivedQty: number }[], note?: string) => api.post(`/merchant/packaging/requests/${id}/receive`, { code, items, note });
 export const cancelPackagingRequest = (id: string) => api.post(`/merchant/packaging/requests/${id}/cancel`, {});

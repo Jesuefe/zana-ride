@@ -1869,12 +1869,25 @@ model MerchantPackagingStock {
 model PackagingSupplyRequest {
   id          String   @id @default(uuid())
   merchantId  String
-  status      String   @default("PENDING") // PENDING | APPROVED | REJECTED | FULFILLED | CANCELLED
+  status      String   @default("PENDING") // PENDING | APPROVED | OUT_FOR_DELIVERY | RECEIVED | REJECTED | FULFILLED (legacy) | CANCELLED
   note        String?
   adminNote   String?
   decidedById String?
   decidedAt   DateTime?
   fulfilledAt DateTime?
+  // Delivery by Zana's own people (no ride booking): who carries it, the handover code the merchant must type, and the moto fare.
+  carrierName   String?
+  carrierPhone  String?
+  handoverCode  String?   // admin/courier only - never sent to the merchant
+  codeAttempts  Int       @default(0)
+  dispatchedAt  DateTime?
+  dispatchedById String?
+  tripRef       String?   // requests sent on one trip share this
+  deliveryFee   Int?      // moto fare for this request (a shared trip's fare sits on its first request)
+  expenseId     String?
+  receivedAt    DateTime?
+  receivedNote  String?
+  shortfall     Boolean   @default(false)
   createdAt   DateTime @default(now())
   merchant    Merchant @relation(fields: [merchantId], references: [id])
   items       PackagingSupplyRequestItem[]
@@ -1888,6 +1901,7 @@ model PackagingSupplyRequestItem {
   requestId          String
   packagingProductId String
   quantity           Int
+  receivedQty        Int?
   request            PackagingSupplyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   packagingProduct   PackagingProduct @relation(fields: [packagingProductId], references: [id])
 }

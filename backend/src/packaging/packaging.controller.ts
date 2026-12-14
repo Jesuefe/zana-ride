@@ -27,6 +27,7 @@ export class MerchantPackagingController {
   @Patch('rules/:id') toggle(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: { enabled: boolean }) { return this.svc.toggleRule(u.sub, id, b.enabled); }
   @Delete('rules/:id') del(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.svc.deleteRule(u.sub, id); }
   @Post('requests') request(@CurrentUser() u: JwtPayload, @Body() b: any) { return this.svc.createRequest(u.sub, b); }
+  @Post('requests/:id/receive') receive(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.svc.merchantReceive(u.sub, id, b); }
   @Post('requests/:id/cancel') cancel(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.svc.cancelRequest(u.sub, id); }
 }
 
@@ -47,6 +48,9 @@ export class AdminPackagingController {
   @Get('requests') requests(@Query('status') status?: string) { return this.svc.adminRequests(status); }
   @Post('requests/:id/approve') approve(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: { adminNote?: string }) { return this.svc.adminDecide(u.sub, id, true, b?.adminNote); }
   @Post('requests/:id/reject') reject(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: { adminNote?: string }) { return this.svc.adminDecide(u.sub, id, false, b?.adminNote); }
+  @Get('overview') overview() { return this.svc.adminOverview(); }
+  @Post('dispatch') dispatch(@CurrentUser() u: JwtPayload, @Body() b: any) { return this.svc.adminDispatch(u.sub, b); }
+  @Post('requests/:id/recall') recall(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.svc.adminRecall(u.sub, id); }
   @Post('requests/:id/fulfil') fulfil(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.svc.adminFulfil(u.sub, id); }
   @Patch('merchants/:id/type') setType(@Param('id') id: string, @Body() b: { merchantType: string }) { return this.svc.adminSetMerchantType(id, b.merchantType); }
   @Get('report') report(@Query('from') from?: string, @Query('to') to?: string) { return this.svc.adminReport(from, to); }
