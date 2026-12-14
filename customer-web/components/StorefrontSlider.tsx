@@ -17,6 +17,7 @@ export default function StorefrontSlider({ lat, lng }: { lat?: number; lng?: num
   const [active, setActive] = useState<number | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const pausedUntil = useRef(0);
+  const lastShown = useRef(-1);
 
   useEffect(() => {
     if (lat == null || lng == null) return;
@@ -40,10 +41,12 @@ export default function StorefrontSlider({ lat, lng }: { lat?: number; lng?: num
       if (Date.now() < pausedUntil.current) return;
       const strip = stripRef.current;
       if (!strip) return;
-      const next = Math.floor(Math.random() * sorted.length);
+      let next = Math.floor(Math.random() * sorted.length);
+      if (next === lastShown.current) next = (next + 1) % sorted.length;
+      lastShown.current = next;
       setActive(next);
       const card = strip.children[next] as HTMLElement | undefined;
-      if (card) strip.scrollTo({ left: Math.max(0, card.offsetLeft - 12), behavior: 'smooth' });
+      if (card) strip.scrollTo({ left: Math.max(0, card.offsetLeft - 4), behavior: 'smooth' });
     }, 2000);
     return () => window.clearInterval(id);
   }, [sorted.length]);
@@ -66,29 +69,29 @@ export default function StorefrontSlider({ lat, lng }: { lat?: number; lng?: num
       <div
         ref={stripRef}
         onTouchStart={hold} onPointerDown={hold} onWheel={hold}
-        className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {loading && [0, 1, 2].map(i => <div key={i} className="h-[128px] w-[172px] shrink-0 animate-pulse rounded-2xl bg-gray-100" />)}
+        {loading && [0].map(i => <div key={i} className="h-[210px] w-full shrink-0 animate-pulse rounded-2xl bg-gray-100" />)}
         {sorted.map((m, i) => {
           const closed = m.isOpenNow === false;
           return (
             <button
               key={m.id}
               onClick={() => router.push(`/shop/store?id=${m.id}&category=FOOD`)}
-              className={`w-[172px] shrink-0 snap-start overflow-hidden rounded-2xl border bg-white text-left shadow-sm transition-all active:scale-[0.98] ${active === i ? 'border-zana-primary ring-2 ring-zana-primary/30' : 'border-gray-100'} ${closed ? 'opacity-70' : ''}`}
+              className={`w-full shrink-0 snap-center overflow-hidden rounded-2xl border bg-white text-left shadow-sm transition-all active:scale-[0.98] ${active === i ? 'border-zana-primary ring-2 ring-zana-primary/30' : 'border-gray-100'} ${closed ? 'opacity-70' : ''}`}
             >
-              <div className="relative h-[72px] bg-gray-100">
+              <div className="relative h-[150px] bg-gray-100">
                 {m.coverUrl
                   ? <img src={m.coverUrl} alt="" className={`h-full w-full object-cover ${closed ? 'grayscale' : ''}`} />
                   : <div className="grid h-full w-full place-items-center text-gray-300"><Store size={26} /></div>}
                 {m.distanceText && <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-bold text-white">{m.distanceText}</span>}
                 {closed && <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-bold text-gray-700">{t('Closed')}</span>}
               </div>
-              <div className="p-2.5">
-                <p className="truncate text-[13px] font-extrabold text-gray-900">{m.businessName}</p>
-                <div className="mt-1 flex items-center gap-2 text-[10px] font-semibold text-gray-500">
-                  {m.averageRating != null && <span className="flex items-center gap-0.5 text-amber-600"><Star size={10} className="fill-current" />{m.averageRating.toFixed(1)}</span>}
-                  <span className="flex items-center gap-0.5"><Clock3 size={10} />{m.etaMinutes ?? m.prepMinutes + m.deliveryMinutes} {t('min')}</span>
+              <div className="p-3">
+                <p className="truncate text-base font-extrabold text-gray-900">{m.businessName}</p>
+                <div className="mt-1 flex items-center gap-2 text-xs font-semibold text-gray-500">
+                  {m.averageRating != null && <span className="flex items-center gap-0.5 text-amber-600"><Star size={13} className="fill-current" />{m.averageRating.toFixed(1)}</span>}
+                  <span className="flex items-center gap-0.5"><Clock3 size={13} />{m.etaMinutes ?? m.prepMinutes + m.deliveryMinutes} {t('min')}</span>
                 </div>
               </div>
             </button>
