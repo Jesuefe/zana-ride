@@ -65,7 +65,7 @@ function MarketContent() {
   const deliveryFee = quote?.deliveryFee ?? 0;
   const originalGrandTotal = quote?.total ?? displayedSubtotal + deliveryFee;
   const grandTotal = Math.max(0, originalGrandTotal - promoDiscount);
-  const walletFee = paymentMethod === 'WALLET' ? sc.chargeFor(grandTotal) : 0;
+  const walletFee = sc.chargeFor(grandTotal);
   const payTotal = grandTotal + walletFee;
   const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
 

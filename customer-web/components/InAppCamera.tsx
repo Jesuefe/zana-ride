@@ -74,7 +74,7 @@ export default function InAppCamera({
       <div className="relative flex-1 min-h-0 overflow-hidden bg-black flex items-center justify-center">
         <video ref={videoRef} muted playsInline className="w-full h-full object-cover" />
         {starting && <div className="absolute inset-0 flex items-center justify-center text-white"><Loader2 className="animate-spin" size={30}/></div>}
-        {error && <div className="absolute inset-x-5 bottom-6 bg-white rounded-2xl p-4"><p className="text-sm font-semibold text-gray-900">{error}</p><button onClick={start} className="mt-3 w-full bg-[#00A082] text-white rounded-xl py-3 font-bold">Try again</button></div>}
+        {error && <div className="absolute inset-x-5 bottom-6 bg-white rounded-2xl p-4"><p className="text-sm font-semibold text-gray-900">{error}</p><button onClick={start} className="mt-3 w-full bg-[#00A082] text-white rounded-xl py-3 font-bold">Try again</button><label className="mt-2 block w-full cursor-pointer rounded-xl border border-gray-300 py-3 text-center font-bold text-gray-800">Use the phone camera app<input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { if (typeof r.result === 'string') { onCapture(r.result); onClose(); } }; r.readAsDataURL(f); }} /></label></div>}
       </div>
       <div className="px-6 py-6 bg-black flex items-center justify-between">
         <button onClick={() => setFacing(f => f === 'environment' ? 'user' : 'environment')} className="w-12 h-12 rounded-full bg-white/15 text-white flex items-center justify-center" aria-label="Switch camera"><RotateCcw size={21}/></button>

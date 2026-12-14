@@ -90,7 +90,8 @@ function StoreContent() {
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const packagingFee = packaging.total;
   const grandTotal = Math.max(0, cartTotal + deliveryFee - promoDiscount) + packagingFee;
-  const walletFee = paymentMethod === 'WALLET' ? sc.chargeFor(grandTotal) : 0;
+  // Wallet and mobile money both carry the processing fee, so the total shown is exactly what is charged.
+  const walletFee = sc.chargeFor(grandTotal);
   const payTotal = grandTotal + walletFee;
   const walletShort = paymentMethod === 'WALLET' && walletBalance !== null && walletBalance < grandTotal + sc.chargeFor(grandTotal);
   const applyOrderPromo = async () => {
@@ -433,6 +434,17 @@ function StoreContent() {
               </div>
               {packaging.lines.map(l => <div key={l.name + l.quantity} className="flex justify-between text-sm"><span className="text-gray-600">{t('Packaging')}: {l.name} × {l.quantity}</span><span className="font-semibold">{l.lineTotal.toLocaleString()} RWF</span></div>)}
               {walletFee > 0 && <div className="flex justify-between text-sm"><span className="text-gray-600">{t('Processing fee')} ({sc.percent}%)</span><span className="font-semibold">{walletFee.toLocaleString()} RWF</span></div>}
+              {merchant && (() => {
+                const eta = merchant.etaMinutes ?? (merchant.prepMinutes + merchant.deliveryMinutes);
+                const arrive = new Date(Date.now() + eta * 60000);
+                const clock = arrive.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' });
+                return (
+                  <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-xs">
+                    <span className="font-bold text-emerald-800">{t('Estimated delivery')}</span>
+                    <span className="font-black text-emerald-800">{eta}–{eta + 10} {t('min')} · {t('around')} {clock}</span>
+                  </div>
+                );
+              })()}
               <div className="flex justify-between pt-2 border-t border-gray-100">
                 <span className="font-black text-gray-900">{t('Total')}</span>
                 <span className="font-black text-zana-primary text-lg">

@@ -492,6 +492,7 @@ model Delivery {
   customerId       String?
   driverId         String?
   itemDescription  String
+  vehicleType      String         @default("MOTO")
   weight           PackageWeight
   imageUrl         String?
   pickupAddress    String
@@ -696,6 +697,8 @@ model PayrollLine {
 
 model Order {
   id                       String              @id @default(uuid())
+  // Mobile-money processing fee (3.5%) collected with the payment on top of total. 0 for wallet orders.
+  serviceCharge            Int                 @default(0)
   customerId               String
   merchantId               String?
   marketId                 String?
@@ -797,6 +800,8 @@ model ZanaPoints {
   userId       String             @unique
   balance      Int                @default(0)
   totalEarned  Int                @default(0)
+  // Spend (RWF) that has not yet added up to a whole point; carried to the next purchase.
+  spendCarry   Int                @default(0)
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
   transactions PointTransaction[]
@@ -809,6 +814,13 @@ model PointTransaction {
   amount    Int
   reason    String
   tripId    String?
+  orderId   String?
+  deliveryId String?
+  // Money value of this entry in RWF (positive when earned, negative when redeemed), for the books.
+  rwfValue  Int        @default(0)
+  // One entry per purchase: "order:<id>", "delivery:<id>", "trip:<id>". Stops a purchase earning twice.
+  sourceKey String?    @unique
+  spendRwf  Int        @default(0)
   createdAt DateTime   @default(now())
   points    ZanaPoints @relation(fields: [pointsId], references: [id])
 }

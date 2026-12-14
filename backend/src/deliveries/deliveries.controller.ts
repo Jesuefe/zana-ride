@@ -33,12 +33,12 @@ export class DeliveriesController {
   ) {}
 
   @Post('quote')
-  quote(@Body() body: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight }) {
-    return this.deliveriesService.quote(body.pickupLat, body.pickupLng, body.dropoffLat, body.dropoffLng, body.weight);
+  quote(@Body() body: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight; vehicleType?: string }) {
+    return this.deliveriesService.quote(body.pickupLat, body.pickupLng, body.dropoffLat, body.dropoffLng, body.weight, body.vehicleType);
   }
 
   @Post('promo/validate')
-  validatePromo(@CurrentUser() user: JwtPayload, @Body() body: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight; code: string }) {
+  validatePromo(@CurrentUser() user: JwtPayload, @Body() body: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight; code: string; vehicleType?: string }) {
     return this.deliveriesService.validatePromo(user.sub, body);
   }
 

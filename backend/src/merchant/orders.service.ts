@@ -241,6 +241,8 @@ export class OrdersService {
 
     // ── Wallet: check the balance and debit before the order exists ────────
     const serviceCharge = paymentMethod === 'WALLET' ? serviceChargeFor(grandTotal, await loadFinanceConfig(this.prisma)) : 0;
+    // Mobile money carries the same processing fee on top, so Eversend collects exactly what the checkout showed.
+    const momoCharge = paymentMethod === 'MOBILE_MONEY' ? serviceChargeFor(grandTotal, await loadFinanceConfig(this.prisma)) : 0;
     if (paymentMethod === 'WALLET') {
       const wallet = await this.prisma.wallet.findUnique({ where: { userId: customerId } });
       const balance = wallet?.balance ?? 0;
@@ -261,6 +263,7 @@ export class OrdersService {
           marketId: data.marketId ?? null,
           promotionId: data.promotionId ?? null,
           total: grandTotal,
+          serviceCharge: momoCharge,
           promoCode: promo?.promo.code ?? null,
           promoDiscount,
           deliveryFee,
@@ -313,11 +316,11 @@ export class OrdersService {
       });
       if (customer?.phone) {
         try {
-          const res = await this.eversendPayments.collectMobileMoney(customer.phone, grandTotal, `ZANA-ORDER-${order.id}`);
+          const res = await this.eversendPayments.collectMobileMoney(customer.phone, grandTotal + momoCharge, `ZANA-ORDER-${order.id}`);
           await this.prisma.order.update({
             where: { id: order.id }, data: { momoRef: res.ref } as any,
           });
-          console.log(`[ORDER] ${trackingCode} MoMo prompt sent to ${customer.phone} | ${grandTotal} RWF`);
+          console.log(`[ORDER] ${trackingCode} MoMo prompt sent to ${customer.phone} | ${grandTotal + momoCharge} RWF (incl. ${momoCharge} fee)`);
         } catch (e: any) {
           if (this.eversendPayments.isOtpRequired(e)) {
             // Eversend needs the customer's one-time code first. The order stays unpaid and the
@@ -361,7 +364,7 @@ export class OrdersService {
       include: { customer: { select: { phone: true } } },
     });
     if (!o) return null;
-    return { kind: 'order', id: o.id, amount: o.total, phone: o.customer?.phone ?? '' };
+    return { kind: 'order', id: o.id, amount: o.total + (o.serviceCharge ?? 0), phone: o.customer?.phone ?? '' };
   }
 
   /** Customer pays a MoMo order from their own app: starts the charge, asking for Eversend's code first if needed. */
@@ -374,7 +377,7 @@ export class OrdersService {
     const chargePhone = phone?.trim() || o.customer?.phone;
     if (!chargePhone) throw new BadRequestException('NO_PHONE_NUMBER');
     try {
-      const res = await this.eversendPayments.collectMobileMoney(chargePhone, o.total, `ZANA-ORDER-${o.id}${otp ? '-' + Date.now() % 100000 : ''}`, otp);
+      const res = await this.eversendPayments.collectMobileMoney(chargePhone, o.total + (o.serviceCharge ?? 0), `ZANA-ORDER-${o.id}${otp ? '-' + Date.now() % 100000 : ''}`, otp);
       await this.prisma.order.update({ where: { id: o.id }, data: { momoRef: res.ref } as any });
       return { ref: res.ref, status: 'pending' };
     } catch (e: any) {
@@ -635,6 +638,29 @@ export class OrdersService {
     return { pushed: r.sent };
   }
 
+  /** Latest delivered restaurant order (last 14 days) the customer has not rated. */
+  async ratingPendingFor(userId: string) {
+    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const order = await this.prisma.order.findFirst({
+      where: {
+        customerId: userId, status: 'DELIVERED', merchantId: { not: null }, createdAt: { gte: since },
+        NOT: { id: { in: (await this.prisma.review.findMany({ where: { fromUserId: userId, target: 'MERCHANT' as any, orderId: { not: null } }, select: { orderId: true } })).map(r => r.orderId as string) } },
+      },
+      orderBy: { createdAt: 'desc' },
+      include: { merchant: { select: { id: true, businessName: true, branch: true, logoUrl: true } }, items: { include: { product: { select: { name: true } } }, take: 3 } },
+    });
+    if (!order?.merchant) return null;
+    return {
+      orderId: order.id,
+      merchantId: order.merchant.id,
+      businessName: order.merchant.businessName,
+      branch: order.merchant.branch,
+      logoUrl: order.merchant.logoUrl,
+      items: order.items.map((i: any) => i.product?.name).filter(Boolean),
+      deliveredAt: order.createdAt,
+    };
+  }
+
   // Fetches approved products grouped by merchant for the marketplace.
   async getMarketplace(category?: string, customerLat?: number, customerLng?: number) {
     const now = new Date();
@@ -677,6 +703,17 @@ export class OrdersService {
       prepSamples.set(o.merchantId, list);
     }
 
+    // Featured is automatic: the best-rated open restaurants, highest rating first (ties: more reviews).
+    // The old manual featured flag is ignored.
+    const autoFeatured = merchants
+      .filter(m => (ratingByMerchant.get(m.id)?.count ?? 0) > 0 && isOpenNow(m))
+      .sort((a, b) => {
+        const ra = ratingByMerchant.get(a.id)!, rb = ratingByMerchant.get(b.id)!;
+        return rb.avg - ra.avg || rb.count - ra.count;
+      })
+      .slice(0, 6);
+    const featuredRankById = new Map(autoFeatured.map((m, i) => [m.id, i + 1]));
+
     return merchants.map(m => {
       // Real coordinates only: no merchant location (or no customer location) means no distance.
       const hasDistance = Number.isFinite(customerLat) && Number.isFinite(customerLng) && m.businessLat != null && m.businessLng != null;
@@ -704,8 +741,8 @@ export class OrdersService {
         averageRating: rating && rating.count > 0 ? Math.round(rating.avg * 10) / 10 : null,
         reviewCount: rating?.count ?? 0,
         isOpenNow: isOpenNow(m),
-        featured: !!(m as any).featured,
-        featuredRank: (m as any).featuredRank ?? null,
+        featured: featuredRankById.has(m.id),
+        featuredRank: featuredRankById.get(m.id) ?? null,
         locationVerified: (m as any).locationStatus === 'VERIFIED',
       };
     });
