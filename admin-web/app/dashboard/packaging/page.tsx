@@ -53,7 +53,7 @@ export default function PackagingAdminPage() {
               <label className="flex cursor-pointer items-center gap-2 rounded border border-dashed p-2 text-xs text-slate-500 sm:col-span-6">
                 {form.imageBase64 ? <img src={form.imageBase64} alt="" className="h-12 w-12 rounded object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded bg-slate-100">+</span>}
                 <span>{form.imageBase64 ? 'Change picture' : 'Add a small picture of this packaging'}</span>
-                <input type="file" accept="image/*" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) setForm({ ...form, imageBase64: await compressImage(f) }); }} />
+                <input type="file" accept="image/*" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) setForm({ ...form, imageBase64: await compressImage(f, 360) }); }} />
               </label>
               <button onClick={() => act(async () => { await createPackagingProduct({ ...form, unitPrice: Number(form.unitPrice), unitCost: Number(form.unitCost || 0), stock: Number(form.stock || 0), minSupplyQty: Number(form.minSupplyQty || 1) }); setForm({ ...form, name: '', unitPrice: '', unitCost: '', stock: '', imageBase64: '' }); })} className="rounded bg-[#00A082] p-2 font-bold text-white sm:col-span-6">Add packaging item</button>
             </div>
@@ -69,7 +69,7 @@ export default function PackagingAdminPage() {
                     <td>{p.active ? 'Active' : 'Inactive'}</td>
                     <td className="space-x-2 whitespace-nowrap p-3">
                       <button className="text-xs font-bold text-[#00866f]" onClick={() => { const q = Number(prompt('Add how many units to warehouse stock?') || 0); if (q > 0) act(() => restockPackaging(p.id, q, Number(prompt('Cost per unit (RWF)?', String(p.unitCost)) || p.unitCost))); }}>Restock</button>
-                      <label className="cursor-pointer text-xs font-bold text-slate-600">Picture<input type="file" accept="image/*" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) act(async () => updatePackagingProduct(p.id, { imageBase64: await compressImage(f) })); }} /></label>
+                      <label className="cursor-pointer text-xs font-bold text-slate-600">Picture<input type="file" accept="image/*" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) act(async () => updatePackagingProduct(p.id, { imageBase64: await compressImage(f, 360) })); }} /></label>
                       <button className="text-xs font-bold text-slate-600" onClick={() => { const v = Number(prompt('New sell price (RWF). Applies to new orders only.', String(p.unitPrice))); if (Number.isInteger(v) && v >= 0) act(() => updatePackagingProduct(p.id, { unitPrice: v })); }}>Price</button>
                       <button className="text-xs font-bold text-red-600" onClick={() => act(() => updatePackagingProduct(p.id, { active: !p.active }))}>{p.active ? 'Deactivate' : 'Activate'}</button>
                     </td>
