@@ -630,7 +630,7 @@ export class OrdersService {
     const o: any = await this.prisma.order.findUnique({ where: { id: orderId }, include: { merchant: { select: { userId: true, businessName: true } } } });
     if (!o?.merchant) throw new NotFoundException('Order not found');
     if (o.status !== 'PENDING') throw new BadRequestException('ORDER_NOT_WAITING');
-    const r = await this.push.sendToUser(o.merchant.userId, { title: 'Order waiting', body: 'A customer is waiting for you to confirm their order.' }, { type: 'ORDER_NEW', orderId });
+    const r = await this.push.sendCallToUser(o.merchant.userId, { type: 'order_alert', orderId, title: 'Order waiting', body: 'A customer is waiting for you to confirm their order.' }, 120);
     this.gateway.sendToUser(o.merchant.userId, 'order:new', { orderId, reminder: true });
     return { pushed: r.sent };
   }

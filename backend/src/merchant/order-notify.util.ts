@@ -15,8 +15,15 @@ export async function notifyOrderPlaced(prisma: PrismaService, gateway: ZanaGate
       const merchant = await prisma.merchant.findUnique({ where: { id: o.merchantId }, select: { userId: true } });
       if (merchant?.userId) {
         gateway.sendToUser(merchant.userId, 'order:new', payload);
-        // Phone push so a locked or closed app still rings the shop.
-        push?.sendToUser(merchant.userId, { title: 'New order', body: `${o.items.length} item${o.items.length === 1 ? '' : 's'} · ${o.total.toLocaleString()} RWF` }, { type: 'NEW_ORDER', orderId: o.id }).catch(() => {});
+        // Phone push so a locked or closed app still rings the shop: data-only, high priority, so the
+        // merchant app's own service raises a looping full-screen alert (2 min). Apps with no Firebase
+        // simply have no token.
+        push?.sendCallToUser(merchant.userId, {
+          type: 'order_alert',
+          orderId: o.id,
+          title: 'New order',
+          body: `${o.items.length} item${o.items.length === 1 ? '' : 's'} · ${o.total.toLocaleString()} RWF`,
+        }, 120).catch(() => {});
       }
     }
     const admins = await prisma.user.findMany({ where: { role: 'ADMIN' as any }, select: { id: true } });
