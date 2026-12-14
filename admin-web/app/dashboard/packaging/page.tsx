@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { compressImage } from '../../../lib/image';
 import AdminShell from '../../../components/AdminShell';
 import {
   getPackagingCatalog, createPackagingProduct, updatePackagingProduct, restockPackaging,
@@ -16,7 +17,7 @@ export default function PackagingAdminPage() {
   const [requests, setRequests] = useState<any[]>([]);
   const [report, setReport] = useState<any>(null);
   const [toast, setToast] = useState('');
-  const [form, setForm] = useState({ name: '', category: 'FOOD_CONTAINER', unitPrice: '', unitCost: '', stock: '', minSupplyQty: '1' });
+  const [form, setForm] = useState({ name: '', category: 'FOOD_CONTAINER', unitPrice: '', unitCost: '', stock: '', minSupplyQty: '1', imageBase64: '' });
 
   const load = async () => {
     try {
@@ -49,18 +50,26 @@ export default function PackagingAdminPage() {
               <input placeholder="Sell price" inputMode="numeric" value={form.unitPrice} onChange={e => setForm({ ...form, unitPrice: e.target.value.replace(/\D/g, '') })} className="rounded border p-2" />
               <input placeholder="Cost" inputMode="numeric" value={form.unitCost} onChange={e => setForm({ ...form, unitCost: e.target.value.replace(/\D/g, '') })} className="rounded border p-2" />
               <input placeholder="Stock" inputMode="numeric" value={form.stock} onChange={e => setForm({ ...form, stock: e.target.value.replace(/\D/g, '') })} className="rounded border p-2" />
-              <button onClick={() => act(async () => { await createPackagingProduct({ ...form, unitPrice: Number(form.unitPrice), unitCost: Number(form.unitCost || 0), stock: Number(form.stock || 0), minSupplyQty: Number(form.minSupplyQty || 1) }); setForm({ ...form, name: '', unitPrice: '', unitCost: '', stock: '' }); })} className="rounded bg-[#00A082] p-2 font-bold text-white sm:col-span-6">Add packaging item</button>
+              <label className="flex cursor-pointer items-center gap-2 rounded border border-dashed p-2 text-xs text-slate-500 sm:col-span-6">
+                {form.imageBase64 ? <img src={form.imageBase64} alt="" className="h-12 w-12 rounded object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded bg-slate-100">+</span>}
+                <span>{form.imageBase64 ? 'Change picture' : 'Add a small picture of this packaging'}</span>
+                <input type="file" accept="image/*" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) setForm({ ...form, imageBase64: await compressImage(f) }); }} />
+              </label>
+              <button onClick={() => act(async () => { await createPackagingProduct({ ...form, unitPrice: Number(form.unitPrice), unitCost: Number(form.unitCost || 0), stock: Number(form.stock || 0), minSupplyQty: Number(form.minSupplyQty || 1) }); setForm({ ...form, name: '', unitPrice: '', unitCost: '', stock: '', imageBase64: '' }); })} className="rounded bg-[#00A082] p-2 font-bold text-white sm:col-span-6">Add packaging item</button>
             </div>
             <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
               <table className="w-full text-sm">
                 <thead><tr className="border-b text-left text-xs text-slate-500"><th className="p-3">Item</th><th>Category</th><th>Price</th><th>Cost</th><th>Stock</th><th>Status</th><th /></tr></thead>
                 <tbody>{catalog.map(p => (
                   <tr key={p.id} className="border-b last:border-0">
-                    <td className="p-3 font-semibold">{p.name}</td><td>{label(p.category)}</td><td>{rwf(p.unitPrice)}</td><td>{rwf(p.unitCost)}</td>
+                    <td className="p-3 font-semibold"><div className="flex items-center gap-2">
+                      {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-10 w-10 rounded object-cover" /> : <span className="flex h-10 w-10 items-center justify-center rounded bg-slate-100 text-[10px] text-slate-400">No pic</span>}
+                      {p.name}</div></td><td>{label(p.category)}</td><td>{rwf(p.unitPrice)}</td><td>{rwf(p.unitCost)}</td>
                     <td className={p.stock <= p.minSupplyQty ? 'font-bold text-red-600' : ''}>{p.stock}</td>
                     <td>{p.active ? 'Active' : 'Inactive'}</td>
                     <td className="space-x-2 whitespace-nowrap p-3">
                       <button className="text-xs font-bold text-[#00866f]" onClick={() => { const q = Number(prompt('Add how many units to warehouse stock?') || 0); if (q > 0) act(() => restockPackaging(p.id, q, Number(prompt('Cost per unit (RWF)?', String(p.unitCost)) || p.unitCost))); }}>Restock</button>
+                      <label className="cursor-pointer text-xs font-bold text-slate-600">Picture<input type="file" accept="image/*" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) act(async () => updatePackagingProduct(p.id, { imageBase64: await compressImage(f) })); }} /></label>
                       <button className="text-xs font-bold text-slate-600" onClick={() => { const v = Number(prompt('New sell price (RWF). Applies to new orders only.', String(p.unitPrice))); if (Number.isInteger(v) && v >= 0) act(() => updatePackagingProduct(p.id, { unitPrice: v })); }}>Price</button>
                       <button className="text-xs font-bold text-red-600" onClick={() => act(() => updatePackagingProduct(p.id, { active: !p.active }))}>{p.active ? 'Deactivate' : 'Activate'}</button>
                     </td>

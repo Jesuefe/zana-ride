@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { quotePackaging } from './packaging.quote';
+import { StorageService } from '../deliveries/storage.service';
 
 const CATEGORIES = ['FOOD_CONTAINER', 'TAKEAWAY_BOWL', 'PAPER_BAG', 'PLASTIC_BAG', 'CUP_BEVERAGE', 'CUTLERY', 'FOOD_WRAPPING', 'ACCESSORY'];
 const int = (v: unknown, name: string, min = 0) => {
@@ -11,7 +12,14 @@ const int = (v: unknown, name: string, min = 0) => {
 
 @Injectable()
 export class PackagingService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private storage: StorageService) {}
+
+  private async storeImage(b: any): Promise<string | undefined> {
+    if (!b?.imageBase64) return undefined;
+    const url = await this.storage.uploadImage(String(b.imageBase64), 'packaging');
+    if (!url) throw new BadRequestException('IMAGE_UPLOAD_UNAVAILABLE');
+    return url;
+  }
 
   private async merchantOf(userId: string) {
     const m = await this.prisma.merchant.findUnique({ where: { userId }, select: { id: true, merchantType: true } });
@@ -136,6 +144,8 @@ export class PackagingService {
 
   async adminCreate(adminId: string, b: any) {
     const d = this.productData(b);
+    const img = await this.storeImage(b);
+    if (img) d.imageUrl = img;
     const stock = b.stock !== undefined ? int(b.stock, 'stock') : 0;
     return this.prisma.$transaction(async tx => {
       const p = await tx.packagingProduct.create({ data: { ...d, stock } });
@@ -147,6 +157,8 @@ export class PackagingService {
   // Price changes affect new orders only: placed orders keep their own snapshot lines.
   async adminUpdate(id: string, b: any) {
     const d = this.productData(b, true);
+    const img = await this.storeImage(b);
+    if (img) d.imageUrl = img;
     return this.prisma.packagingProduct.update({ where: { id }, data: d }).catch(() => { throw new NotFoundException('NOT_FOUND'); });
   }
 
