@@ -15,6 +15,7 @@ export class EversendService {
   private readonly baseUrl = 'https://api.eversend.co/v1';
   private token = '';
   private tokenExpiresAt = 0;
+  private tokenStamp = 0;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -31,7 +32,7 @@ export class EversendService {
   private async credentials() {
     const row = await this.prisma.paymentProviderConfig.findUnique({ where: { provider: 'EVERSEND' } });
     if (!row?.clientIdEncrypted || !row?.clientSecretEncrypted) throw new ServiceUnavailableException('EVERSEND_NOT_CONFIGURED');
-    return { clientId: this.decrypt(row.clientIdEncrypted), clientSecret: this.decrypt(row.clientSecretEncrypted), environment: row.environment };
+    return { clientId: this.decrypt(row.clientIdEncrypted), clientSecret: this.decrypt(row.clientSecretEncrypted), environment: row.environment, stamp: row.credentialsRotatedAt ? row.credentialsRotatedAt.getTime() : 0 };
   }
 
   /** Eversend wants international format, e.g. +250788123456. */
@@ -44,7 +45,14 @@ export class EversendService {
   }
 
   private async authorize(force = false) {
-    if (!force && this.token && Date.now() < this.tokenExpiresAt - 30_000) return this.token;
+    if (!force && this.token && Date.now() < this.tokenExpiresAt - 30_000) {
+      // A cached token must not outlive its keys: if they were revoked or rotated, drop it now.
+      const cfg = await this.prisma.paymentProviderConfig.findUnique({ where: { provider: 'EVERSEND' }, select: { configured: true, credentialsRotatedAt: true } });
+      const stamp = cfg?.credentialsRotatedAt ? cfg.credentialsRotatedAt.getTime() : 0;
+      if (!cfg?.configured) { this.token = ''; this.tokenExpiresAt = 0; this.tokenStamp = 0; throw new ServiceUnavailableException('EVERSEND_NOT_CONFIGURED'); }
+      if (stamp === this.tokenStamp) return this.token;
+      this.token = ''; this.tokenExpiresAt = 0;
+    }
     const c = await this.credentials();
     const res = await fetch(this.baseUrl + '/auth/token', { method: 'GET', headers: { clientId: c.clientId, clientSecret: c.clientSecret, Accept: 'application/json' } });
     const raw = await res.text();
@@ -52,6 +60,7 @@ export class EversendService {
     try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
     if (!res.ok || !data.token) throw new BadGatewayException('EVERSEND_AUTHENTICATION_FAILED');
     this.token = data.token;
+    this.tokenStamp = c.stamp;
     const exp = Number(data.expires || 0);
     this.tokenExpiresAt = exp > 1e12 ? exp : exp > 1e9 ? exp * 1000 : Date.now() + 50 * 60_000;
     return this.token;
