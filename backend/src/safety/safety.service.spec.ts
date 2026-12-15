@@ -16,7 +16,8 @@ function make(over: any = {}) {
     ...over,
   };
   const gateway: any = { sendToUser: jest.fn(), sendToAdmins: jest.fn() };
-  return { svc: new SafetyService(prisma, gateway), prisma, gateway };
+  const storage: any = { privateReady: true, uploadPrivateFile: jest.fn().mockResolvedValue('private:safety-evidence/x.pdf'), readPrivate: jest.fn() };
+  return { svc: new SafetyService(prisma, gateway, storage), prisma, gateway, storage };
 }
 const officer = { userId: 'o1', level: 'OFFICER' as const };
 const auditor = { userId: 'a1', level: 'AUDITOR' as const };
@@ -69,5 +70,17 @@ describe('SafetyService', () => {
   it('rejects escalation deadlines that do not increase', async () => {
     const { svc } = make();
     await expect(svc.setConfig({ userId: 'x', level: 'ADMIN' }, { escalateL2Seconds: 900, escalateL3Seconds: 300 })).rejects.toBeInstanceOf(BadRequestException);
+  });
+  it('officers cannot open evidence on investigations that are not theirs', async () => {
+    const { svc, prisma } = make({ safetyInvestigation: { findUnique: jest.fn().mockResolvedValue({ assigneeId: 'other' }) } });
+    await expect(svc.evidenceFile(officer, 'i', 'e')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.safetyInvestigation.findUnique).toHaveBeenCalled();
+  });
+  it('viewing evidence is audited and the private ref is never returned', async () => {
+    const { svc, prisma, storage } = make({ safetyInvestigation: { findUnique: jest.fn().mockResolvedValue({ assigneeId: 'm1' }) }, investigationEntry: { findFirst: jest.fn().mockResolvedValue({ fileRef: 'private:a/b.pdf', fileName: 'b.pdf' }) } });
+    storage.readPrivate.mockResolvedValue({ data: Buffer.from('x'), contentType: 'application/pdf' });
+    const r = await svc.evidenceFile(manager, 'i', 'e');
+    expect(r.fileName).toBe('b.pdf');
+    expect(prisma.auditLog.create).toHaveBeenCalled();
   });
 });

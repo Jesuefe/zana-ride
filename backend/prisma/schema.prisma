@@ -2044,6 +2044,9 @@ model InvestigationEntry {
   kind            String   // NOTE | FINDING | EVIDENCE | STATUS
   body            String
   url             String?
+  // Private Bunny reference for an uploaded evidence file; never exposed to the browser, read back only through the API.
+  fileRef         String?
+  fileName        String?
   authorId        String
   createdAt       DateTime @default(now())
   investigation   SafetyInvestigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)

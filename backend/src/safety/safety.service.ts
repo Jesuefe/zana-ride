@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
+import { StorageService } from '../deliveries/storage.service';
 import { Access, OFFICER_ROLES, can, levelOf, maskPhone, needAccess as need } from './safety-access';
 
 const personSel = { select: { id: true, firstName: true, lastName: true, phone: true, role: true } } as const;
@@ -21,7 +22,7 @@ export const DEFAULT_CONFIG: Record<string, number> = {
 @Injectable()
 export class SafetyService {
   private log = new Logger('Safety');
-  constructor(private prisma: PrismaService, private gateway: ZanaGateway) {}
+  constructor(private prisma: PrismaService, private gateway: ZanaGateway, private storage: StorageService) {}
 
   // ---------- access ----------
   async access(user: { sub: string; role: string }): Promise<Access> {
@@ -363,7 +364,7 @@ export class SafetyService {
     if (a.level === 'OFFICER' && inv.assigneeId !== a.userId) throw new ForbiddenException('Not assigned to you');
     const nm = await this.names([inv.assigneeId, ...inv.entries.map(e => e.authorId)]);
     const who = (i?: string | null) => (i && nm.get(i) ? { id: i, firstName: nm.get(i).firstName, lastName: nm.get(i).lastName } : null);
-    return { ...inv, assignee: who(inv.assigneeId), entries: inv.entries.map(e => ({ ...e, author: who(e.authorId) })) };
+    return { ...inv, assignee: who(inv.assigneeId), entries: inv.entries.map(({ fileRef, ...e }) => ({ ...e, hasFile: Boolean(fileRef), author: who(e.authorId) })) };
   }
 
   async openInvestigation(a: Access, body: { sosId?: string; reportId?: string; title?: string; assigneeId?: string; involved?: string }) {
@@ -406,7 +407,7 @@ export class SafetyService {
     return row;
   }
 
-  async addEntry(a: Access, id: string, body: { kind?: string; body?: string; url?: string }) {
+  async addEntry(a: Access, id: string, body: { kind?: string; body?: string; url?: string; file?: string; fileName?: string }) {
     need(a, 'investigationRead');
     const inv = await this.prisma.safetyInvestigation.findUnique({ where: { id } });
     if (!inv) throw new NotFoundException('Investigation not found');
@@ -418,10 +419,31 @@ export class SafetyService {
     if (!text) throw new BadRequestException('Text is required');
     let url: string | null = null;
     if (body.url) { try { const u = new URL(body.url); if (!['https:', 'http:'].includes(u.protocol)) throw new Error(); url = u.toString().slice(0, 1000); } catch { throw new BadRequestException('Evidence link must be a valid http(s) URL'); } }
-    const row = await this.prisma.investigationEntry.create({ data: { investigationId: id, kind, body: text, url, authorId: a.userId } });
+    let fileRef: string | null = null; let fileName: string | null = null;
+    if (body.file) {
+      if (typeof body.file !== 'string' || body.file.length > 8_400_000) throw new BadRequestException('File must be under 6 MB');
+      if (!this.storage.privateReady) throw new BadRequestException('File storage is not configured');
+      try { fileRef = await this.storage.uploadPrivateFile(body.file, 'safety-evidence', 6 * 1048576); } catch (e: any) { throw new BadRequestException(e?.message ?? 'Could not store the file'); }
+      fileName = (body.fileName ?? 'evidence').replace(/[^\w.\- ]/g, '').slice(0, 100) || 'evidence';
+    }
+    const row = await this.prisma.investigationEntry.create({ data: { investigationId: id, kind: fileRef ? 'EVIDENCE' : kind, body: text, url, fileRef, fileName, authorId: a.userId } });
     await this.prisma.safetyInvestigation.update({ where: { id }, data: { updatedAt: new Date() } });
-    await this.audit(a.userId, 'INVESTIGATION_ENTRY_ADDED', 'INVESTIGATION', id, null, { kind });
-    return row;
+    await this.audit(a.userId, 'INVESTIGATION_ENTRY_ADDED', 'INVESTIGATION', id, null, { kind: row.kind, file: fileName });
+    const { fileRef: _omit, ...safe } = row as any;
+    return { ...safe, hasFile: Boolean(fileRef) };
+  }
+
+  // Evidence is private: only people who may read this investigation can open it, and every view is audited.
+  async evidenceFile(a: Access, id: string, entryId: string) {
+    need(a, 'investigationRead');
+    const inv = await this.prisma.safetyInvestigation.findUnique({ where: { id }, select: { assigneeId: true } });
+    if (!inv) throw new NotFoundException('Investigation not found');
+    if (a.level === 'OFFICER' && inv.assigneeId !== a.userId) throw new ForbiddenException('Not assigned to you');
+    const entry = await this.prisma.investigationEntry.findFirst({ where: { id: entryId, investigationId: id } });
+    if (!entry?.fileRef) throw new NotFoundException('No file on this entry');
+    const file = await this.storage.readPrivate(entry.fileRef);
+    await this.audit(a.userId, 'INVESTIGATION_EVIDENCE_VIEWED', 'INVESTIGATION', id, null, { entryId, file: entry.fileName });
+    return { ...file, fileName: entry.fileName };
   }
 
   // ---------- reports ----------
