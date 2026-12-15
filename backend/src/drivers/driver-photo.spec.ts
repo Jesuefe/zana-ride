@@ -1,3 +1,4 @@
+jest.mock('@nestjs/schedule', () => ({ Interval: () => () => undefined, Cron: () => () => undefined }));
 import { DriversService } from './drivers.service';
 import { StorageService } from '../deliveries/storage.service';
 
