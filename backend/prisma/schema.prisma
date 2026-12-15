@@ -78,6 +78,7 @@ model Driver {
   plate            String
   serviceType      ServiceType
   approvalStatus   DriverApprovalStatus @default(PENDING)
+  photoUrl         String?
   onlineStatus     DriverOnlineStatus   @default(OFFLINE)
   driverMode       DriverMode           @default(BOTH)
   rating           Float                @default(0)

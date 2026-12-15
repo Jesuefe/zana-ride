@@ -87,6 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [supportWaiting, setSupportWaiting] = useState(0);
+  const [storageOff, setStorageOff] = useState(false);
   const [queue, setQueue] = useState<Record<string, number>>({});
   const [keyDue, setKeyDue] = useState<{ status: string; days: number | null } | null>(null);
 
@@ -96,6 +97,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     api.get<{ rotationStatus: string; daysSinceRotation: number | null }>('/admin/settings/payments/eversend')
       .then(r => setKeyDue(r.rotationStatus === 'DUE_SOON' || r.rotationStatus === 'OVERDUE' || r.rotationStatus === 'REVOKED' ? { status: r.rotationStatus, days: r.daysSinceRotation } : null))
       .catch(() => {});
+  }, [pathname]);
+
+  // Without file storage no photo or document can be saved, so say so on every page.
+  useEffect(() => {
+    if (!getToken()) return;
+    api.get<{ configured: boolean }>('/admin/storage/status').then(r => setStorageOff(!r.configured)).catch(() => {});
   }, [pathname]);
 
   // So a waiting merchant, driver or customer is noticed from any admin page.
@@ -217,7 +224,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         {mobileOpen && <div className="fixed inset-0 z-40 flex md:hidden"><button className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/><aside className="admin-sidebar relative z-10 flex h-full w-[285px] flex-col shadow-2xl"><div className="flex justify-end px-3 pt-3"><button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-white/70 hover:bg-white/10" aria-label="Close menu"><X size={18}/></button></div>{renderSidebar()}</aside></div>}
-        <main className="admin-main min-w-0 p-4 sm:p-6 lg:p-8">{keyDue && <a href="/dashboard/eversend" className={"mx-auto mb-4 block w-full max-w-[1600px] rounded-2xl border px-4 py-3 text-sm font-semibold " + ((keyDue.status === "OVERDUE" || keyDue.status === "REVOKED") ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-900")}>{keyDue.status === "REVOKED" ? "Eversend keys are revoked and payments are paused. Tap to enter new keys." : <>{keyDue.status === "OVERDUE" ? "Eversend API keys are overdue for rotation" : "Eversend API keys are due for rotation soon"} ({keyDue.days} days old). Tap to rotate safely.</>}</a>}<div className="mx-auto w-full max-w-[1600px]">{children}</div><footer className="mx-auto mt-10 flex max-w-[1600px] flex-col gap-2 border-t border-slate-200/70 pt-4 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} Zana Ride · Operations platform</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Workspace ready</span></footer></main>
+        <main className="admin-main min-w-0 p-4 sm:p-6 lg:p-8">{storageOff && <div role="alert" className="mx-auto mb-4 block w-full max-w-[1600px] rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">File storage is not connected, so photos and documents cannot be uploaded. Add the Bunny.net storage details on the server.</div>}{keyDue && <a href="/dashboard/eversend" className={"mx-auto mb-4 block w-full max-w-[1600px] rounded-2xl border px-4 py-3 text-sm font-semibold " + ((keyDue.status === "OVERDUE" || keyDue.status === "REVOKED") ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-900")}>{keyDue.status === "REVOKED" ? "Eversend keys are revoked and payments are paused. Tap to enter new keys." : <>{keyDue.status === "OVERDUE" ? "Eversend API keys are overdue for rotation" : "Eversend API keys are due for rotation soon"} ({keyDue.days} days old). Tap to rotate safely.</>}</a>}<div className="mx-auto w-full max-w-[1600px]">{children}</div><footer className="mx-auto mt-10 flex max-w-[1600px] flex-col gap-2 border-t border-slate-200/70 pt-4 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} Zana Ride · Operations platform</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Workspace ready</span></footer></main>
       </div>
     </div>
   );

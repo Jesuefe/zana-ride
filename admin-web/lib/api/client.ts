@@ -36,6 +36,14 @@ async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
+// Private files (ID documents) are only readable with the admin's token, so they are fetched as a blob.
+export async function fetchBlobUrl(path: string): Promise<string> {
+  const token = getToken();
+  const res = await fetch(`${API}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new ApiError(res.status === 502 ? 'File storage is not available' : 'Could not open the file', res.status);
+  return URL.createObjectURL(await res.blob());
+}
+
 export const api = {
   get: <T>(path: string) => req<T>(path, { method: 'GET' }),
   post: <T>(path: string, body?: unknown) => req<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),

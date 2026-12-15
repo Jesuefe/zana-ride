@@ -98,6 +98,47 @@ export class StorageService {
     return url;
   }
 
+  // ── Private files (ID documents) ──────────────────────────────────────
+  // Identity papers are never given a public link. They go to a private
+  // storage zone (BUNNY_PRIVATE_*) that has no pull zone, or to a private/
+  // folder of the main zone if no second zone is set up, and are only read
+  // back through the API by an admin. The database keeps a "private:<path>"
+  // reference instead of a URL.
+  private get privateZone() { return this.config.get<string>('BUNNY_PRIVATE_STORAGE_ZONE') || this.zone; }
+  private get privateKey() { return this.config.get<string>('BUNNY_PRIVATE_ACCESS_KEY') || this.accessKey; }
+  get hasSeparatePrivateZone() { return Boolean(this.config.get<string>('BUNNY_PRIVATE_STORAGE_ZONE') && this.config.get<string>('BUNNY_PRIVATE_ACCESS_KEY')); }
+  get privateReady() { return Boolean(this.privateZone && this.privateKey); }
+
+  static isPrivateRef(ref?: string | null) { return Boolean(ref && ref.startsWith('private:')); }
+
+  async uploadPrivate(base64DataUrl: string, folder: string): Promise<string | null> {
+    if (!this.privateReady) { this.logger.warn('Bunny.net storage not configured — private upload skipped'); return null; }
+    const match = /^data:(image\/[a-zA-Z+]+);base64,(.+)$/.exec(base64DataUrl);
+    if (!match) throw new BadGatewayException('Invalid image data');
+    const extension = match[1].split('/')[1].replace('jpeg', 'jpg');
+    const path = `${this.hasSeparatePrivateZone ? '' : 'private/'}${folder}/${randomUUID()}.${extension}`;
+    const res = await fetch(`${this.host}/${this.privateZone}/${path}`, {
+      method: 'PUT', headers: { AccessKey: this.privateKey, 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(Buffer.from(match[2], 'base64')),
+    });
+    if (!res.ok) { this.logger.error(`Bunny private upload failed: ${res.status} ${await res.text()}`); throw new BadGatewayException('Could not upload the document'); }
+    return `private:${path}`;
+  }
+
+  async readPrivate(ref: string): Promise<{ data: Buffer; contentType: string }> {
+    if (!StorageService.isPrivateRef(ref) || !this.privateReady) throw new BadGatewayException('File storage is not available');
+    const path = ref.slice('private:'.length);
+    if (path.includes('..')) throw new BadGatewayException('Invalid file reference');
+    const res = await fetch(`${this.host}/${this.privateZone}/${path}`, { headers: { AccessKey: this.privateKey } });
+    if (!res.ok) throw new BadGatewayException('Could not read the document');
+    const ext = path.split('.').pop()?.toLowerCase();
+    return { data: Buffer.from(await res.arrayBuffer()), contentType: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' };
+  }
+
+  status() {
+    return { configured: this.isConfigured, privateReady: this.privateReady, separatePrivateZone: this.hasSeparatePrivateZone };
+  }
+
   async deleteByUrl(url: string): Promise<void> {
     if (!this.isConfigured || !url.startsWith(this.publicBase)) return;
     const path = url.slice(this.publicBase.replace(/\/$/, '').length + 1);

@@ -54,9 +54,13 @@ function DriverCard({ trip, seatLabel, onChat, onCall, hasUnreadMessage }: { tri
   return (
     <div className="mt-3">
       <div className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
-        <div className="w-11 h-11 rounded-full bg-zana-primary-light flex items-center justify-center">
-          <User size={20} className="text-zana-primary" />
-        </div>
+        {(driver as any).photoUrl ? (
+          <img src={(driver as any).photoUrl} alt="" className="w-11 h-11 rounded-full object-cover border border-gray-100" />
+        ) : (
+          <div className="w-11 h-11 rounded-full bg-zana-primary-light flex items-center justify-center">
+            <User size={20} className="text-zana-primary" />
+          </div>
+        )}
         <div className="flex-1">
           {seatLabel && <p className="text-[11px] font-semibold text-zana-primary">{seatLabel}</p>}
           <p className="text-sm font-semibold text-gray-900">{driver.user.firstName ?? t('Your driver')}</p>

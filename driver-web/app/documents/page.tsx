@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Clock, Upload, FileText, Bike, CarFront, Plus, X, ShieldCheck } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import { capturePhoto } from '../../lib/photoCapture';
+import { captureHeadshot } from '../../lib/headshot';
 import { useLang } from '../../lib/LangContext';
 
 type Doc = {
@@ -30,12 +31,13 @@ const VEHICLE_PHOTOS: Record<string, string[]> = {
   MOTORCYCLE: ['Vehicle registration', 'Insurance certificate', 'Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side'],
   CAR: ['Vehicle registration', 'Insurance certificate', 'Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side', 'Vehicle photo - interior', 'Vehicle photo - dashboard'],
 };
-const EXPIRY_DOCUMENTS = ['Driving licence', 'Insurance certificate'];
+const EXPIRY_DOCUMENTS = ['Driving licence', 'National ID', 'Insurance certificate'];
 
 export default function Documents() {
   const router = useRouter();
   const { dt } = useLang();
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [photo, setPhoto] = useState<{ status: string; url: string | null; rejectionReason?: string | null }>({ status: 'MISSING', url: null });
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -57,6 +59,7 @@ export default function Documents() {
         api.get<Vehicle[]>('/driver/vehicles'),
       ]);
       setDocs(docResponse?.documents ?? []);
+      setPhoto((docResponse as any)?.profilePhoto ?? { status: 'MISSING', url: null });
       let registered = existingVehicles ?? [];
       // Existing driver accounts predate the separate vehicle registry.
       // Migrate their already-submitted vehicle description and plate into
@@ -117,6 +120,18 @@ export default function Documents() {
     } finally { setUploading(null); }
   };
 
+  const pickHeadshot = async () => {
+    setUploading('headshot'); setNote(''); setError('');
+    try {
+      const shot = await captureHeadshot();
+      if (!shot) return;
+      await api.post('/driver/documents', { label: 'Profile photo', imageBase64: shot });
+      setNote(dt('Photo sent. Zana will review it before customers see it.'));
+      await load();
+    } catch (e: any) { setError(e?.message || dt('That upload failed. Try again on a better connection.')); }
+    finally { setUploading(null); }
+  };
+
   const personalOutstanding = docs.filter(d => d.status === 'MISSING' || d.status === 'REJECTED' || d.status === 'EXPIRED').length;
   const vehicleOutstanding = vehicles.reduce((count, vehicle) => {
     const required = VEHICLE_PHOTOS[vehicle.vehicleType] || VEHICLE_PHOTOS.CAR;
@@ -152,7 +167,7 @@ export default function Documents() {
         <span className={'flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ' + status.cls}><Icon size={10}/>{dt(status.label)}</span>
       </div>
       {EXPIRY_DOCUMENTS.includes(doc.label) && <label className="mb-3 block"><span className="mb-1 block text-[10px] font-bold text-gray-500">{dt('Expiry date')}</span><input type="date" min={new Date().toISOString().slice(0,10)} value={expiryDrafts[key] ?? (doc.expiresAt ? new Date(doc.expiresAt).toISOString().slice(0,10) : '')} onChange={e => setExpiryDrafts(all => ({...all,[key]:e.target.value}))} className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-xs"/></label>}
-      {doc.fileUrl && <a href={doc.fileUrl} target="_blank" rel="noreferrer"><img src={doc.fileUrl} alt={doc.label} className="mb-3 h-32 w-full rounded-xl border border-gray-100 object-cover"/></a>}
+      {doc.fileUrl && /^https?:/.test(doc.fileUrl) && <a href={doc.fileUrl} target="_blank" rel="noreferrer"><img src={doc.fileUrl} alt={doc.label} className="mb-3 h-32 w-full rounded-xl border border-gray-100 object-cover"/></a>}
       <button onClick={() => pick(doc.label, vehicleId)} disabled={!!uploading} className={'w-full rounded-xl py-3 text-sm font-bold disabled:opacity-50 ' + (doc.status === 'MISSING' || doc.status === 'REJECTED' || doc.status === 'EXPIRED' ? 'bg-zana-primary text-white' : 'border-2 border-gray-100 text-gray-600')}>
         {uploading === key ? dt('Uploading…') : doc.status === 'MISSING' ? dt('Upload') : dt('Replace')}
       </button>
@@ -164,6 +179,16 @@ export default function Documents() {
     {note && <div className="mx-4 mt-4 rounded-xl bg-zana-primary-light px-4 py-3"><p className="text-xs text-gray-700">{note}</p></div>}
     {error && <div role="alert" className="mx-4 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>}
     {loading ? <p className="py-12 text-center text-sm text-gray-500">{dt('Loading…')}</p> : <div className="space-y-6 px-4 pt-5">
+      <section className="rounded-2xl border border-gray-100 bg-white p-4">
+        <div className="flex items-center gap-4">
+          {photo.url ? <img src={photo.url} alt="" className="h-20 w-20 rounded-full border border-gray-100 object-cover" /> : <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gray-100"><Upload size={22} className="text-gray-300" /></div>}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-black text-gray-900">{dt('Your profile photo')}</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">{photo.status === 'REJECTED' ? (photo.rejectionReason || dt('Please take a clearer photo of your face.')) : photo.status === 'PENDING' ? dt('Under review. Customers see it once approved.') : photo.status === 'VERIFIED' ? dt('Customers see this when you come to pick them up.') : dt('Customers see this when you come to pick them up. Face the camera in good light.')}</p>
+          </div>
+        </div>
+        <button onClick={pickHeadshot} disabled={!!uploading} className={'mt-3 w-full rounded-xl py-3 text-sm font-bold disabled:opacity-50 ' + (photo.status === 'MISSING' || photo.status === 'REJECTED' ? 'bg-zana-primary text-white' : 'border-2 border-gray-100 text-gray-600')}>{uploading === 'headshot' ? dt('Uploading…') : photo.status === 'MISSING' ? dt('Take your photo') : dt('Take a new photo')}</button>
+      </section>
       <section><div className="mb-3 flex items-center gap-2"><ShieldCheck size={17} className="text-zana-primary"/><div><h2 className="text-sm font-black text-gray-900">Personal identity documents</h2><p className="text-[11px] text-gray-500">Upload clear, current documents belonging to you.</p></div></div><div className="space-y-2">{docs.map(d => renderDoc(d))}</div></section>
       <section><div className="mb-3 flex items-start justify-between gap-3"><div><h2 className="text-sm font-black text-gray-900">Vehicle documents & photographs</h2><p className="mt-1 text-[11px] leading-relaxed text-gray-500">Upload the vehicle registration and current insurance certificate, then take clear photographs of every required angle.</p></div><button onClick={() => setShowAddVehicle(v => !v)} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zana-border bg-white px-3 py-2 text-[10px] font-bold text-zana-primary"><Plus size={13}/> Add vehicle</button></div>
         {showAddVehicle && <div className="mb-4 space-y-3 rounded-2xl border border-zana-border bg-white p-4"><p className="text-xs font-extrabold text-gray-900">Register another vehicle</p><div className="grid grid-cols-2 gap-2"><select value={newVehicleType} onChange={e => setNewVehicleType(e.target.value as 'MOTORCYCLE'|'CAR')} className="rounded-lg border border-zana-border bg-white px-3 py-2.5 text-xs"><option value="MOTORCYCLE">Motorcycle</option><option value="CAR">Car</option></select><select value={newVehicleOwnership} onChange={e => setNewVehicleOwnership(e.target.value)} className="rounded-lg border border-zana-border bg-white px-3 py-2.5 text-xs"><option value="SELF">My vehicle</option><option value="RENTED">Rented</option><option value="COMPANY">Company vehicle</option><option value="AUTHORIZED">Authorized owner</option></select></div><input value={newVehicleMake} onChange={e => setNewVehicleMake(e.target.value)} placeholder="Make / model / colour" className="w-full rounded-lg border border-zana-border px-3 py-2.5 text-sm"/><input value={newVehiclePlate} onChange={e => setNewVehiclePlate(e.target.value.toUpperCase())} placeholder="Registration plate" className="w-full rounded-lg border border-zana-border px-3 py-2.5 text-sm"/><div className="flex gap-2"><button disabled={addingVehicle} onClick={addVehicle} className="rounded-lg bg-zana-primary px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">{addingVehicle ? 'Adding…' : 'Save vehicle'}</button><button onClick={() => setShowAddVehicle(false)} className="rounded-lg border border-zana-border px-4 py-2.5 text-xs font-bold text-gray-600">Cancel</button></div></div>}
