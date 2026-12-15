@@ -16,7 +16,10 @@ CONTAINER=$(docker ps -q \
 running=$(docker inspect "$CONTAINER") || exit 0
 next=$(docker compose --project-directory "$APP" -f "$FILE" config --format json 2>/dev/null) || {
   echo "cannot read $FILE"; exit 2; }
-image=$(docker image inspect "$(docker inspect "$CONTAINER" --format '{{.Image}}')" 2>/dev/null || echo '[]')
+# docker prints "[]" itself when the image is unknown, so only fall back when it printed nothing.
+image=$(docker image inspect "$(docker inspect "$CONTAINER" --format '{{.Image}}')" 2>/dev/null) || true
+case "$image" in '['*) ;; *) image='[]' ;; esac
+image=$(printf '%s' "$image" | python3 -I -c "import sys,json; d=sys.stdin.read(); print(json.dumps(json.JSONDecoder().raw_decode(d)[0]))" 2>/dev/null || echo '[]')
 
 RUNNING="$running" NEXT="$next" IMAGE="$image" python3 -I - <<'PY'
 import json, os, sys
