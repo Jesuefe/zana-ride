@@ -23,7 +23,7 @@ export default function RiderRegistrationsPage() {
   const [rows, setRows] = useState<Registration[]>([]);
   const [allRows, setAllRows] = useState<Registration[]>([]);
   const [daily, setDaily] = useState<DailyStat[]>([]);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState('NEW');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
