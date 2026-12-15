@@ -2,11 +2,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StatusTabs } from '../../../components/ui';
 import { getDeliveries } from '../../../lib/api/admin';
+import OpsFixModal, { OpsFixButton, useCanFix } from '../../../components/OpsFix';
 import { PageHeader, StatusBadge, EmptyState, TableCard } from '../../../components/ui';
 
 export default function DeliveriesPage() {
   const [deliveries, setDeliveries] = useState<any[]>([]);
   const [preview, setPreview] = useState<any | null>(null);
+  const canFix = useCanFix();
+  const [fixing, setFixing] = useState<any | null>(null);
+  const reload = () => getDeliveries().then(setDeliveries).catch(() => {});
 
   const [tab, setTab] = useState('ACTIVE');
   useEffect(() => { const load = () => getDeliveries().then(setDeliveries).catch(() => {}); load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, []);
@@ -28,7 +32,7 @@ export default function DeliveriesPage() {
         {shown.length === 0 ? <EmptyState title="No deliveries here" /> : <TableCard>
           <table className="w-full text-sm">
             <thead><tr className="text-left">
-              {['Package','Item','From','Pickup','Dropoff','Fee','Status','Courier'].map(h => <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wide">{h}</th>)}
+              {['Package','Item','From','Pickup','Dropoff','Fee','Status','Courier',''].map(h => <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wide">{h}</th>)}
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {shown.map(d => (
@@ -49,11 +53,13 @@ export default function DeliveriesPage() {
                   <td className="whitespace-nowrap px-4 font-semibold">{d.fee?.toLocaleString()} RWF</td>
                   <td className="px-4"><StatusBadge status={d.status} /></td>
                   <td className="px-4 text-xs">{d.driver?.user?.firstName ?? '—'}</td>
+                  <td className="px-4">{canFix && d.status !== 'DELIVERED' && d.status !== 'CANCELLED' && <OpsFixButton onClick={() => setFixing(d)} />}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </TableCard>}
+        {fixing && <OpsFixModal kind="delivery" item={fixing} onClose={() => setFixing(null)} onDone={reload} />}
         {preview?.imageUrl && (
           <div className="fixed inset-0 z-50 bg-black/70 p-4 flex items-center justify-center" onClick={() => setPreview(null)}>
             <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-auto p-5" onClick={e => e.stopPropagation()}>

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { getOrders } from '../../../lib/api/admin';
+import OpsFixModal, { OpsFixButton, useCanFix } from '../../../components/OpsFix';
 import { PageHeader, StatusTabs, StatusBadge, SearchBox, EmptyState, TableCard } from '../../../components/ui';
 
 const GROUPS: { key: string; label: string; statuses: string[]; tone?: 'amber' | 'green' | 'red' | 'slate' }[] = [
@@ -17,6 +18,8 @@ export default function OrdersPage() {
   const [tab, setTab] = useState('NEW');
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
+  const canFix = useCanFix();
+  const [fixing, setFixing] = useState<any | null>(null);
   const load = () => getOrders().then(o => setOrders(o || [])).catch(() => {}).finally(() => setLoading(false));
   useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, []);
 
@@ -34,7 +37,7 @@ export default function OrdersPage() {
       {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading orders…</div>
         : shown.length === 0 ? <EmptyState title="No orders here" hint={q ? 'Try a different search.' : 'New orders will appear here automatically.'} />
         : <TableCard><table className="w-full text-sm">
-          <thead><tr className="text-left">{['Customer', 'Merchant', 'Items', 'Total', 'Status', 'Placed'].map(h => <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wide">{h}</th>)}</tr></thead>
+          <thead><tr className="text-left">{['Customer', 'Merchant', 'Items', 'Total', 'Status', 'Placed', ''].map(h => <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wide">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {shown.map(o => (
               <tr key={o.id}>
@@ -44,9 +47,11 @@ export default function OrdersPage() {
                 <td className="whitespace-nowrap px-4 font-bold text-slate-900">{o.total?.toLocaleString()} RWF</td>
                 <td className="px-4"><StatusBadge status={o.status} /></td>
                 <td className="whitespace-nowrap px-4 text-xs text-slate-500">{new Date(o.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kigali' })}</td>
+                <td className="px-4">{canFix && o.status !== 'CANCELLED' && <OpsFixButton onClick={() => setFixing(o)} />}</td>
               </tr>
             ))}
           </tbody></table></TableCard>}
+      {fixing && <OpsFixModal kind="order" item={fixing} onClose={() => setFixing(null)} onDone={load} />}
     </>
   );
 }

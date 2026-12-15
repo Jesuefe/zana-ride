@@ -69,6 +69,8 @@ export class RolesGuard implements CanActivate {
     if (accessRole === 'OPERATIONS') {
       return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads) || dispatchRoutes.some(r => r.test(path)))) ||
         (method === 'POST' && dispatchWrites.some(r => r.test(path))) ||
+        // Narrow repairs with a written reason; each is audited by the service.
+        (method === 'POST' && /^\/admin\/ops-fixes\/(orders|deliveries)\/[^/]+\/(status|cancel|reassign)$/.test(path)) ||
         (!readOnly && matches(['/admin/notifications']));
     }
 
@@ -89,6 +91,20 @@ export class RolesGuard implements CanActivate {
     if (accessRole === 'MARKET_OPERATIONS') {
       return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads))) ||
         (!readOnly && matches(['/admin/agents/']));
+    }
+
+    if (accessRole === 'MERCHANT_OPERATIONS') {
+      const merchantWrites = [
+        /^\/admin\/merchants\/[^/]+\/(approve|suspend|reject)$/,
+        /^\/admin\/merchants\/[^/]+\/location\/(verify|unverify)$/,
+        /^\/admin\/products\/[^/]+\/review$/,
+        /^\/admin\/merchant-leads\/[^/]+$/,
+        /^\/admin\/packaging\/(requests\/[^/]+\/(approve|reject|fulfil|recall)|merchants\/[^/]+\/(capacity|type)|dispatch)$/,
+      ];
+      const reads = ['/admin/products', '/admin/packaging', '/admin/merchant-leads', '/admin/merchants'];
+      return (readOnly && (matches(commonReads) || matches(operationReads) || matches(reads))) ||
+        (method === 'POST' && (path === '/admin/onboarding/merchant' || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path))) ||
+        ((method === 'PATCH' || method === 'POST') && merchantWrites.some(r => r.test(path)));
     }
 
     if (accessRole === 'CUSTOMER_SUPPORT') {

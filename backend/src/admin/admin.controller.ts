@@ -879,15 +879,15 @@ export class AdminController {
     return this.adminService.getMerchantDetail(id);
   }
 
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'STAFF')
   @Patch('merchants/:id/approve')
   approveMerchant(@Param('id') id: string) { return this.adminService.approveMerchant(id); }
 
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'STAFF')
   @Patch('merchants/:id/suspend')
   suspendMerchant(@Param('id') id: string) { return this.adminService.suspendMerchant(id); }
 
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'STAFF')
   @Patch('merchants/:id/reject')
   rejectMerchant(@CurrentUser() admin: JwtPayload, @Param('id') id: string, @Body() body: { reason?: string }) {
     return this.adminService.rejectMerchant(id, String(body?.reason ?? ''), admin.sub);
@@ -1014,7 +1014,7 @@ export class AdminController {
     return this.adminService.deleteProduct(id);
   }
 
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'STAFF')
   @Patch('products/:id/review')
   reviewProduct(@Param('id') id: string, @Body() body: { status: 'APPROVED' | 'REJECTED'; adminNote?: string }) {
     return this.adminService.reviewProduct(id, body.status, body.adminNote);
