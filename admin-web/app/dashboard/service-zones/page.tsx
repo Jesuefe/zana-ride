@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 import { MapPin, Plus, Pencil, Undo2, Save, Power, Layers3, AlertTriangle, LoaderCircle, Check, X } from 'lucide-react';
 
@@ -136,7 +135,7 @@ export default function ServiceZonesPage() {
     catch(e:any){setError(e.message || 'Could not change zone status.');}
   };
 
-  return <AdminShell><div className="mx-auto max-w-[1600px] space-y-5">
+  return <><div className="mx-auto max-w-[1600px] space-y-5">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div><div className="flex items-center gap-2 text-sm font-semibold text-zana-primary"><Layers3 size={16}/> ZANA OPERATIONS</div>
         <h1 className="mt-1 text-2xl font-bold text-gray-950">Service zones</h1>
@@ -190,7 +189,7 @@ export default function ServiceZonesPage() {
       </div>
     </div>
     <p className="text-[11px] text-gray-400">Map data © OpenStreetMap contributors. Boundaries are stored as GeoJSON. Existing driver matching remains unchanged until active zones are configured.</p>
-  </div></AdminShell>;
+  </div></>;
 }
 
 // Production admin route: polygon-based service-zone management.

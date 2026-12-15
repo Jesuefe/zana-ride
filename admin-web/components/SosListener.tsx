@@ -58,10 +58,10 @@ export default function SosListener() {
   const current = alerts[0];
   // The global interrupt is a shortcut into the real incident queue, not an
   // acknowledgement. Only the Safety Center may change incident status.
-  if (!current || pathname === '/safety') return null;
+  if (!current || pathname === '/dashboard/safety') return null;
 
   const mute = () => { stopRing(); setMuted(true); };
-  const openSafetyCenter = () => { stopRing(); window.location.assign('/safety'); };
+  const openSafetyCenter = () => { stopRing(); window.location.assign('/dashboard/safety'); };
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-red-900/80 px-6">

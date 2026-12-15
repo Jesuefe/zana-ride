@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Cloud, CloudRain, Music, Plus, RefreshCw, Sun, Trash2, Zap } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type Settings = { enabled: boolean; demandEnabled: boolean; maxMultiplier: number; bikeMaxMultiplier: number; weatherAutoRain: boolean; rainMultiplier: number } | null;
@@ -83,7 +82,7 @@ export default function SurgePage() {
   }, 'Surge rule added.');
 
   return (
-    <AdminShell>
+    <>
       <div className="space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -248,6 +247,6 @@ export default function SurgePage() {
           </>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }

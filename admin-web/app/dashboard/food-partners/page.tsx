@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AlertCircle, Check, Copy, KeyRound, Plus, RefreshCw, ShieldCheck, Wallet, X } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type Partner = { id: string; name: string; contactEmail?: string | null; status: string; balance: number; apiKeyPrefix: string; createdAt: string; updatedAt: string };
@@ -77,7 +76,7 @@ export default function FoodDeliveryPartnersPage() {
     catch { setError('Clipboard access was blocked. Select and copy the key manually.'); }
   }
 
-  return <AdminShell>
+  return <>
     <div className="mx-auto max-w-7xl space-y-5 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#00806A]">Partner operations</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Food delivery partners</h1><p className="mt-1 text-sm text-slate-500">Review business applications, activate integrations and manage prepaid RWF wallets.</p></div>
@@ -99,5 +98,5 @@ export default function FoodDeliveryPartnersPage() {
       {expanded && <section className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-bold"><Wallet size={16} className="text-[#00806A]"/> Prepaid wallet top-up</div><button onClick={()=>setExpanded('')}><X size={15}/></button></div><p className="mt-1 text-xs text-slate-500">Select the partner's verified payment receipt/reference. Reusing the same reference will not credit the wallet twice.</p><div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr_auto] sm:items-end"><label className="grid gap-1 text-xs font-semibold text-slate-600">Amount (RWF)<input inputMode="numeric" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="50000" className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-normal outline-none focus:border-[#00A082]"/></label><label className="grid gap-1 text-xs font-semibold text-slate-600">Unique payment reference<input value={reference} onChange={e=>setReference(e.target.value)} placeholder="RECEIPT-123" className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-normal outline-none focus:border-[#00A082]"/></label><button disabled={!!busy} onClick={()=>{const p=partners.find(x=>x.id===expanded);if(p)void topUp(p);}} className="h-10 rounded-lg bg-[#00A082] px-4 text-xs font-bold text-white disabled:opacity-50">Credit wallet</button></div></section>}
       <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-4 text-[10px] leading-relaxed text-slate-500"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#00806A]"/><p>Admin actions are protected by the Zana admin JWT and role guard. API keys are stored as hashes and displayed only once at creation or rotation. Verify every wallet top-up against a settled payment before crediting it.</p></div>
     </div>
-  </AdminShell>;
+  </>;
 }

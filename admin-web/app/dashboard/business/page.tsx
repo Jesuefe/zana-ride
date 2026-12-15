@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type Member = { id: string; role: string; monthlyCap: number | null; active: boolean; user: { firstName?: string; lastName?: string; email?: string; phone?: string } };
@@ -33,7 +32,7 @@ export default function BusinessPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div className="p-6 max-w-5xl">
         <h1 className="text-2xl font-black text-gray-900 mb-1">Business accounts</h1>
         <p className="text-sm text-gray-500 mb-6">Companies whose staff bill rides to the company. Drivers are paid at once; the company gets one invoice by email on the 1st of each month.</p>
@@ -132,6 +131,6 @@ export default function BusinessPage() {
           ))}
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

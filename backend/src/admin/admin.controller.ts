@@ -309,6 +309,9 @@ export class AdminController {
     });
   }
 
+  @Get('action-centre')
+  actionCentre() { return this.adminService.getActionCentre(); }
+
   @Roles('ADMIN')
   @Get('overview')
   overview() { return this.adminService.getOverview(); }

@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { assignRideToRider, getRideDispatchCandidates, getRideDispatchOverview } from '../../../lib/api/admin';
 import { loadGoogleMaps } from '../../../lib/mapsLoader';
 import { AlertTriangle, CheckCircle2, MapPin, Phone, RefreshCw, Users, X } from 'lucide-react';
@@ -126,7 +125,7 @@ export default function RideDispatchPage() {
 
   const k = data?.kpis ?? {};
   return (
-    <AdminShell>
+    <>
       <div className="flex flex-col gap-3 h-[calc(100vh-40px)] min-h-[700px]">
         <div className="flex items-center justify-between">
           <div>
@@ -212,6 +211,6 @@ export default function RideDispatchPage() {
           </div>
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

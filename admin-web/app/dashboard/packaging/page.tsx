@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Clock, Copy, Package, Phone, Plus, Search, Truck, Warehouse, X } from 'lucide-react';
 import { compressImage } from '../../../lib/image';
-import AdminShell from '../../../components/AdminShell';
 import {
   getPackagingCatalog, createPackagingProduct, updatePackagingProduct, restockPackaging,
   getPackagingRequests, decidePackagingRequest, getPackagingReport, getMerchantPackagingStock,
@@ -116,7 +115,7 @@ export default function PackagingAdminPage() {
   ];
 
   return (
-    <AdminShell>
+    <>
       <div className="mx-auto max-w-7xl p-4 sm:p-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div><h1 className="text-2xl font-black text-slate-900">Packaging</h1><p className="text-sm text-slate-500">Supply to restaurants, stock on the shelf, and what it costs us.</p></div>
@@ -385,6 +384,6 @@ export default function PackagingAdminPage() {
           })} className="mt-3 w-full rounded-xl bg-[#00A082] py-2.5 font-black text-white disabled:opacity-50">Save</button>
         </Modal>
       )}
-    </AdminShell>
+    </>
   );
 }

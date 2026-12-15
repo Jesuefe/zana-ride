@@ -1,72 +1,60 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { Check, X, Pause } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, X, Pause, RefreshCw } from 'lucide-react';
 import { getDrivers, approveDriver, rejectDriver, suspendDriver } from '../../../lib/api/admin';
-
-const STATUS_BADGE: Record<string, string> = {
-  PENDING: 'bg-amber-100 text-amber-700',
-  APPROVED: 'bg-green-100 text-green-700',
-  REJECTED: 'bg-red-100 text-red-700',
-  SUSPENDED: 'bg-gray-100 text-gray-600',
-};
+import { PageHeader, StatusTabs, StatusBadge, SearchBox, EmptyState, Avatar, TableCard } from '../../../components/ui';
 
 export default function DriversPage() {
   const [drivers, setDrivers] = useState<any[]>([]);
-  const [filter, setFilter] = useState('PENDING');
+  const [tab, setTab] = useState('PENDING');
+  const [q, setQ] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
 
-  const load = () => getDrivers(filter || undefined).then(setDrivers).catch(() => {});
-  useEffect(() => { load(); }, [filter]);
+  const load = () => getDrivers().then(d => setDrivers(d || [])).catch(() => {}).finally(() => setLoading(false));
+  useEffect(() => { load(); }, []);
 
-  const [rejectId, setRejectId] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-  const act = async (fn: () => Promise<any>) => { await fn(); load(); };
+  const count = (s: string) => drivers.filter(d => d.approvalStatus === s).length;
+  const shown = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return drivers
+      .filter(d => tab === 'ALL' || d.approvalStatus === tab)
+      .filter(d => !term || [d.user?.firstName, d.user?.lastName, d.user?.phone, d.plate, d.vehicle].some((v: any) => String(v || '').toLowerCase().includes(term)));
+  }, [drivers, tab, q]);
 
-  const handleReject = async (id: string) => {
-    await rejectDriver(id).catch(() => {});
-    setRejectId(null); setRejectReason('');
-    load();
-  };
+  const act = async (id: string, fn: () => Promise<any>) => { setBusy(id); try { await fn(); await load(); } finally { setBusy(''); } };
 
   return (
-    <AdminShell>
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-5">Drivers</h1>
-        <div className="flex gap-2 mb-4">
-          {['PENDING','APPROVED','REJECTED','SUSPENDED',''].map(s => (
-            <button key={s} onClick={() => setFilter(s)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${filter === s ? 'bg-zana-primary text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>
-              {s || 'All'}
-            </button>
-          ))}
-        </div>
-        <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-gray-100 text-left">
-              {['Name','Phone','Vehicle','Plate','Type','Status','Online','Actions'].map(h => <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500">{h}</th>)}
-            </tr></thead>
-            <tbody>
-              {drivers.map(d => (
-                <tr key={d.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-4 py-3 font-medium">{d.user.firstName} {d.user.lastName}</td>
-                  <td className="px-4 py-3 text-gray-600">{d.user.phone}</td>
-                  <td className="px-4 py-3">{d.vehicle}</td>
-                  <td className="px-4 py-3">{d.plate}</td>
-                  <td className="px-4 py-3"><span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{d.serviceType}</span></td>
-                  <td className="px-4 py-3"><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${STATUS_BADGE[d.approvalStatus]}`}>{d.approvalStatus}</span></td>
-                  <td className="px-4 py-3"><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${d.onlineStatus === 'ONLINE' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{d.onlineStatus}</span></td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-1">
-                      {d.approvalStatus !== 'APPROVED' && <button onClick={() => act(() => approveDriver(d.id))} className="p-1.5 rounded-lg bg-green-50 text-green-600 hover:bg-green-100" title="Approve"><Check size={13} /></button>}
-                      {d.approvalStatus === 'PENDING' && <button onClick={() => act(() => rejectDriver(d.id))} className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Reject"><X size={13} /></button>}
-                      {d.approvalStatus === 'APPROVED' && <button onClick={() => act(() => suspendDriver(d.id))} className="p-1.5 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100" title="Suspend"><Pause size={13} /></button>}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </AdminShell>
+    <>
+      <PageHeader eyebrow="People" title="Drivers" desc="Approve new drivers, suspend problem accounts and see who is online."
+        actions={<><SearchBox value={q} onChange={setQ} placeholder="Name, phone or plate" /><button onClick={() => { setLoading(true); load(); }} aria-label="Refresh" className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 hover:bg-slate-50"><RefreshCw size={16} /></button></>} />
+      <StatusTabs value={tab} onChange={setTab} tabs={[
+        { key: 'PENDING', label: 'Pending approval', count: count('PENDING'), tone: 'amber' },
+        { key: 'APPROVED', label: 'Approved', count: count('APPROVED'), tone: 'green' },
+        { key: 'REJECTED', label: 'Rejected', count: count('REJECTED'), tone: 'red' },
+        { key: 'SUSPENDED', label: 'Suspended', count: count('SUSPENDED') },
+        { key: 'ALL', label: 'All', count: drivers.length },
+      ]} />
+      {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading drivers…</div>
+        : shown.length === 0 ? <EmptyState title={tab === 'PENDING' ? 'No drivers waiting for approval' : 'No drivers here'} hint={q ? 'Try a different search.' : undefined} />
+        : <TableCard><table className="w-full text-sm">
+          <thead><tr className="text-left">{['Driver', 'Vehicle', 'Service', 'Status', 'Online', ''].map(h => <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wide">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {shown.map(d => (
+              <tr key={d.id}>
+                <td className="px-4"><div className="flex items-center gap-3"><Avatar name={`${d.user?.firstName || ''} ${d.user?.lastName || ''}`} /><div><p className="font-bold text-slate-900">{d.user?.firstName} {d.user?.lastName}</p><p className="text-xs text-slate-500">{d.user?.phone}</p></div></div></td>
+                <td className="px-4"><p className="font-semibold text-slate-800">{d.vehicle || '—'}</p><p className="text-xs text-slate-500">{d.plate || 'No plate'}</p></td>
+                <td className="px-4"><StatusBadge status="INFO" label={d.serviceType || '—'} /></td>
+                <td className="px-4"><StatusBadge status={d.approvalStatus} /></td>
+                <td className="px-4"><StatusBadge status={d.onlineStatus} /></td>
+                <td className="px-4"><div className="flex justify-end gap-1.5">
+                  {d.approvalStatus !== 'APPROVED' && <button disabled={busy === d.id} onClick={() => act(d.id, () => approveDriver(d.id))} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"><Check size={13} /> Approve</button>}
+                  {d.approvalStatus === 'PENDING' && <button disabled={busy === d.id} onClick={() => act(d.id, () => rejectDriver(d.id))} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"><X size={13} /> Reject</button>}
+                  {d.approvalStatus === 'APPROVED' && <button disabled={busy === d.id} onClick={() => act(d.id, () => suspendDriver(d.id))} className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-50"><Pause size={13} /> Suspend</button>}
+                </div></td>
+              </tr>
+            ))}
+          </tbody></table></TableCard>}
+    </>
   );
 }

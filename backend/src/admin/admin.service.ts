@@ -315,6 +315,47 @@ export class AdminService {
     };
   }
 
+  /** Everything that is waiting on a person, grouped, so staff do not have to open each page to find out. */
+  async getActionCentre() {
+    const [sos, support, drivers, driverDocs, riders, merchants, products, combos, packaging, refunds, orders] = await Promise.all([
+      this.prisma.sosAlert.count({ where: { status: { not: 'RESOLVED' } } }),
+      this.prisma.supportChat.count({ where: { status: 'open' } }),
+      this.prisma.driver.count({ where: { approvalStatus: 'PENDING' } }),
+      this.prisma.driverDocument.count({ where: { reviewStatus: 'PENDING' } }),
+      this.prisma.riderRegistration.count({ where: { status: 'NEW' } }),
+      this.prisma.merchant.count({ where: { status: 'PENDING' } }),
+      this.prisma.product.count({ where: { status: 'PENDING' } }),
+      this.prisma.merchantPromotion.count({ where: { status: 'PENDING' } }),
+      this.prisma.packagingSupplyRequest.count({ where: { status: 'PENDING' } }),
+      this.prisma.topUpRefund.count({ where: { status: 'REQUESTED' } }),
+      this.prisma.order.count({ where: { status: 'PENDING' } }),
+    ]);
+    const item = (key: string, label: string, count: number, href: string, urgent = false) => ({ key, label, count, href, urgent });
+    const groups = [
+      { key: 'urgent', title: 'Safety & support', items: [
+        item('sos', 'Open SOS alerts', sos, '/dashboard/safety', true),
+        item('support', 'Support chats waiting', support, '/dashboard/support', true),
+      ] },
+      { key: 'people', title: 'People to approve', items: [
+        item('drivers', 'Driver applications', drivers, '/dashboard/drivers'),
+        item('driverDocs', 'Driver documents to verify', driverDocs, '/dashboard/driver-operations'),
+        item('riders', 'Rider applications', riders, '/dashboard/rider-registrations'),
+        item('merchants', 'Merchant registrations', merchants, '/dashboard/merchant-registrations'),
+      ] },
+      { key: 'commerce', title: 'Commerce to review', items: [
+        item('products', 'Products awaiting approval', products, '/dashboard/products'),
+        item('combos', 'Combo promotions', combos, '/dashboard/merchant-promotions'),
+        item('packaging', 'Packaging requests', packaging, '/dashboard/packaging'),
+        item('orders', 'New orders not yet accepted', orders, '/dashboard/orders'),
+      ] },
+      { key: 'money', title: 'Money', items: [
+        item('refunds', 'Top-up refund requests', refunds, '/dashboard/topup-refunds'),
+      ] },
+    ];
+    const total = groups.reduce((n, g) => n + g.items.reduce((m, i) => m + i.count, 0), 0);
+    return { total, groups, at: new Date().toISOString() };
+  }
+
   async getOverview() {
     const [
       totalUsers, customers, merchants, drivers, agents,

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, RefreshCw, Store, Phone, MapPin, CalendarDays, MessageCircle, ClipboardList, Printer, FileText } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type Lead = { id:string; businessName:string; contactName:string; category:string; phone:string; whatsappPhone?:string|null; businessAddress:string; locationsCount:string; deliveryPreference:string; notes?:string|null; internalNotes?:string|null; status:string; createdAt:string; contactedAt?:string|null };
@@ -18,7 +17,7 @@ export default function MerchantRegistrationsPage(){
  const counts=useMemo(()=>({all:rows.length,new:rows.filter(x=>x.status==='NEW').length,contacted:rows.filter(x=>x.status==='CONTACTED').length,active:rows.filter(x=>['INTERESTED','MEETING_SCHEDULED'].includes(x.status)).length,onboarded:rows.filter(x=>x.status==='ONBOARDED').length}),[rows]);
  async function update(id:string,data:Partial<Lead>){setSaving(id);setError('');setNotice('');try{await api.patch('/admin/merchant-leads/'+id,data);setNotice('Merchant enquiry updated.');await load()}catch(e){setError(e instanceof Error?e.message:'Update failed.')}finally{setSaving('')}}
  const exportPdf=()=>window.print();
- return <AdminShell><div className="merchant-report space-y-6">
+ return <><div className="merchant-report space-y-6">
   <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-emerald-700">Partnership pipeline</p><h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Merchant enquiries</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Every submission from zanaride.rw/merchantform appears here. Your team contacts the business directly; no merchant account is created by this form. Zana coordinates delivery support.</p></div><div className="flex flex-wrap gap-2"><button onClick={()=>void load()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"><RefreshCw size={16}/> Refresh</button><button onClick={exportPdf} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#00a082] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#00896f]"><Printer size={16}/> Export PDF / Print</button></div></div>
   <div className="print-only mb-5"><div className="text-xs font-bold uppercase tracking-[.2em] text-gray-500">ZANA RIDE · PARTNERSHIP REPORT</div><h1 className="mt-2 text-3xl font-bold">Merchant Registration & Follow-up</h1><p className="mt-1 text-sm text-gray-600">Generated {reportDate()} · Rwanda time (CAT)</p><p className="mt-1 text-xs text-gray-500">Showing {rows.length} enquiry record(s){query ? ' · Search: '+query : ''}{status ? ' · Status: '+(labels[status]||status) : ''}</p></div>
   {error&&<div role="alert" className="no-print rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}{notice&&<div role="status" className="no-print rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
@@ -47,5 +46,5 @@ export default function MerchantRegistrationsPage(){
       .merchant-report a { color:#111827 !important; text-decoration:none !important; }
     }
   `}</style>
- </div></AdminShell>
+ </div></>
 }
