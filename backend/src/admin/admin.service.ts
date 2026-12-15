@@ -317,9 +317,10 @@ export class AdminService {
 
   /** Everything that is waiting on a person, grouped, so staff do not have to open each page to find out. */
   async getActionCentre() {
-    const [sos, support, drivers, driverDocs, riders, merchants, products, combos, packaging, refunds, orders] = await Promise.all([
+    const [sos, support, escalatedChats, drivers, driverDocs, riders, merchants, products, combos, packaging, refunds, orders] = await Promise.all([
       this.prisma.sosAlert.count({ where: { status: { not: 'RESOLVED' } } }),
       this.prisma.supportChat.count({ where: { status: 'open' } }),
+      this.prisma.supportChat.count({ where: { status: { in: ['open', 'assigned'] }, escalationLevel: { gt: 0 } } }),
       this.prisma.driver.count({ where: { approvalStatus: 'PENDING' } }),
       this.prisma.driverDocument.count({ where: { reviewStatus: 'PENDING' } }),
       this.prisma.riderRegistration.count({ where: { status: 'NEW' } }),
@@ -335,6 +336,7 @@ export class AdminService {
       { key: 'urgent', title: 'Safety & support', items: [
         item('sos', 'Open SOS alerts', sos, '/dashboard/safety', true),
         item('support', 'Support chats waiting', support, '/dashboard/support', true),
+        item('support-escalated', 'Escalated support conversations', escalatedChats, '/dashboard/support', true),
       ] },
       { key: 'people', title: 'People to approve', items: [
         item('drivers', 'Driver applications', drivers, '/dashboard/drivers'),

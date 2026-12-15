@@ -1,3 +1,4 @@
+jest.mock('@nestjs/schedule', () => ({ Interval: () => () => undefined }));
 import { AdminSupportChatsController, CustomerSupportChatsController } from './support-chats.controller';
 
 const email = { send: jest.fn().mockResolvedValue(true) };
@@ -49,7 +50,7 @@ describe('support chat', () => {
 
   it('tells the person who was assigned and signs the reply', async () => {
     const prisma = prismaFor('ADMIN');
-    await new AdminSupportChatsController(prisma, email as any).send(me, 'c1', { text: 'Hello' });
+    await new AdminSupportChatsController(prisma, email as any, { slaConfig: async () => ({}), decorate: (c: any) => c } as any).send(me, 'c1', { text: 'Hello' });
     expect(prisma.supportMessage.create.mock.calls.map((c: any) => [c[0].data.sender, c[0].data.authorName])).toEqual([['system', 'Aline'], ['staff', 'Aline']]);
   });
 
@@ -60,6 +61,6 @@ describe('support chat', () => {
       { lastCustomerMessageAt: at, lastStaffReadAt: null, lastStaffMessageAt: null },
       { lastCustomerMessageAt: at, lastStaffReadAt: new Date('2026-01-03'), lastStaffMessageAt: null },
     ]);
-    await expect(new AdminSupportChatsController(prisma, email as any).unreadCount()).resolves.toEqual({ count: 1 });
+    await expect(new AdminSupportChatsController(prisma, email as any, { slaConfig: async () => ({}), decorate: (c: any) => c } as any).unreadCount()).resolves.toEqual({ count: 1 });
   });
 });

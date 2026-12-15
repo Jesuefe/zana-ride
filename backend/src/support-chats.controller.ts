@@ -5,6 +5,7 @@ import type { JwtPayload } from './auth/jwt.strategy';
 import { PrismaService } from './prisma/prisma.service';
 import { EmailService } from './email/email.service';
 import { escHtml } from './email/notice-template';
+import { SupportCrmService } from './support-crm/support-crm.service';
 
 const chatInclude = {
   user: { select: { id: true, firstName: true, lastName: true, phone: true, language: true, createdAt: true, role: true, merchant: { select: { businessName: true } } } },
@@ -19,7 +20,7 @@ const userMessages = {
   select: { id: true, sender: true, text: true, authorName: true, createdAt: true },
 };
 const userChat = {
-  id: true, status: true, topic: true, contactName: true, createdAt: true,
+  id: true, status: true, topic: true, contactName: true, createdAt: true, csatScore: true,
   assignedStaff: { select: { firstName: true } },
   messages: userMessages,
 };
@@ -127,7 +128,7 @@ export class CustomerSupportChatsController {
     const chat = await this.prisma.supportChat.findFirst({ where: { id, userId: user.sub } });
     if (!chat) throw new NotFoundException('Support chat not found');
     return this.prisma.$transaction(async tx => {
-      await tx.supportChat.update({ where: { id }, data: { lastCustomerMessageAt: new Date(), ...(chat.status === 'completed' ? { status: 'open', closedAt: null, resolvedAt: null } : {}) } });
+      await tx.supportChat.update({ where: { id }, data: { lastCustomerMessageAt: new Date(), ...(chat.status === 'completed' ? { status: 'open', closedAt: null, resolvedAt: null, reopenCount: { increment: 1 } } : {}) } });
       return tx.supportMessage.create({ data: { chatId: id, sender: 'customer', text }, select: userMessages.select });
     });
   }
@@ -137,7 +138,7 @@ export class CustomerSupportChatsController {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN', 'STAFF')
 export class AdminSupportChatsController {
-  constructor(private readonly prisma: PrismaService, private readonly email: EmailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly email: EmailService, private readonly crm: SupportCrmService) {}
 
   @Get()
   async list(@CurrentUser() user: JwtPayload, @Query('tab') tab = 'open', @Query('search') search = '', @Query('priority') priority = '', @Query('category') category = '') {
@@ -145,6 +146,7 @@ export class AdminSupportChatsController {
     const where: any = { messages: { some: {} } };
     if (tab === 'mine') { where.assignedStaffId = user.sub; where.status = { in: ['open', 'assigned'] }; }
     else if (tab === 'completed') where.status = 'completed';
+    else if (tab === 'escalated') { where.escalationLevel = { gt: 0 }; where.status = { in: ['open', 'assigned'] }; }
     else if (tab === 'tech') { where.escalatedAt = { not: null }; where.status = { in: ['open', 'assigned'] }; }
     else where.status = { in: ['open', 'assigned'] };
     if (['LOW', 'NORMAL', 'HIGH', 'URGENT'].includes(priority.toUpperCase())) where.priority = priority.toUpperCase();
@@ -156,7 +158,8 @@ export class AdminSupportChatsController {
       { merchant: { businessName: { contains: search.trim(), mode: 'insensitive' } } },
     ] };
     const chats = await this.prisma.supportChat.findMany({ where, include: chatInclude, orderBy: [{ createdAt: 'desc' }], take: 150 });
-    return chats.map(chat => ({ ...chat, lastMessage: chat.messages[0] ?? null, unread: isUnread(chat) }))
+    const cfg = await this.crm.slaConfig();
+    return chats.map(chat => ({ ...this.crm.decorate(chat, cfg), lastMessage: chat.messages[0] ?? null, unread: isUnread(chat) }))
       .sort((a, b) => (['URGENT','HIGH','NORMAL','LOW'].indexOf(a.priority) - ['URGENT','HIGH','NORMAL','LOW'].indexOf(b.priority)) || new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   }
 

@@ -8,7 +8,7 @@ import { markSupportSeen } from './supportSeen';
 
 export type Audience = 'customer' | 'merchant' | 'driver';
 type Message = { id: string; sender: 'customer' | 'staff' | 'system'; text: string; authorName?: string | null; createdAt: string };
-type Chat = { id: string; status: string; contactName?: string | null; assignedStaff?: { firstName?: string } | null; messages: Message[] };
+type Chat = { csatScore?: number | null; id: string; status: string; contactName?: string | null; assignedStaff?: { firstName?: string } | null; messages: Message[] };
 
 const TOPICS: Record<Audience, string[]> = {
   customer: ['RIDE', 'DELIVERY', 'PAYMENT', 'REFUND', 'ACCOUNT', 'SAFETY', 'TECHNICAL', 'OTHER'],
@@ -45,6 +45,28 @@ const TEXT = {
 
 const field = 'w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-900 outline-none focus:border-zana-primary';
 const time = (d: string) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+
+const RATE_TEXT = {
+  en: { ask: 'How was our help?', placeholder: 'Anything we could do better? (optional)', send: 'Send rating', thanks: 'Thank you for your feedback!', fail: 'Could not send your rating. Try again.' },
+  fr: { ask: 'Comment était notre aide ?', placeholder: 'Que pourrions-nous améliorer ? (facultatif)', send: 'Envoyer', thanks: 'Merci pour votre avis !', fail: 'Note non envoyée. Réessayez.' },
+  rw: { ask: 'Ubufasha bwacu bwari bumeze bute?', placeholder: 'Hari icyo twakora neza kurushaho? (si ngombwa)', send: 'Ohereza', thanks: 'Urakoze ku bitekerezo byawe!', fail: 'Ntibyagiye. Ongera ugerageze.' },
+};
+function Rating({ chatId, current, lang }: { chatId: string; current?: number | null; lang: string }) {
+  const t = RATE_TEXT[lang as keyof typeof RATE_TEXT] ?? RATE_TEXT.en;
+  const [score, setScore] = useState(0); const [comment, setComment] = useState(''); const [done, setDone] = useState(Boolean(current)); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  if (done) return <p className="mt-3 text-center text-sm font-semibold text-gray-700">{t.thanks}</p>;
+  const submit = async () => { setBusy(true); setErr(''); try { await api.post(`/support/chats/${chatId}/rating`, { score, comment }); setDone(true); } catch { setErr(t.fail); } setBusy(false); };
+  return (
+    <div className="mt-3 rounded-xl border border-gray-200 bg-white p-3 text-center">
+      <p className="text-sm font-bold text-gray-800">{t.ask}</p>
+      <div className="my-2 flex justify-center gap-1">{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" aria-label={`${n}`} onClick={() => setScore(n)} className={`h-10 w-10 text-2xl leading-none ${n <= score ? 'text-amber-400' : 'text-gray-300'}`}>★</button>)}</div>
+      {score > 0 && <><textarea value={comment} onChange={e => setComment(e.target.value)} maxLength={500} rows={2} placeholder={t.placeholder} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-zana-primary" />
+        {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+        <button type="button" disabled={busy} onClick={submit} className="mt-2 w-full rounded-xl bg-zana-primary py-2.5 text-sm font-bold text-white disabled:opacity-50">{t.send}</button></>}
+    </div>
+  );
+}
 
 export default function SupportChat({ audience }: { audience: Audience }) {
   const router = useRouter();
@@ -163,7 +185,7 @@ export default function SupportChat({ audience }: { audience: Audience }) {
                 </div>
               </div>
             ))}
-            {chat.status === 'completed' && <div className="pt-2 text-center text-sm text-gray-500">{s.resolved}<button onClick={again} className="mt-2 block w-full rounded-xl border border-zana-primary py-2.5 font-bold text-zana-primary">{s.again}</button></div>}
+            {chat.status === 'completed' && <div className="pt-2 text-center text-sm text-gray-500">{s.resolved}<Rating chatId={chat.id} current={chat.csatScore} lang={lang} /><button onClick={again} className="mt-2 block w-full rounded-xl border border-zana-primary py-2.5 font-bold text-zana-primary">{s.again}</button></div>}
             {problem}
             <div ref={bottom} />
           </div>
