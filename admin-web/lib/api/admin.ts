@@ -342,3 +342,10 @@ export const saveMerchantContainer = (merchantId: string, body: Record<string, u
 export const removeMerchantContainer = (merchantId: string, ruleId: string) => api.delete(`/admin/packaging/merchants/${merchantId}/rules/${ruleId}`);
 
 export const getPointsSummary = (days?: number) => api.get<any>(`/admin/points/summary${days ? `?days=${days}` : ''}`);
+
+export type ActionItem = { key: string; label: string; count: number; href: string; urgent: boolean };
+export type ActionGroup = { key: string; title: string; items: ActionItem[] };
+export type ActionCentreData = { total: number; groups: ActionGroup[]; at: string };
+export async function getActionCentre() {
+  return api.get<ActionCentreData>('/admin/action-centre');
+}

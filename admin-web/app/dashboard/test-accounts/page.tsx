@@ -2,7 +2,6 @@
 
 import { FormEvent, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, Loader2, Users } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { createTestAccounts } from '../../../lib/api/admin';
 import { ApiError } from '../../../lib/api/client';
 
@@ -29,7 +28,7 @@ export default function TestAccountsPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div className="max-w-4xl mx-auto space-y-5">
         <div>
           <h1 className="text-2xl font-black">Create Test Accounts</h1>
@@ -91,6 +90,6 @@ export default function TestAccountsPage() {
           </div>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import AdminShell from '../../../components/AdminShell';
 import { getTrips } from '../../../lib/api/admin';
 
 export default function RidesPage() {
@@ -9,7 +8,7 @@ export default function RidesPage() {
   useEffect(() => { getTrips().then(setTrips).catch(() => {}); }, []);
 
   return (
-    <AdminShell>
+    <>
       <div>
         <h1 className="text-2xl font-bold text-gray-900 mb-5">Rides</h1>
         <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
@@ -35,6 +34,6 @@ export default function RidesPage() {
           </table>
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Check, X, Pause } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getDrivers, approveDriver, rejectDriver, suspendDriver } from '../../../lib/api/admin';
 
 const STATUS_BADGE: Record<string, string> = {
@@ -29,7 +28,7 @@ export default function DriversPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div>
         <h1 className="text-2xl font-bold text-gray-900 mb-5">Drivers</h1>
         <div className="flex gap-2 mb-4">
@@ -67,6 +66,6 @@ export default function DriversPage() {
           </table>
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

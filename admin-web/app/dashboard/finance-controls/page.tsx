@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 import { getStaff, getSalaryAdvances, issueSalaryAdvance, approveSalaryAdvance, paySalaryAdvance, cancelSalaryAdvance, getContractorInvoices, createContractorInvoice, reviewContractorInvoice, payContractorInvoice, getStatutoryRemittances, generateStatutoryRemittances, updateStatutoryRemittance, verifyStatutoryRemittance, approveStatutoryRemittance, payStatutoryRemittance } from '../../../lib/api/admin';
 const money=(n:number)=>`RWF ${Number(n||0).toLocaleString('en-US')}`;
@@ -12,7 +11,7 @@ export default function FinanceControlsPage(){
  useEffect(()=>{refresh();},[period]);
  const act=async(fn:()=>Promise<any>)=>{setBusy(true);setError('');try{await fn();await refresh();}catch(e:any){setError(e?.message||'Action failed.');}finally{setBusy(false);}};
  const requestPay=(label:string)=>window.prompt(`${label} payment transaction reference:`)?.trim()||'';
- return <AdminShell><div className="space-y-6">
+ return <><div className="space-y-6">
   <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#00806A]">Finance operations</p><h2 className="mt-1 text-3xl font-bold">Finance Controls</h2><p className="mt-2 text-sm text-slate-500">Salary advance recovery, contractor invoices, withholding and statutory remittance reconciliation.</p></div>
   {error&&<div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
   <section className="rounded-2xl border border-slate-200 bg-white p-5"><h3 className="font-bold">Salary advances</h3><p className="mt-1 text-xs text-slate-500">Approved schedules are reserved in draft payroll and deducted from balances only when payroll is approved.</p>
@@ -27,5 +26,5 @@ export default function FinanceControlsPage(){
    {admin&&<button disabled={busy} onClick={()=>act(()=>generateStatutoryRemittances(period))} className="mt-4 rounded-lg bg-[#008F77] px-4 py-2 text-xs font-bold text-white">Generate / reconcile from approved payroll</button>}
    <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[800px] text-left text-xs"><thead><tr className="border-b text-slate-500">{['Obligation','Amount','Due date','Status','Payment reference','Actions'].map(x=><th className="p-2" key={x}>{x}</th>)}</tr></thead><tbody>{remits.map(x=><tr className="border-b" key={x.id}><td className="p-2">{x.obligationType}</td><td className="p-2 font-semibold">{money(x.amount)}</td><td className="p-2">{x.dueDate?new Date(x.dueDate).toLocaleDateString():'Not set'}</td><td className="p-2">{x.status}</td><td className="p-2">{x.paymentReference||'—'}{x.accountantVerifiedAt&&<p className="text-[10px] text-emerald-700">Accountant verified</p>}</td><td className="p-2">{admin&&x.status==='DRAFT'&&<><button className="mr-2 text-slate-700 underline" onClick={()=>{const amount=Number(window.prompt('Accountant-confirmed amount (RWF):',String(x.amount)));if(amount>0)act(()=>updateStatutoryRemittance(x.id,{amount,notes:'Adjusted after accountant review'}));}}>Adjust</button>{!x.accountantVerifiedAt?<button className="mr-2 text-emerald-700 underline" onClick={()=>{const note=window.prompt('Enter accountant confirmation note (minimum 10 characters):');if(note)act(()=>verifyStatutoryRemittance(x.id,note));}}>Verify</button>:<button className="mr-2 text-emerald-700 underline" onClick={()=>act(()=>approveStatutoryRemittance(x.id))}>Approve verified</button>}</>}{admin&&x.status==='APPROVED'&&<button className="text-[#00806A] underline" onClick={()=>{const ref=requestPay(x.obligationType);if(ref)act(()=>payStatutoryRemittance(x.id,{paymentReference:ref,paymentMethod:'MOMO'}));}}>Record paid</button>}</td></tr>)}{!remits.length&&<tr><td colSpan={6} className="p-6 text-center text-slate-400">No remittances for this period.</td></tr>}</tbody></table></div>
   </section>
- </div></AdminShell>;
+ </div></>;
 }

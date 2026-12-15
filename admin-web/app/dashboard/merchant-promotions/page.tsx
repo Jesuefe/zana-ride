@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { getMerchantPromotions, getMerchants, reviewMerchantPromotion, setMerchantPromotionExemption } from '../../../lib/api/admin';
 import { getToken } from '../../../lib/api/client';
 
@@ -16,7 +15,7 @@ export default function MerchantPromotionsAdminPage() {
   useEffect(()=>{try{const t=getToken();if(t){const payload=JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));setIsAdmin(payload.role==='ADMIN');}}catch{} load();},[]);
   const review=async(id:string,status:string)=>{setBusy(id);setError('');try{await reviewMerchantPromotion(id,status,reason[id]);await load();}catch(e:any){setError(e?.message||'Could not update promotion.');}finally{setBusy('');}};
   const exemption=async(m:any,exempt:boolean)=>{setBusy(m.id);setError('');try{await setMerchantPromotionExemption(m.id,exempt,reason[m.id]);await load();}catch(e:any){setError(e?.message||'Could not update exemption.');}finally{setBusy('');}};
-  return <AdminShell><div className="mx-auto max-w-6xl space-y-6">
+  return <><div className="mx-auto max-w-6xl space-y-6">
     <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#00806A]">Commerce controls</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Combo promotions</h1><p className="mt-2 text-sm text-slate-500">Review merchant bundles and manage monthly promotion exemptions.</p></div>
     {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 font-bold text-slate-900">Promotion submissions</h2>
@@ -33,5 +32,5 @@ export default function MerchantPromotionsAdminPage() {
         {isAdmin&&<div className="mt-3 flex flex-col gap-2 sm:flex-row"><input value={reason[m.id]||''} onChange={e=>setReason(v=>({...v,[m.id]:e.target.value}))} placeholder={m.promoExempt?'Reason for revoking (optional)':'Reason for exemption (required)'} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"/><button disabled={!!busy||(!m.promoExempt&&(reason[m.id]||'').trim().length<5)} onClick={()=>exemption(m,!m.promoExempt)} className={`rounded-lg px-4 py-2 text-xs font-bold text-white disabled:opacity-40 ${m.promoExempt?'bg-slate-700':'bg-[#00A082]'}`}>{m.promoExempt?'Revoke exemption':'Grant exemption'}</button></div>}
       </div>)}</div>
     </section>
-  </div></AdminShell>;
+  </div></>;
 }

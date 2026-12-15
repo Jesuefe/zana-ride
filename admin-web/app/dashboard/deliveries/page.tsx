@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { getDeliveries } from '../../../lib/api/admin';
 
 const STATUS_STYLE: Record<string, string> = {
@@ -18,7 +17,7 @@ export default function DeliveriesPage() {
   useEffect(() => { getDeliveries().then(setDeliveries).catch(() => {}); }, []);
 
   return (
-    <AdminShell>
+    <>
       <div>
         <h1 className="text-2xl font-bold text-gray-900 mb-5">Deliveries</h1>
         <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
@@ -67,6 +66,6 @@ export default function DeliveriesPage() {
           </div>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }

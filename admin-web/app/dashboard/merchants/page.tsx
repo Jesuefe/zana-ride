@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pause, RefreshCw, Download } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getMerchants, approveMerchant, suspendMerchant, verifyMerchantLocation, unverifyMerchantLocation, setMerchantType } from '../../../lib/api/admin';
 
 export default function MerchantsPage() {
@@ -53,7 +52,7 @@ export default function MerchantsPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div className="relative">
         {/* Toast */}
         {toast && (
@@ -193,6 +192,6 @@ export default function MerchantsPage() {
           </div>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }

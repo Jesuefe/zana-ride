@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Search, Shield, ShieldOff, UserCheck, KeyRound, X } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getUsers, updateUserStatus, resetUserPassword } from '../../../lib/api/admin';
 
 const ROLE_BADGE: Record<string, string> = {
@@ -50,7 +49,7 @@ export default function UsersPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div>
         <div className="flex items-center justify-between mb-5 gap-3">
           <div>
@@ -127,6 +126,6 @@ export default function UsersPage() {
           </table>
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

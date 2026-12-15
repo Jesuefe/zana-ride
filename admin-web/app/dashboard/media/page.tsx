@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, FileText, Image as ImageIcon, Link2, Search } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getMediaLibrary } from '../../../lib/api/admin';
 
 type Media = { id:string; url:string; type:string; title:string; owner:string; createdAt:string; mimeType?:string; deleteAfter?:string|null };
@@ -42,7 +41,7 @@ export default function MediaPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div>
         <div className="flex items-start justify-between gap-3 mb-5">
           <div>
@@ -85,6 +84,6 @@ export default function MediaPage() {
         </div>}
         {!loading && visible.length === 0 && <div className="bg-white rounded-xl p-10 text-center text-sm text-gray-500">No images found.</div>}
       </div>
-    </AdminShell>
+    </>
   );
 }

@@ -6,7 +6,6 @@ import {
   Clock3, FileCheck2, FileImage, FileText, RefreshCw, Search, ShieldCheck,
   UserRound, X
 } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import {
   getDrivers, getDriverDetail, getDriverAuditHistory, getDriverOperationsOverview, updateDriverProfile,
   reviewDriver, updateDriverVehicle, setDriverVehicleStatus, verifyDriverDocument, updateDriverDocument
@@ -136,7 +135,7 @@ export default function DriverOperationsPage() {
   const docs = (detail?.documents || []).filter((doc: any) => !doc.vehicleId);
   const vehicles = detail?.vehicles || [];
 
-  return <AdminShell>
+  return <>
     <div className="space-y-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div><div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.2em] text-[#00866F]"><ShieldCheck size={15}/> Zana operations control</div><h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">Driver & vehicle verification</h2><p className="mt-1 max-w-2xl text-sm text-slate-500">Review driver identity, inspect every uploaded vehicle image, correct mistakes and keep a traceable decision history.</p></div>
@@ -243,5 +242,5 @@ export default function DriverOperationsPage() {
       </div>
       <p className="text-[11px] leading-relaxed text-slate-400">Operational safety: editing a profile does not approve a driver. Driver and vehicle decisions are separate. Uploaded files remain attached to their records; corrections and decisions require a reason and are recorded in the audit log.</p>
     </div>
-  </AdminShell>;
+  </>;
 }
