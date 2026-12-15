@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { Download, HeartHandshake, RefreshCw, RotateCcw, Wallet, TrendingUp, CalendarDays } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 import { getImpactFunds, reverseImpactFundsEntry, getMonthlyProfitability, closeMonthlyProfit, getImpactFundDisbursements, requestImpactFundDisbursement, approveImpactFundDisbursement, rejectImpactFundDisbursement, markImpactFundDisbursementPaid } from '../../../lib/api/admin';
 
@@ -91,7 +90,7 @@ export default function ImpactFundsPage() {
   const reversed = new Set(entries.filter(e => e.eventType === 'REVERSAL').map(e => e.idempotencyKey.replace('REVERSAL:', '')));
   const monthly = data?.monthly ?? [];
 
-  return <AdminShell>
+  return <>
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div><div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-[#00806A]"><HeartHandshake size={14}/> Social impact accounting</div><h2 className="text-3xl font-bold tracking-tight text-slate-950">Zana Impact Funds</h2><p className="mt-2 max-w-2xl text-sm text-slate-500">A transparent, separate ledger allocating a share of Zana's earned platform commission to social impact.</p></div>
@@ -165,5 +164,5 @@ export default function ImpactFundsPage() {
 
       <p className="text-[11px] leading-relaxed text-slate-500">Funds are accrued from Zana's earned platform commission and remain subject to the Impact Fund's formal governance, safeguarding, and disbursement process. This dashboard does not initiate bank or mobile-money payouts.</p>
     </div>
-  </AdminShell>;
+  </>;
 }

@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { getPointsSummary } from '../../../lib/api/admin';
 
 const rwf = (n: number) => `${Number(n || 0).toLocaleString()} RWF`;
@@ -23,7 +22,7 @@ export default function PointsPage() {
   useEffect(() => { setS(null); setError(''); getPointsSummary(days).then(setS).catch(() => setError('Could not load the points summary.')); }, [days]);
 
   return (
-    <AdminShell>
+    <>
       <div className="space-y-6 p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -58,6 +57,6 @@ export default function PointsPage() {
           </>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }

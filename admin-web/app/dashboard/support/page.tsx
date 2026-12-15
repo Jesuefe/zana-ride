@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCheck, Info, MessageCircle, Phone, Search, Send, StickyNote, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type Person = { id: string; firstName?: string; lastName?: string; phone: string; language?: string; role?: string; merchant?: { businessName: string } | null };
@@ -112,7 +111,7 @@ export default function SupportPage() {
   );
 
   return (
-    <AdminShell>
+    <>
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-sm text-slate-500">Messages from customers, merchants and drivers.</p>
         <button onClick={() => setSound(s => !s)} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">{sound ? <Volume2 size={14} /> : <VolumeX size={14} />} Sound {sound ? 'on' : 'off'}</button>
@@ -237,6 +236,6 @@ export default function SupportPage() {
           </aside>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }

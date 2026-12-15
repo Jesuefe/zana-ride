@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Clock3, Crosshair, MapPin, Navigation, RefreshCw, Search, Users } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api, getToken } from '../../../lib/api/client';
 import { io } from 'socket.io-client';
 import { loadGoogleMaps } from '../../../lib/mapsLoader';
@@ -136,7 +135,7 @@ export default function RideMonitorPage() {
     {id:'DRIVER_ARRIVED',label:'Arrived'},{id:'RIDE_IN_PROGRESS',label:'In progress'},
   ];
 
-  return <AdminShell>
+  return <>
     <div className="h-[calc(100vh-72px)] min-h-[680px] flex flex-col bg-[#f4f7f8]">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 bg-white">
         <div><div className="flex items-center gap-2"><h2 className="text-xl font-black text-slate-900">Ride Monitor</h2><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"/> LIVE</span></div><p className="text-xs text-slate-500 mt-1">Live ride requests, driver positions and dispatch proximity · Kigali operations</p></div>
@@ -175,5 +174,5 @@ export default function RideMonitorPage() {
         </section>
       </div>
     </div>
-  </AdminShell>;
+  </>;
 }

@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 const money = (n: number) => `RWF ${Number(n || 0).toLocaleString('en-US')}`;
@@ -14,7 +13,7 @@ export default function TopUpRefundsPage() {
   useEffect(() => { load(tab); }, [tab]);
   const act = async (id: string, fn: () => Promise<any>, ok: string) => { setBusy(id); setMsg(''); try { await fn(); setMsg(ok); await load(); } catch (e: any) { setMsg(e?.message || 'Failed.'); } finally { setBusy(''); } };
 
-  return <AdminShell><div className="space-y-6">
+  return <><div className="space-y-6">
     <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#00806A]">Finance</p><h2 className="mt-1 text-3xl font-bold">Top-up refunds</h2>
       <p className="mt-2 text-sm text-slate-500">Customers can ask for unspent wallet top-ups back. The money is held the moment they ask. Approving pays it to the number that topped up (minus the refund fee). Declining returns it to their wallet.</p></div>
     <div className="flex flex-wrap gap-2">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${tab === k ? 'bg-[#008F77] text-white' : 'bg-white border text-slate-600'}`}>{l}</button>)}</div>
@@ -31,5 +30,5 @@ export default function TopUpRefundsPage() {
           <button disabled={busy === r.id} className="text-rose-700 underline" onClick={() => { const note = window.prompt('Why is this refund declined? The customer will see this.'); if (note) act(r.id, () => api.post(`/admin/topup-refunds/${r.id}/reject`, { note }), 'Declined. Money returned to the wallet.'); }}>Decline</button></>}</td>
       </tr>)}
       {!rows.length && <tr><td colSpan={8} className="p-6 text-center text-slate-400">Nothing here.</td></tr>}</tbody></table></div></section>
-  </div></AdminShell>;
+  </div></>;
 }

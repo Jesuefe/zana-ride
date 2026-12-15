@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { Link2, Copy, Check, Plus, Clock } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type Invite = { id: string; token: string; expiresAt: string; usedAt: string | null; createdAt: string };
@@ -48,7 +47,7 @@ export default function InvitesPage() {
   const isExpired = (inv: Invite) => new Date(inv.expiresAt) < new Date();
 
   return (
-    <AdminShell>
+    <>
       {toast && (
         <div className="fixed top-4 right-4 z-50 bg-gray-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg">
           {toast}
@@ -102,6 +101,6 @@ export default function InvitesPage() {
           </div>
         ))}
       </div>
-    </AdminShell>
+    </>
   );
 }

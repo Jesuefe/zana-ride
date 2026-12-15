@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 const money = (n: number) => `RWF ${Number(n || 0).toLocaleString('en-US')}`;
@@ -38,7 +37,7 @@ export default function FinanceFlowPage() {
     <div className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p><p className="mt-1 text-xs text-slate-500">{hint}</p></div>
   );
 
-  return <AdminShell><div className="space-y-6">
+  return <><div className="space-y-6">
     <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#00806A]">Finance</p><h2 className="mt-1 text-3xl font-bold">Financial Overview</h2><p className="mt-2 text-sm text-slate-500">Every movement of real money in and out, kept separate from Zana revenue and from cash owed by drivers.</p></div>
     {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
     <div className="flex flex-wrap items-end gap-2 text-xs">
@@ -67,5 +66,5 @@ export default function FinanceFlowPage() {
         <tbody>{rows.map(r => <tr key={r.id} className="border-b"><td className="p-2 whitespace-nowrap">{new Date(r.at).toLocaleString()}</td><td className="p-2"><p className="font-semibold">{r.type.replace(/_/g, ' ').toLowerCase()}</p><p className="text-[10px] text-slate-500">{r.description}</p></td><td className={`p-2 font-bold ${DIR_STYLE[r.direction] ?? ''}`}>{r.direction}</td><td className="p-2 font-semibold">{money(r.amount)}</td><td className="p-2">{r.status}</td><td className="p-2">{r.method}</td><td className="p-2 font-mono text-[10px]">{r.reference}</td><td className="p-2">{r.party ?? '—'}</td></tr>)}
           {!rows.length && <tr><td colSpan={8} className="p-6 text-center text-slate-400">No transactions for these filters.</td></tr>}</tbody></table></div>
     </section>
-  </div></AdminShell>;
+  </div></>;
 }

@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { TrendingUp, DollarSign, Users, Plus, Ban, RefreshCw, Check, X } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getFinancial, getCommissionSummary, getExpenses, createExpense, approveExpense, voidExpense, getMarketPriceConfig, getMarketPriceReviews, reviewMarketPrice, getFinanceAudit, getAccountingLedger } from '../../../lib/api/admin';
 
 function Card({ label, value, sub, color = 'green' }: any) {
@@ -53,7 +52,7 @@ export default function FinancialPage() {
   const fmt = (n: number) => `${n?.toLocaleString() ?? 0} RWF`;
 
   return (
-    <AdminShell>
+    <>
       <div>
         <h1 className="text-2xl font-bold text-gray-900 mb-5">Financial Dashboard</h1>
 
@@ -169,6 +168,6 @@ export default function FinancialPage() {
           </table>
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

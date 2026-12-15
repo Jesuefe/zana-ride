@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { createAssistedDriver, createAssistedMerchant, resendAssistedCredentials } from '../../../lib/api/admin';
 
 type AccountType = 'DRIVER' | 'MERCHANT';
@@ -26,7 +25,7 @@ export default function AssistedOnboardingPage() {
     } catch(e:any) { setError(e?.message||'Account could not be created.'); }
     finally { setSaving(false); }
   };
-  return <AdminShell><div className="mx-auto max-w-3xl space-y-5">
+  return <><div className="mx-auto max-w-3xl space-y-5">
     <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#00806A]">People & partners</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Assisted onboarding</h1><p className="mt-2 text-sm text-slate-500">Register a driver or merchant while helping them in person. Zana generates a temporary password and emails it to their address.</p></div>
     <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
       {(['DRIVER','MERCHANT'] as const).map(v=><button key={v} onClick={()=>{setType(v);setError('');setResult(null);}} className={`rounded-xl px-4 py-3 text-sm font-bold ${type===v?'bg-white text-[#00806A] shadow-sm':'text-slate-500'}`}>{v==='DRIVER'?'Driver account':'Merchant account'}</button>)}
@@ -55,5 +54,5 @@ export default function AssistedOnboardingPage() {
       {result&&<div role="status" className={`mt-4 rounded-xl p-4 text-sm ${result.emailSent?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-900'}`}><p className="font-bold">{result.emailSent?'Account created and email sent':'Account created, but email was not delivered'}</p><p className="mt-1">{result.message}</p><p className="mt-1 text-xs">Account reference: {result.accountId}</p>{!result.emailSent&&<button onClick={retryEmail} disabled={saving} className="mt-3 rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving?'Retrying…':'Generate new password and retry email'}</button>}</div>}
       <button onClick={submit} disabled={saving||!form.email||!form.phone||!form.firstName||(type==='DRIVER'?(!form.vehicle||!form.plate):!form.businessName)} className="mt-5 w-full rounded-xl bg-[#00A082] px-5 py-3.5 text-sm font-bold text-white disabled:opacity-40">{saving?'Creating account…':`Create ${type==='DRIVER'?'driver':'merchant'} account and email credentials`}</button>
     </section>
-  </div></AdminShell>;
+  </div></>;
 }

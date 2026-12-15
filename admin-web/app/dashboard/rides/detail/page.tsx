@@ -2,7 +2,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ArrowLeft, MapPin, Navigation, MessageCircle, Clock, DollarSign } from 'lucide-react';
-import AdminShell from '../../../../components/AdminShell';
 import { api } from '../../../../lib/api/client';
 
 function TripDetail() {
@@ -93,5 +92,5 @@ function TripDetail() {
 }
 
 export default function TripDetailPage() {
-  return <AdminShell><Suspense fallback={null}><TripDetail /></Suspense></AdminShell>;
+  return <><Suspense fallback={null}><TripDetail /></Suspense></>;
 }

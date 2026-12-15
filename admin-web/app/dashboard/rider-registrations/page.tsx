@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, RefreshCw, ClipboardList, Phone, Mail, MapPin, Bike, CalendarDays, TrendingUp, Printer, CarFront, Footprints, FileText } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getRiderRegistrations, getRiderRegistrationDailyStats, updateRiderRegistrationStatus } from '../../../lib/api/admin';
 
 const statuses = ['NEW', 'CONTACTED', 'APPROVED', 'REJECTED'] as const;
@@ -67,7 +66,7 @@ export default function RiderRegistrationsPage() {
   const last30 = daily.reduce((sum, d) => sum + d.count, 0);
   const dateLabel = (date: string) => { const parsed = new Date(date); return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString('en-GB', { timeZone: 'Africa/Kigali', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const exportPdf = () => window.print();
-  return <AdminShell><div className="space-y-5 rider-report">
+  return <><div className="space-y-5 rider-report">
     <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><div className="flex items-center gap-2 text-zana-primary"><ClipboardList size={19}/><span className="text-xs font-bold uppercase tracking-wider">Recruitment intelligence</span></div><h1 className="text-2xl font-bold text-gray-900 mt-1">Rider & Vehicle Registrations</h1><p className="text-sm text-gray-500 mt-1">A live view of applicants, vehicle demand, conversion and recruitment growth.</p></div><div className="flex gap-2"><button onClick={load} className="inline-flex items-center justify-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"><RefreshCw size={15}/> Refresh</button><button onClick={exportPdf} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00a082] px-4 py-2 text-sm font-semibold text-white hover:bg-[#00896f]"><Printer size={15}/> Export PDF / Print</button></div></div>
     <div className="print-only mb-5"><div className="text-xs font-bold uppercase tracking-[.2em] text-gray-500">ZANA RIDE · OPERATIONS REPORT</div><h1 className="text-3xl font-bold mt-2">Rider Registration Analytics</h1><p className="text-sm text-gray-600 mt-1">Generated {dateLabel(new Date().toISOString())} · Rwanda time (CAT)</p></div>
     {error && <div role="alert" className="no-print rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
@@ -99,5 +98,5 @@ export default function RiderRegistrationsPage() {
         .rider-report a { color:#111827 !important; text-decoration:none !important; }
       }
     `}</style>
-  </div></AdminShell>;
+  </div></>;
 }

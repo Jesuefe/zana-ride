@@ -12,6 +12,7 @@ import {
   Star, Zap, Building2,
 } from 'lucide-react';
 import { getToken, clearToken, api } from '../lib/api/client';
+import { getActionCentre } from '../lib/api/admin';
 import { useTheme } from '../lib/ThemeContext';
 
 const SENIOR_NAV = [
@@ -86,6 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [supportWaiting, setSupportWaiting] = useState(0);
+  const [queue, setQueue] = useState<Record<string, number>>({});
   const [keyDue, setKeyDue] = useState<{ status: string; days: number | null } | null>(null);
 
   // Remind the founder from any admin page when the Eversend keys are due for rotation (other admins get a 403 and see nothing).
@@ -104,6 +106,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const t = setInterval(check, 20000);
     return () => clearInterval(t);
   }, [pathname]);
+
+  // Counts of work waiting on each page, shown as badges in the sidebar.
+  useEffect(() => {
+    if (!getToken()) return;
+    const load = () => getActionCentre().then(r => { const m: Record<string, number> = {}; r.groups.forEach(g => g.items.forEach(i => { m[i.href] = (m[i.href] || 0) + i.count; })); setQueue(m); }).catch(() => {});
+    load();
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     const token = getToken();
@@ -145,7 +156,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return acc;
   }, {});
 
-  const SidebarContent = () => (
+  // A plain render helper, NOT a component: a component defined inside another one gets a new identity on every
+  // render, which rebuilt the sidebar and sent its scroll position back to the top on each click or refresh.
+  const renderSidebar = () => (
     <>
       <div className="px-5 pt-6 pb-5">
         <Link href="/dashboard" className="flex items-center gap-2.5 mb-5">
@@ -169,7 +182,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] transition-all duration-150 ${active ? 'bg-[#00A082] text-white shadow-lg shadow-black/10 font-semibold' : 'text-white/60 hover:bg-white/[0.07] hover:text-white'}`}>
                   <Icon size={16} strokeWidth={active ? 2.3 : 1.8} />
                   <span className="min-w-0 flex-1">{item.label}</span>
-                  {item.href === '/dashboard/support' && supportWaiting > 0 && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{supportWaiting}</span>}
+                  {(queue[item.href] || (item.href === '/dashboard/support' ? supportWaiting : 0)) > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white text-[#00806A]' : item.href === '/dashboard/support' || item.href === '/safety' ? 'bg-red-500 text-white' : 'bg-amber-400 text-slate-900'}`}>{queue[item.href] || supportWaiting}</span>}
                   {active && <ChevronRight size={14} className="text-white/70" />}
                 </Link>;
               })}
@@ -189,7 +202,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   return (
     <div className="admin-workspace flex min-h-screen bg-[#F5F7F8] text-slate-900">
-      <aside className="admin-sidebar hidden w-[252px] shrink-0 flex-col md:flex"><SidebarContent /></aside>
+      <aside className="admin-sidebar hidden w-[252px] shrink-0 flex-col md:flex">{renderSidebar()}</aside>
       <div className="min-w-0 flex-1">
         <header className="admin-topbar sticky top-0 z-20 flex h-[72px] items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
@@ -203,7 +216,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E3F5F1] text-xs font-extrabold text-[#00806A] ring-1 ring-[#00A082]/15">{mode === 'senior' ? 'AD' : 'ST'}</div>
           </div>
         </header>
-        {mobileOpen && <div className="fixed inset-0 z-40 flex md:hidden"><button className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/><aside className="admin-sidebar relative z-10 flex h-full w-[285px] flex-col shadow-2xl"><div className="flex justify-end px-3 pt-3"><button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-white/70 hover:bg-white/10" aria-label="Close menu"><X size={18}/></button></div><SidebarContent/></aside></div>}
+        {mobileOpen && <div className="fixed inset-0 z-40 flex md:hidden"><button className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/><aside className="admin-sidebar relative z-10 flex h-full w-[285px] flex-col shadow-2xl"><div className="flex justify-end px-3 pt-3"><button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-white/70 hover:bg-white/10" aria-label="Close menu"><X size={18}/></button></div>{renderSidebar()}</aside></div>}
         <main className="admin-main min-w-0 p-4 sm:p-6 lg:p-8">{keyDue && <a href="/dashboard/eversend" className={"mx-auto mb-4 block w-full max-w-[1600px] rounded-2xl border px-4 py-3 text-sm font-semibold " + ((keyDue.status === "OVERDUE" || keyDue.status === "REVOKED") ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-900")}>{keyDue.status === "REVOKED" ? "Eversend keys are revoked and payments are paused. Tap to enter new keys." : <>{keyDue.status === "OVERDUE" ? "Eversend API keys are overdue for rotation" : "Eversend API keys are due for rotation soon"} ({keyDue.days} days old). Tap to rotate safely.</>}</a>}<div className="mx-auto w-full max-w-[1600px]">{children}</div><footer className="mx-auto mt-10 flex max-w-[1600px] flex-col gap-2 border-t border-slate-200/70 pt-4 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} Zana Ride · Operations platform</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Workspace ready</span></footer></main>
       </div>
     </div>

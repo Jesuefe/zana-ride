@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Plus, ToggleLeft, ToggleRight } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getAgents, createAgent, toggleAgent, assignAgent, getMarkets } from '../../../lib/api/admin';
 
 export default function AgentsPage() {
@@ -27,7 +26,7 @@ export default function AgentsPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div>
         <div className="flex items-center justify-between mb-5">
           <div>
@@ -90,6 +89,6 @@ export default function AgentsPage() {
           </table>
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

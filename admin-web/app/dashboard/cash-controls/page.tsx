@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 const money = (n: number) => `RWF ${Number(n || 0).toLocaleString('en-US')}`;
@@ -27,7 +26,7 @@ export default function CashControlsPage() {
   useEffect(() => { load(); }, []);
   const act = async (fn: () => Promise<any>, ok = 'Saved.') => { setBusy(true); setMsg(''); try { await fn(); setMsg(ok); await load(); } catch (e: any) { setMsg(e?.message || 'Failed.'); } finally { setBusy(false); } };
 
-  return <AdminShell><div className="space-y-6">
+  return <><div className="space-y-6">
     <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#00806A]">Security & finance</p><h2 className="mt-1 text-3xl font-bold">Cash & Withdrawal Controls</h2><p className="mt-2 text-sm text-slate-500">Limits are enforced on the server. Drivers reopen cash jobs automatically once what they owe is paid.</p></div>
     {msg && <div className="rounded-xl border border-slate-200 bg-white p-3 text-sm">{msg}</div>}
     {cfg && <section className="rounded-2xl border border-slate-200 bg-white p-5"><h3 className="font-bold">Settings</h3>
@@ -44,5 +43,5 @@ export default function CashControlsPage() {
           <td className="p-2 space-x-3"><button className="underline" onClick={() => { const v = window.prompt('New cash limit for this driver in RWF (blank = use global limit):', ''); if (v === null) return; act(() => api.post('/admin/cash/driver-limit', { driverId: r.driverId, limit: v.trim() === '' ? null : Number(v) })); }}>Set limit</button>
             {r.manual ? <button className="text-emerald-700 underline" onClick={() => act(() => api.post('/admin/cash/restrict', { driverId: r.driverId, restricted: false }), 'Cash jobs reopened.')}>Reinstate</button> : <button className="text-rose-700 underline" onClick={() => { const reason = window.prompt('Reason for pausing cash jobs:'); if (reason) act(() => api.post('/admin/cash/restrict', { driverId: r.driverId, restricted: true, reason }), 'Cash jobs paused.'); }}>Pause cash</button>}</td></tr>)}
           {!rows.length && <tr><td colSpan={6} className="p-6 text-center text-slate-400">No driver owes Zana anything right now.</td></tr>}</tbody></table></div></section>
-  </div></AdminShell>;
+  </div></>;
 }

@@ -1,12 +1,11 @@
 'use client';
 
-import AdminShell from '../../../components/AdminShell';
 import EversendPaymentSettings from '../../../components/EversendPaymentSettings';
 import EversendKeyRotation from '../../../components/EversendKeyRotation';
 
 export default function EversendSetupPage() {
   return (
-    <AdminShell>
+    <>
       <div className="mx-auto max-w-5xl space-y-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.16em] text-[#00866f]">Founder controls · Payments</p>
@@ -18,6 +17,6 @@ export default function EversendSetupPage() {
         <EversendPaymentSettings />
         <EversendKeyRotation />
       </div>
-    </AdminShell>
+    </>
   );
 }

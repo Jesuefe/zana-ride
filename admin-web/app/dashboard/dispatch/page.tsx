@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { AlertTriangle, Clock, MapPin, Package, Send, X } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import RideDispatchMetrics from '../../../components/RideDispatchMetrics';
 import { api } from '../../../lib/api/client';
 
@@ -95,7 +94,7 @@ export default function DispatchPage() {
   const critical = items.filter(i => i.severity === 'CRITICAL').length;
 
   return (
-    <AdminShell>
+    <>
       <div className="p-6 max-w-5xl">
         <h1 className="text-2xl font-black text-gray-900 mb-5">Dispatch</h1>
         <RideDispatchMetrics />
@@ -251,6 +250,6 @@ export default function DispatchPage() {
           </div>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }

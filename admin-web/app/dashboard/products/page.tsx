@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Check, X, Trash2 } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { getProducts, reviewProduct, deleteProduct } from '../../../lib/api/admin';
 
 export default function ProductsPage() {
@@ -19,7 +18,7 @@ export default function ProductsPage() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div>
         <h1 className="text-2xl font-bold text-gray-900 mb-5">Products</h1>
         <div className="flex gap-2 mb-4 flex-wrap">
@@ -57,6 +56,6 @@ export default function ProductsPage() {
           ))}
         </div>
       </div>
-    </AdminShell>
+    </>
   );
 }

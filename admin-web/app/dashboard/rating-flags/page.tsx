@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Star } from 'lucide-react';
-import AdminShell from '../../../components/AdminShell';
 import { api } from '../../../lib/api/client';
 
 type U = { id: string; firstName: string | null; lastName: string | null; phone: string; role: string; status: string } | null;
@@ -28,7 +27,7 @@ export default function RatingFlagsPage() {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <AdminShell>
+    <>
       <div className="space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -76,6 +75,6 @@ export default function RatingFlagsPage() {
           )}
         </section>
       </div>
-    </AdminShell>
+    </>
   );
 }

@@ -2,7 +2,6 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Phone, MessageCircle, BellRing, XCircle, Clock, Star, MapPin } from 'lucide-react';
-import AdminShell from '../../../../components/AdminShell';
 import ProductUploader from '../../../../components/ProductUploader';
 import ProductEditor from '../../../../components/ProductEditor';
 import ProductContainers from '../../../../components/ProductContainers';
@@ -50,7 +49,7 @@ function Content() {
     setBusy(null); setTimeout(() => setToast(''), 4000);
   };
 
-  if (!d) return <AdminShell><p className="p-10 text-center text-slate-500">{toast || 'Loading merchant…'}</p></AdminShell>;
+  if (!d) return <><p className="p-10 text-center text-slate-500">{toast || 'Loading merchant…'}</p></>;
   const m = d.merchant;
   const waiting = (d.orders as any[]).filter(o => o.status === 'PENDING' && now - new Date(o.createdAt).getTime() > WAIT_MINUTES * 60000);
 
@@ -60,7 +59,7 @@ function Content() {
   };
 
   return (
-    <AdminShell>
+    <>
       <div className="mx-auto max-w-5xl p-4">
         {toast && <div className="fixed right-4 top-4 z-50 rounded-xl bg-gray-900 px-4 py-3 text-sm font-semibold text-white shadow-lg">{toast}</div>}
         <button onClick={() => router.push('/dashboard/merchants')} className="mb-3 flex items-center gap-1 text-sm font-semibold text-slate-500"><ArrowLeft size={15} /> Merchants</button>
@@ -203,7 +202,7 @@ function Content() {
           </div>
         )}
       </div>
-    </AdminShell>
+    </>
   );
 }
 
