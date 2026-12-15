@@ -1,6 +1,6 @@
 import { DriverStatementsService } from './driver-statements.service';
 import { DocumentExpiryService } from './document-expiry.service';
-import { Body, Controller, ForbiddenException, BadRequestException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, BadRequestException, Get, Param, Patch, Post, Query, StreamableFile, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -220,6 +220,14 @@ export class AdminDriversController {
   @Patch(':id/vehicles/:vehicleId/status')
   setVehicleStatus(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Param('vehicleId') vehicleId: string, @Body() body: { status: string; reason: string }) {
     return this.driversService.setVehicleStatus(id, vehicleId, body.status, body.reason, user.sub);
+  }
+
+  // The picture or scan itself. Private files are only ever read through here, by an admin, and each view is logged.
+  @Get('documents/:documentId/file')
+  @Roles('ADMIN')
+  async documentFile(@CurrentUser() user: JwtPayload, @Param('documentId') documentId: string) {
+    const file = await this.driversService.readDocumentFile(documentId, user.sub);
+    return new StreamableFile(file.data, { type: file.contentType, disposition: 'inline' });
   }
 
   @Get(':id/documents')

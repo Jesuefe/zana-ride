@@ -698,6 +698,10 @@ export class AdminController {
   getStaffSecurity() { return this.adminService.getStaffSecurity(); }
 
   @Roles('ADMIN')
+  @Get('storage/status')
+  getStorageStatus() { return this.adminService.storageStatus(); }
+
+  @Roles('ADMIN')
   @Get('system-health')
   getSystemHealth() { return this.adminService.getSystemHealth(); }
 

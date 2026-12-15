@@ -566,6 +566,8 @@ export class DriversService {
     'National ID',
   ];
 
+  static readonly PROFILE_PHOTO = 'Profile photo';
+
   static readonly REQUIRED_VEHICLE_DOCUMENTS = [
     'Vehicle registration',
     'Insurance certificate',
@@ -583,7 +585,7 @@ export class DriversService {
     if (vehicleId && DriversService.REQUIRED_DOCUMENTS.includes(label)) {
       throw new BadRequestException('Personal identity documents must be uploaded to the driver profile.');
     }
-    if (['Driving licence', 'Insurance certificate'].includes(label) && !expiresAt) {
+    if (['Driving licence', 'National ID', 'Insurance certificate'].includes(label) && !expiresAt) {
       throw new BadRequestException('Enter the document expiry date before uploading.');
     }
     if (expiresAt && Number.isNaN(Date.parse(expiresAt))) throw new BadRequestException('Invalid document expiry date.');
@@ -594,7 +596,13 @@ export class DriversService {
       if (!vehicle) throw new BadRequestException('Vehicle does not belong to this driver.');
     }
 
-    const url = await this.storage.uploadImage(imageBase64, 'driver-documents');
+    // The headshot is shown to customers once approved, so it may be public.
+    // Everything else is identity paperwork and stays private.
+    const isPhoto = label === DriversService.PROFILE_PHOTO;
+    if (isPhoto && vehicleId) throw new BadRequestException('The profile photo belongs to the driver, not a vehicle.');
+    const url = isPhoto
+      ? await this.storage.uploadImage(imageBase64, 'driver-photos')
+      : await this.storage.uploadPrivate(imageBase64, 'driver-documents');
     if (!url) throw new BadGatewayException('DOCUMENT_UPLOAD_FAILED');
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.driverDocument.findFirst({
@@ -650,15 +658,28 @@ export class DriversService {
         const d = byLabel.get(label);
         return {
           label,
-          fileUrl: d?.fileUrl ?? null,
+          fileUrl: StorageService.isPrivateRef(d?.fileUrl) ? null : d?.fileUrl ?? null,
+          expiresAt: d?.expiresAt ?? null,
           verified: d?.verified ?? false,
           uploadedAt: d?.createdAt ?? null,
           status: !d ? 'MISSING' : d.expiresAt && new Date(d.expiresAt).getTime() < Date.now() ? 'EXPIRED' : d.reviewStatus === 'REJECTED' ? 'REJECTED' : (d.reviewStatus === 'VERIFIED' || d.verified) ? 'VERIFIED' : 'PENDING',
         };
       }),
+      profilePhoto: (() => {
+        const d = byLabel.get(DriversService.PROFILE_PHOTO);
+        return { status: !d ? 'MISSING' : d.reviewStatus === 'REJECTED' ? 'REJECTED' : (d.reviewStatus === 'VERIFIED' || d.verified) ? 'VERIFIED' : 'PENDING', url: d?.fileUrl ?? null, rejectionReason: d?.rejectionReason ?? null };
+      })(),
       allUploaded: DriversService.REQUIRED_DOCUMENTS.every(l => byLabel.has(l)),
       allVerified: DriversService.REQUIRED_DOCUMENTS.every(l => byLabel.get(l)?.verified && (!byLabel.get(l)?.expiresAt || new Date(byLabel.get(l).expiresAt).getTime() >= Date.now())),
     };
+  }
+
+  /** Admin-only: the file behind a document, read from private storage and logged. */
+  async readDocumentFile(documentId: string, actorId: string) {
+    const doc = await this.prisma.driverDocument.findUnique({ where: { id: documentId }, select: { id: true, fileUrl: true, label: true, driverId: true } });
+    if (!doc?.fileUrl) throw new NotFoundException('Document not found.');
+    await this.prisma.auditLog.create({ data: { actorId, action: 'DRIVER_DOCUMENT_VIEWED', entityType: 'DriverDocument', entityId: doc.id, metadataJson: JSON.stringify({ label: doc.label, driverId: doc.driverId }) } });
+    return this.storage.readPrivate(doc.fileUrl);
   }
 
   async documentsForDriver(driverId: string) {
@@ -729,6 +750,10 @@ export class DriversService {
         if (vehicle) await this.recheckDriverAfterVehicleChange(tx, current.driverId, current.vehicleId, vehicle.status);
       } else if (!verified && DriversService.REQUIRED_DOCUMENTS.includes(current.label)) {
         await tx.driver.update({ where: { id: current.driverId }, data: { approvalStatus: DriverApprovalStatus.PENDING, onlineStatus: DriverOnlineStatus.OFFLINE } });
+      }
+      if (current.label === DriversService.PROFILE_PHOTO) {
+        if (verified) await tx.driver.update({ where: { id: current.driverId }, data: { photoUrl: current.fileUrl } });
+        else await tx.driver.updateMany({ where: { id: current.driverId, photoUrl: current.fileUrl }, data: { photoUrl: null } });
       }
       await tx.auditLog.create({ data: {
         actorId: actorId ?? null, action: verified ? 'DRIVER_DOCUMENT_VERIFIED' : 'DRIVER_DOCUMENT_REJECTED',

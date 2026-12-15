@@ -254,6 +254,9 @@ export class AdminService {
   // Production data-integrity monitor. This is intentionally read-only:
   // it surfaces reconciliation risks without mutating live financial or
   // operational records.
+  /** Is file storage set up? Without it no upload (documents, photos, logos) can be saved. */
+  storageStatus() { return this.storage.status(); }
+
   async getSystemHealth() {
     const staleLocationCutoff = new Date(Date.now() - 5 * 60 * 1000);
     const pendingWalletCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -554,7 +557,7 @@ export class AdminService {
       this.prisma.market.findMany({ where: { OR: [{ imageUrl: { not: null } }, { coverUrl: { not: null } }] }, select: { id: true, name: true, imageUrl: true, coverUrl: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 200 }),
       this.prisma.merchant.findMany({ where: { OR: [{ logoUrl: { not: null } }, { coverUrl: { not: null } }] }, select: { id: true, businessName: true, logoUrl: true, coverUrl: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 200 }),
       this.prisma.delivery.findMany({ where: { OR: [{ imageUrl: { not: null } }, { pickupPhotoUrl: { not: null } }, { dropoffPhotoUrl: { not: null } }] }, select: { id: true, itemDescription: true, imageUrl: true, pickupPhotoUrl: true, dropoffPhotoUrl: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 300 }),
-      this.prisma.driverDocument.findMany({ where: { fileUrl: { not: null } }, select: { id: true, label: true, fileUrl: true, createdAt: true, driver: { select: { user: { select: { firstName: true, lastName: true, phone: true } } } } }, orderBy: { createdAt: 'desc' }, take: 300 }),
+      this.prisma.driverDocument.findMany({ where: { fileUrl: { not: null, not: { startsWith: 'private:' } } }, select: { id: true, label: true, fileUrl: true, createdAt: true, driver: { select: { user: { select: { firstName: true, lastName: true, phone: true } } } } }, orderBy: { createdAt: 'desc' }, take: 300 }),
     ]);
     const media: any[] = [];
     for (const p of products) if (p.imageUrl) media.push({ id: 'product:' + p.id, url: p.imageUrl, type: 'product', title: p.name, owner: p.merchant?.businessName ?? 'Product', createdAt: p.createdAt });
