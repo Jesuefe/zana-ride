@@ -63,7 +63,7 @@ const SENIOR_NAV = [
 
 const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label));
 
-const WORKER_NAV = [
+const ALL_WORKER_NAV = [
   { label: 'Safety', href: '/dashboard/safety', icon: ShieldCheck, group: 'Work queue' },
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'Work queue' },
   { label: 'Pending Drivers', href: '/dashboard/drivers', icon: Car, group: 'Work queue' },
@@ -79,11 +79,24 @@ const WORKER_NAV = [
   { label: 'Active Deliveries', href: '/dashboard/deliveries', icon: Truck, group: 'Operations' },
 ];
 
+// Each staff type sees only the pages its job needs, and those match what the API lets it call.
+const STAFF_PAGES: Record<string, string[]> = {
+  OPERATIONS: ['Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
+  DRIVER_OPERATIONS: ['Assisted Onboarding', 'Pending Drivers', 'Driver Operations', 'Tracking', 'Active Deliveries'],
+  MARKET_OPERATIONS: ['Orders', 'Merchants', 'Tracking', 'Active Deliveries'],
+  CUSTOMER_SUPPORT: ['Support', 'Orders', 'Merchants'],
+};
+const staffNav = (accessRole: string, safety: boolean) => {
+  const pages = STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS;
+  return ALL_WORKER_NAV.filter(item => pages.includes(item.label) || (safety && item.label === 'Safety'));
+};
+
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [mode, setMode] = useState<'senior' | 'worker'>('senior');
   const [staffAccessRole, setStaffAccessRole] = useState('');
+  const [isSafetyStaff, setIsSafetyStaff] = useState(false);
   const { choice, setChoice } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -135,12 +148,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         api.get<any>('/admin/me').then(me => {
           const accessRole = me?.accessRole || 'OPERATIONS';
           setStaffAccessRole(accessRole);
+          // The Safety page opens only for people added to a response team.
+          api.get<any>('/safety/me').then(() => setIsSafetyStaff(true)).catch(() => setIsSafetyStaff(false));
           if (accessRole === 'FINANCE') {
             const financePaths = ['/dashboard/financial', '/dashboard/impact-funds', '/dashboard/expenses', '/dashboard/finance-controls'];
             if (pathname === '/dashboard' || !financePaths.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard/financial');
           } else {
             const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones'];
             if (adminOnly.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
+            // Any page outside this staff type's menu sends them back to the start page.
+            const allowed = ['/dashboard', '/dashboard/safety', ...ALL_WORKER_NAV.filter(i => (STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS).includes(i.label)).map(i => i.href)];
+            if (pathname !== '/dashboard' && !allowed.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
           }
         }).catch(() => router.replace('/dashboard'));
       } else if (role === 'ADMIN') {
@@ -155,7 +173,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     }
   }, [router, pathname]);
 
-  const nav = mode === 'senior' ? SENIOR_NAV : staffAccessRole === 'FINANCE' ? FINANCE_NAV : WORKER_NAV;
+  const nav = mode === 'senior' ? SENIOR_NAV : staffAccessRole === 'FINANCE' ? FINANCE_NAV : staffNav(staffAccessRole, isSafetyStaff);
   const activeItem = nav.find(item => pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))) || nav.find(item => item.href === pathname);
   const pageTitle = pathname === '/dashboard' ? 'Overview' : (activeItem?.label || pathname.split('/').filter(Boolean).pop()?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || 'Workspace');
   const handleLogout = () => { clearToken(); router.push('/login'); };
