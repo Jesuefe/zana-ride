@@ -1,7 +1,7 @@
 import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { JwtPayload } from '../auth/jwt.strategy';
+import type { JwtPayload } from '../auth/jwt.strategy';
 import { OpsFixesService } from './ops-fixes.service';
 
 @Controller('admin/ops-fixes')
