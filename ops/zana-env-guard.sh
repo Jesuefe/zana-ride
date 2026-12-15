@@ -29,6 +29,10 @@ running = pairs(json.loads(os.environ['RUNNING'])[0]['Config']['Env'])
 image = json.loads(os.environ['IMAGE'])
 builtin = pairs(image[0]['Config'].get('Env')) if image else {}
 upcoming = json.loads(os.environ['NEXT'])['services']['api'].get('environment') or {}
+# When the running container's image has been replaced and can no longer be
+# inspected, fall back to the settings every Node base image / Dockerfile sets.
+if not builtin:
+    builtin = {k: '' for k in ('PATH', 'NODE_VERSION', 'YARN_VERSION', 'NODE_ENV', 'HOME', 'HOSTNAME', 'TERM', 'PWD', 'SHLVL')}
 lost = sorted(k for k, v in running.items() if v and k not in builtin and not upcoming.get(k))
 if lost:
     print(' '.join(lost))
