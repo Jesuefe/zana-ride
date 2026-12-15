@@ -5,7 +5,7 @@ import { StorageService } from '../deliveries/storage.service';
 function setup(label: string) {
   const prisma: any = {
     driver: { findUnique: jest.fn().mockResolvedValue({ id: 'd1', userId: 'u1', approvalStatus: 'APPROVED' }), update: jest.fn(), updateMany: jest.fn() },
-    driverDocument: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'doc1' }), update: jest.fn(),
+    driverDocument: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'doc1' }), update: jest.fn().mockResolvedValue({ verified: true, reviewStatus: 'VERIFIED', expiresAt: null }),
       findUnique: jest.fn().mockResolvedValue({ id: 'doc1', label, fileUrl: 'https://cdn/x.jpg', driverId: 'd1', vehicleId: null, supersededAt: null, expiresAt: null, verified: false, reviewStatus: 'PENDING' }) },
     auditLog: { create: jest.fn() },
   };
