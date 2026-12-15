@@ -51,6 +51,15 @@ export class RolesGuard implements CanActivate {
     // The staff menu shows the Merchants page to these roles. Invite codes,
     // sales leads and the media library stay with admins.
     const merchantReads = ['/admin/merchants', '/admin/merchants/'];
+    // Dispatchers hand deliveries and rides to drivers; nothing else about them.
+    const dispatchRoutes = [
+      /^\/admin\/deliveries\/unassigned$/, /^\/admin\/deliveries\/[^/]+\/candidates$/,
+      /^\/admin\/ride-dispatch\/overview$/, /^\/admin\/ride-dispatch\/requests\/[^/]+\/candidates$/,
+    ];
+    const dispatchWrites = [/^\/admin\/deliveries\/[^/]+\/assign$/, /^\/admin\/ride-dispatch\/requests\/[^/]+\/assign$/];
+    // Support works the chat inbox, the CRM and the customer summary. The CRM
+    // service applies its own agent / supervisor / manager rules on top.
+    const supportDesk = ['/admin/support/chats', '/admin/support/crm', '/admin/customers'];
 
     // Whole path segments only, so '/admin/me' does not also admit
     // '/admin/merchants'. A prefix ending in '/' admits what is under it.
@@ -58,7 +67,8 @@ export class RolesGuard implements CanActivate {
       prefixes.some(p => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`));
 
     if (accessRole === 'OPERATIONS') {
-      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads))) ||
+      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads) || dispatchRoutes.some(r => r.test(path)))) ||
+        (method === 'POST' && dispatchWrites.some(r => r.test(path))) ||
         (!readOnly && matches(['/admin/notifications']));
     }
 
@@ -67,8 +77,12 @@ export class RolesGuard implements CanActivate {
         /^\/admin\/drivers\/[^/]+\/(profile|review)$/,
         /^\/admin\/drivers\/[^/]+\/vehicles\/[^/]+(\/status)?$/,
         /^\/admin\/drivers\/documents\/[^/]+\/(verify|metadata)$/,
+        /^\/admin\/drivers\/[^/]+\/(approve|reject|suspend)$/,
       ];
+      // Helping a driver sign up is part of the job; merchants are not.
+      const onboarding = method === 'POST' && (path === '/admin/onboarding/driver' || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path));
       return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(['/admin/drivers', '/admin/drivers/']))) ||
+        onboarding ||
         (method === 'PATCH' && driverWriteRoutes.some(route => route.test(path)));
     }
 
@@ -79,6 +93,7 @@ export class RolesGuard implements CanActivate {
 
     if (accessRole === 'CUSTOMER_SUPPORT') {
       return (readOnly && (matches(commonReads) || matches(peopleReads) || matches(supportReads))) ||
+        (matches(supportDesk) && (readOnly || path.startsWith('/admin/support/'))) ||
         ((!readOnly) && (matches(['/admin/notifications']) || matches(['/admin/support/tickets', '/admin/support/tickets/'])));
     }
 

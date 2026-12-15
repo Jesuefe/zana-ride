@@ -81,4 +81,41 @@ describe('RolesGuard staff access matrix', () => {
     expect(canActivate({ role: 'CUSTOMER' }, 'GET', '/api/v1/admin/support/tickets')).toBe(false);
     expect(canActivate({ role: 'ADMIN' }, 'GET', '/api/v1/admin/financial/reconciliation')).toBe(true);
   });
+
+  describe('each staff type reaches what its job needs, and nothing more', () => {
+    const roles = ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'];
+    // [method, path, who may]
+    const table: [string, string, string[]][] = [
+      ['GET', '/api/v1/admin/support/chats', ['CUSTOMER_SUPPORT']],
+      ['POST', '/api/v1/admin/support/chats/c1/messages', ['CUSTOMER_SUPPORT']],
+      ['PATCH', '/api/v1/admin/support/chats/c1/complete', ['CUSTOMER_SUPPORT']],
+      ['GET', '/api/v1/admin/support/crm/report', ['CUSTOMER_SUPPORT']],
+      ['POST', '/api/v1/admin/support/crm/c1/escalate', ['CUSTOMER_SUPPORT']],
+      ['GET', '/api/v1/admin/customers/u1/summary', ['CUSTOMER_SUPPORT']],
+      ['POST', '/api/v1/admin/deliveries/d1/assign', ['OPERATIONS']],
+      ['GET', '/api/v1/admin/deliveries/unassigned', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT']],
+      ['GET', '/api/v1/admin/deliveries/d1/candidates', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT']],
+      ['POST', '/api/v1/admin/ride-dispatch/requests/r1/assign', ['OPERATIONS']],
+      ['GET', '/api/v1/admin/ride-dispatch/overview', ['OPERATIONS']],
+      ['PATCH', '/api/v1/admin/deliveries/d1/status', []],
+      ['PATCH', '/api/v1/admin/drivers/u1/approve', ['DRIVER_OPERATIONS']],
+      ['PATCH', '/api/v1/admin/drivers/u1/suspend', ['DRIVER_OPERATIONS']],
+      ['POST', '/api/v1/admin/onboarding/driver', ['DRIVER_OPERATIONS']],
+      ['POST', '/api/v1/admin/onboarding/merchant', []],
+      ['PATCH', '/api/v1/admin/merchants/m1/approve', []],
+      ['PATCH', '/api/v1/admin/products/p1/review', []],
+      ['GET', '/api/v1/admin/packaging/overview', []],
+      ['PATCH', '/api/v1/admin/agents/a1', ['MARKET_OPERATIONS']],
+      ['GET', '/api/v1/admin/financial', ['FINANCE']],
+      ['DELETE', '/api/v1/admin/users/u1', []],
+      ['PUT', '/api/v1/admin/support/crm/sla', ['CUSTOMER_SUPPORT']],
+    ];
+    for (const [method, path, allowed] of table) {
+      it(`${method} ${path}`, () => {
+        for (const accessRole of roles) {
+          expect({ accessRole, ok: canActivate({ role: 'STAFF', accessRole }, method, path) }).toEqual({ accessRole, ok: allowed.includes(accessRole) });
+        }
+      });
+    }
+  });
 });
