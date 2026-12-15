@@ -125,6 +125,20 @@ export class StorageService {
     return `private:${path}`;
   }
 
+  // Evidence files (images or PDF) go to the same private area. Returns a private:<path> reference.
+  async uploadPrivateFile(base64DataUrl: string, folder: string, maxBytes: number): Promise<string | null> {
+    if (!this.privateReady) { this.logger.warn('Bunny.net storage not configured — private upload skipped'); return null; }
+    const match = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(base64DataUrl);
+    if (!match) throw new BadGatewayException('Only JPG, PNG, WebP or PDF files are accepted');
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length === 0 || buffer.length > maxBytes) throw new BadGatewayException(`File must be under ${Math.round(maxBytes / 1048576)} MB`);
+    const extension = match[1] === 'application/pdf' ? 'pdf' : match[1].split('/')[1].replace('jpeg', 'jpg');
+    const path = `${this.hasSeparatePrivateZone ? '' : 'private/'}${folder}/${randomUUID()}.${extension}`;
+    const res = await fetch(`${this.host}/${this.privateZone}/${path}`, { method: 'PUT', headers: { AccessKey: this.privateKey, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(buffer) });
+    if (!res.ok) { this.logger.error(`Bunny private upload failed: ${res.status} ${await res.text()}`); throw new BadGatewayException('Could not upload the file'); }
+    return `private:${path}`;
+  }
+
   async readPrivate(ref: string): Promise<{ data: Buffer; contentType: string }> {
     if (!StorageService.isPrivateRef(ref) || !this.privateReady) throw new BadGatewayException('File storage is not available');
     const path = ref.slice('private:'.length);
@@ -132,7 +146,7 @@ export class StorageService {
     const res = await fetch(`${this.host}/${this.privateZone}/${path}`, { headers: { AccessKey: this.privateKey } });
     if (!res.ok) throw new BadGatewayException('Could not read the document');
     const ext = path.split('.').pop()?.toLowerCase();
-    return { data: Buffer.from(await res.arrayBuffer()), contentType: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' };
+    return { data: Buffer.from(await res.arrayBuffer()), contentType: ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' };
   }
 
   status() {

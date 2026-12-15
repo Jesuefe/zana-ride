@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
@@ -33,6 +34,12 @@ export class SafetyController {
   @Get('investigations/:id') async inv(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.investigation(await this.a(u), id); }
   @Patch('investigations/:id') async updInv(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.s.updateInvestigation(await this.a(u), id, b ?? {}); }
   @Post('investigations/:id/entries') async entry(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.s.addEntry(await this.a(u), id, b ?? {}); }
+
+  @Get('investigations/:id/entries/:entryId/file') async evidence(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Param('entryId') entryId: string, @Res() res: Response) {
+    const f = await this.s.evidenceFile(await this.a(u), id, entryId);
+    res.setHeader('Content-Type', f.contentType); res.setHeader('Content-Disposition', `inline; filename="${(f.fileName ?? 'evidence').replace(/"/g, '')}"`); res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(f.data);
+  }
 
   @Get('reports') async reports(@CurrentUser() u: JwtPayload, @Query('status') st?: string) { return this.s.reports(await this.a(u), st); }
   @Patch('reports/:id') async updReport(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.s.updateReport(await this.a(u), id, b ?? {}); }
