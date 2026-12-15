@@ -64,6 +64,7 @@ const SENIOR_NAV = [
 const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label));
 
 const WORKER_NAV = [
+  { label: 'Safety', href: '/dashboard/safety', icon: ShieldCheck, group: 'Work queue' },
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'Work queue' },
   { label: 'Pending Drivers', href: '/dashboard/drivers', icon: Car, group: 'Work queue' },
   { label: 'Driver Operations', href: '/dashboard/driver-operations', icon: ClipboardList, group: 'Work queue' },
@@ -189,7 +190,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] transition-all duration-150 ${active ? 'bg-[#00A082] text-white shadow-lg shadow-black/10 font-semibold' : 'text-white/60 hover:bg-white/[0.07] hover:text-white'}`}>
                   <Icon size={16} strokeWidth={active ? 2.3 : 1.8} />
                   <span className="min-w-0 flex-1">{item.label}</span>
-                  {(queue[item.href] || (item.href === '/dashboard/support' ? supportWaiting : 0)) > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white text-[#00806A]' : item.href === '/dashboard/support' || item.href === '/safety' ? 'bg-red-500 text-white' : 'bg-amber-400 text-slate-900'}`}>{queue[item.href] || supportWaiting}</span>}
+                  {(queue[item.href] || (item.href === '/dashboard/support' ? supportWaiting : 0)) > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white text-[#00806A]' : item.href === '/dashboard/support' || item.href === '/dashboard/safety' ? 'bg-red-500 text-white' : 'bg-amber-400 text-slate-900'}`}>{queue[item.href] || supportWaiting}</span>}
                   {active && <ChevronRight size={14} className="text-white/70" />}
                 </Link>;
               })}

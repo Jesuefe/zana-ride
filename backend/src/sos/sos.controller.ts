@@ -8,6 +8,7 @@ import { ZanaGateway } from '../gateway/zana.gateway';
 import { SmsService } from '../common/sms.service';
 import { EmailService } from '../email/email.service';
 import { WebPushService } from '../push/web-push.service';
+import { SafetyService } from '../safety/safety.service';
 
 const sosInclude = {
   customer: { select: { id: true, firstName: true, lastName: true, phone: true, role: true } },
@@ -32,6 +33,7 @@ export class SosController {
     private email: EmailService,
     private webPush: WebPushService,
     private safety: TripSafetyService,
+    private safetyCentre: SafetyService,
   ) {}
 
   private present<T extends { customer: { role: string } }>(alert: T) {
@@ -91,6 +93,7 @@ export class SosController {
         at: alert.createdAt.toISOString(),
       };
       for (const admin of admins) this.gateway.sendToUser(admin.id, 'sos:alert', payload);
+      await this.safetyCentre.onNewSos(alert, name);
       const smsText = `ZANA SOS: ${name} (${alert.customer?.phone ?? 'no phone'}) triggered an emergency alert. ${mapUrl ?? 'Location unavailable'}`;
       // Ops alerts go by email + browser push (no SMS cost); only the
       // passenger's own emergency contact still gets an SMS below.
@@ -191,7 +194,7 @@ export class SosController {
     if (current.status === 'RESOLVED') return this.prisma.sosAlert.findUnique({ where: { id }, include: sosInclude }).then(a => this.present(a!));
 
     const updated = await this.prisma.$transaction(async tx => {
-      const alert = await tx.sosAlert.update({ where: { id }, data: { status: 'RESOLVED' }, include: sosInclude });
+      const alert = await tx.sosAlert.update({ where: { id }, data: { status: 'RESOLVED', resolvedAt: new Date() }, include: sosInclude });
       await tx.auditLog.create({
         data: { actorId: user.sub, action: 'SOS_RESOLVED', entityType: 'SOS_ALERT', entityId: id,
           beforeJson: JSON.stringify({ status: current.status }),

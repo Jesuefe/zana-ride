@@ -379,6 +379,12 @@ model TripReport {
   status     String    @default("OPEN")
   resolvedAt DateTime?
   resolvedBy String?
+  // Safety Command Center (additive). Internal fields are never returned to customers.
+  category        String?
+  severity        String?   // LOW | MEDIUM | HIGH | CRITICAL
+  assignedToId    String?
+  internalNotes   String?
+  resolutionReason String?
   createdAt  DateTime  @default(now())
   reporter   User      @relation(fields: [reporterId], references: [id])
   trip       Trip      @relation(fields: [tripId], references: [id])
@@ -792,6 +798,10 @@ model SosAlert {
   status         String    @default("ACTIVE")
   createdAt      DateTime  @default(now())
   acknowledgedAt DateTime?
+  // Safety Command Center (additive): escalation level 1-4, current owner, closure time.
+  level          Int       @default(1)
+  assignedToId   String?
+  resolvedAt     DateTime?
   customer       User      @relation("SosAlerts", fields: [customerId], references: [id])
   trip           Trip?     @relation(fields: [tripId], references: [id])
 }
@@ -1969,4 +1979,107 @@ model OrderPackagingLine {
 
   @@unique([orderId, sourceKey])
   @@index([orderId])
+}
+
+
+// ---- Safety Command Center ----
+// Plain id columns (no relations to User) so these tables never constrain or cascade into accounts.
+
+model SafetyOfficer {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  role      String   // SAFETY_ADMIN | SAFETY_MANAGER | SAFETY_OFFICER | SAFETY_AUDITOR
+  active    Boolean  @default(true)
+  available Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SosAssignment {
+  id        String   @id @default(uuid())
+  sosId     String
+  officerId String   // User id of the officer
+  assignedBy String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([sosId, createdAt])
+  @@index([officerId, createdAt])
+}
+
+model SosEscalation {
+  id        String   @id @default(uuid())
+  sosId     String
+  level     Int
+  reason    String
+  automatic Boolean  @default(false)
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@unique([sosId, level])
+}
+
+model SafetyInvestigation {
+  id          String   @id @default(uuid())
+  sosId       String?
+  reportId    String?
+  title       String
+  status      String   @default("NOT_STARTED") // NOT_STARTED | UNDER_INVESTIGATION | AWAITING_INFORMATION | COMPLETED | CLOSED
+  assigneeId  String?
+  involved    String?
+  outcome     String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  closedAt    DateTime?
+  entries     InvestigationEntry[]
+
+  @@index([status, createdAt])
+}
+
+model InvestigationEntry {
+  id              String   @id @default(uuid())
+  investigationId String
+  kind            String   // NOTE | FINDING | EVIDENCE | STATUS
+  body            String
+  url             String?
+  authorId        String
+  createdAt       DateTime @default(now())
+  investigation   SafetyInvestigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+
+  @@index([investigationId, createdAt])
+}
+
+model EmergencyContact {
+  id           String   @id @default(uuid())
+  name         String
+  phone        String
+  email        String?
+  type         String   // POLICE | AMBULANCE | FIRE | HOSPITAL | INTERNAL | OTHER
+  availability String?
+  region       String   @default("Rwanda")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SafetyConfig {
+  key       String   @id
+  value     String
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+model SafetyNotification {
+  id        String    @id @default(uuid())
+  userId    String
+  category  String    // SOS | CRITICAL | UNACKNOWLEDGED | ASSIGNMENT | ESCALATION | REPORT | INVESTIGATION
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
 }
