@@ -557,7 +557,7 @@ export class AdminService {
       this.prisma.market.findMany({ where: { OR: [{ imageUrl: { not: null } }, { coverUrl: { not: null } }] }, select: { id: true, name: true, imageUrl: true, coverUrl: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 200 }),
       this.prisma.merchant.findMany({ where: { OR: [{ logoUrl: { not: null } }, { coverUrl: { not: null } }] }, select: { id: true, businessName: true, logoUrl: true, coverUrl: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 200 }),
       this.prisma.delivery.findMany({ where: { OR: [{ imageUrl: { not: null } }, { pickupPhotoUrl: { not: null } }, { dropoffPhotoUrl: { not: null } }] }, select: { id: true, itemDescription: true, imageUrl: true, pickupPhotoUrl: true, dropoffPhotoUrl: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 300 }),
-      this.prisma.driverDocument.findMany({ where: { fileUrl: { not: null, not: { startsWith: 'private:' } } }, select: { id: true, label: true, fileUrl: true, createdAt: true, driver: { select: { user: { select: { firstName: true, lastName: true, phone: true } } } } }, orderBy: { createdAt: 'desc' }, take: 300 }),
+      this.prisma.driverDocument.findMany({ where: { fileUrl: { not: null }, NOT: { fileUrl: { startsWith: 'private:' } } }, select: { id: true, label: true, fileUrl: true, createdAt: true, driver: { select: { user: { select: { firstName: true, lastName: true, phone: true } } } } }, orderBy: { createdAt: 'desc' }, take: 300 }),
     ]);
     const media: any[] = [];
     for (const p of products) if (p.imageUrl) media.push({ id: 'product:' + p.id, url: p.imageUrl, type: 'product', title: p.name, owner: p.merchant?.businessName ?? 'Product', createdAt: p.createdAt });

@@ -10,7 +10,7 @@ function setup(label: string) {
   };
   prisma.$transaction = (run: any) => run(prisma);
   const storage: any = { uploadImage: jest.fn().mockResolvedValue('https://cdn/x.jpg'), uploadPrivate: jest.fn().mockResolvedValue('private:driver-documents/a.jpg') };
-  const svc: any = new DriversService(prisma, storage, ...([] as any[]));
+  const svc: any = new DriversService(prisma, storage, {} as any);
   svc.findByUserId = jest.fn().mockResolvedValue({ id: 'd1', approvalStatus: 'APPROVED' });
   return { prisma, storage, svc };
 }
