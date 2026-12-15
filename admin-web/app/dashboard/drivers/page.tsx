@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, X, Pause, RefreshCw } from 'lucide-react';
 import { getDrivers, approveDriver, rejectDriver, suspendDriver } from '../../../lib/api/admin';
+import DriverReviewDrawer from '../../../components/DriverReviewDrawer';
 import { PageHeader, StatusTabs, StatusBadge, SearchBox, EmptyState, Avatar, TableCard } from '../../../components/ui';
 
 export default function DriversPage() {
@@ -10,6 +11,7 @@ export default function DriversPage() {
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
+  const [open, setOpen] = useState<any>(null);
 
   const load = () => getDrivers().then(d => setDrivers(d || [])).catch(() => {}).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
@@ -41,13 +43,13 @@ export default function DriversPage() {
           <thead><tr className="text-left">{['Driver', 'Vehicle', 'Service', 'Status', 'Online', ''].map(h => <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wide">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {shown.map(d => (
-              <tr key={d.id}>
+              <tr key={d.id} onClick={() => setOpen(d)} className="cursor-pointer hover:bg-slate-50">
                 <td className="px-4"><div className="flex items-center gap-3"><Avatar name={`${d.user?.firstName || ''} ${d.user?.lastName || ''}`} /><div><p className="font-bold text-slate-900">{d.user?.firstName} {d.user?.lastName}</p><p className="text-xs text-slate-500">{d.user?.phone}</p></div></div></td>
                 <td className="px-4"><p className="font-semibold text-slate-800">{d.vehicle || '—'}</p><p className="text-xs text-slate-500">{d.plate || 'No plate'}</p></td>
                 <td className="px-4"><StatusBadge status="INFO" label={d.serviceType || '—'} /></td>
                 <td className="px-4"><StatusBadge status={d.approvalStatus} /></td>
                 <td className="px-4"><StatusBadge status={d.onlineStatus} /></td>
-                <td className="px-4"><div className="flex justify-end gap-1.5">
+                <td className="px-4"><div className="flex justify-end gap-1.5" onClick={e => e.stopPropagation()}><button onClick={() => setOpen(d)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700">Review uploads</button>
                   {d.approvalStatus !== 'APPROVED' && <button disabled={busy === d.id} onClick={() => act(d.id, () => approveDriver(d.id))} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"><Check size={13} /> Approve</button>}
                   {d.approvalStatus === 'PENDING' && <button disabled={busy === d.id} onClick={() => act(d.id, () => rejectDriver(d.id))} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"><X size={13} /> Reject</button>}
                   {d.approvalStatus === 'APPROVED' && <button disabled={busy === d.id} onClick={() => act(d.id, () => suspendDriver(d.id))} className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-50"><Pause size={13} /> Suspend</button>}
@@ -55,6 +57,7 @@ export default function DriversPage() {
               </tr>
             ))}
           </tbody></table></TableCard>}
+      {open && <DriverReviewDrawer driver={open} onClose={() => setOpen(null)} onChanged={load} />}
     </>
   );
 }
