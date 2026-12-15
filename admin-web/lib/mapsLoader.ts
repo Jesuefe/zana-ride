@@ -21,8 +21,10 @@ export function loadGoogleMaps(): Promise<void> {
       existing.addEventListener('error', () => { clearInterval(poll); finish(new Error('Google Maps script failed to download.')); }, { once: true });
       return;
     }
+    const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!key) { finish(new Error('Google Maps key is not configured. Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY for the admin build.')); return; }
     const script = document.createElement('script');
-    script.src = 'https://maps.googleapis.com/maps/api/js?key=AIzaSyD4o-fXIpmGozrClaP1niC407cgRCrzSTI&libraries=geometry,places&loading=async&callback=' + callbackName + '&v=3';
+    script.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&libraries=geometry,places&loading=async&callback=' + callbackName + '&v=3';
     script.async = true; script.defer = true;
     script.onerror = () => finish(new Error('Google Maps script failed to download.'));
     document.head.appendChild(script);

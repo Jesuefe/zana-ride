@@ -139,6 +139,119 @@ export class SosController {
     return alerts.map(alert => this.present(alert));
   }
 
+  // ---- Safety Command Center read APIs (additive; no schema change) ----
+
+  // Acknowledgement target in seconds. Configurable; shown to operators as the
+  // target, never as an achieved figure on its own.
+  private ackTargetSeconds() {
+    const n = Number(process.env.SOS_ACK_TARGET_SECONDS);
+    return Number.isFinite(n) && n > 0 ? n : 120;
+  }
+
+  @Get('overview')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  async overview() {
+    const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+    const [active, acknowledged, resolved, total, openReports, acked] = await Promise.all([
+      this.prisma.sosAlert.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.sosAlert.count({ where: { status: 'ACKNOWLEDGED' } }),
+      this.prisma.sosAlert.count({ where: { status: 'RESOLVED' } }),
+      this.prisma.sosAlert.count(),
+      this.prisma.tripReport.count({ where: { status: 'OPEN' } }),
+      this.prisma.sosAlert.findMany({
+        where: { acknowledgedAt: { not: null }, createdAt: { gte: since } },
+        select: { createdAt: true, acknowledgedAt: true },
+        take: 5000,
+      }),
+    ]);
+    const secs = acked.map(a => Math.max(0, (a.acknowledgedAt!.getTime() - a.createdAt.getTime()) / 1000));
+    const target = this.ackTargetSeconds();
+    return {
+      active, acknowledged, resolved, total, openReports,
+      windowDays: 30,
+      ackSample: secs.length,
+      avgAckSeconds: secs.length ? Math.round(secs.reduce((a, b) => a + b, 0) / secs.length) : null,
+      ackTargetSeconds: target,
+      ackWithinTargetPct: secs.length ? Math.round((secs.filter(x => x <= target).length / secs.length) * 100) : null,
+    };
+  }
+
+  // Server-side paginated incident list with search and filters.
+  @Get('incidents')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  async incidents(
+    @Query('status') status?: string,
+    @Query('role') role?: string,
+    @Query('q') q?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('page') pageRaw?: string,
+    @Query('pageSize') sizeRaw?: string,
+  ) {
+    const page = Math.max(1, parseInt(pageRaw ?? '1', 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(sizeRaw ?? '25', 10) || 25));
+    const allowed = ['ACTIVE', 'ACKNOWLEDGED', 'RESOLVED'];
+    const where: any = {};
+    if (status === 'OPEN') where.status = { not: 'RESOLVED' };
+    else if (status && status !== 'ALL') {
+      if (!allowed.includes(status)) throw new BadRequestException('Invalid status filter');
+      where.status = status;
+    }
+    if (role) {
+      if (!['CUSTOMER', 'DRIVER'].includes(role)) throw new BadRequestException('Invalid role filter');
+      where.customer = { role };
+    }
+    const range: any = {};
+    if (from) { const d = new Date(from); if (isNaN(d.getTime())) throw new BadRequestException('Invalid from date'); range.gte = d; }
+    if (to) { const d = new Date(to); if (isNaN(d.getTime())) throw new BadRequestException('Invalid to date'); range.lte = d; }
+    if (range.gte || range.lte) where.createdAt = range;
+    const term = (q ?? '').trim().slice(0, 80);
+    if (term) {
+      where.OR = [
+        { id: { contains: term, mode: 'insensitive' } },
+        { tripId: { contains: term, mode: 'insensitive' } },
+        { customer: { is: { OR: [
+          { firstName: { contains: term, mode: 'insensitive' } },
+          { lastName: { contains: term, mode: 'insensitive' } },
+          { phone: { contains: term } },
+        ] } } },
+        { trip: { is: { driver: { is: { user: { is: { OR: [
+          { firstName: { contains: term, mode: 'insensitive' } },
+          { lastName: { contains: term, mode: 'insensitive' } },
+          { phone: { contains: term } },
+        ] } } } } } } },
+      ];
+    }
+    const [total, rows] = await Promise.all([
+      this.prisma.sosAlert.count({ where }),
+      this.prisma.sosAlert.findMany({
+        where, include: sosInclude, orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize, take: pageSize,
+      }),
+    ]);
+    return { items: rows.map(r => this.present(r)), total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
+  }
+
+  // Read-only safety audit trail (existing AuditLog table; nothing here can edit it).
+  @Get('audit')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  async audit(@Query('page') pageRaw?: string, @Query('pageSize') sizeRaw?: string) {
+    const page = Math.max(1, parseInt(pageRaw ?? '1', 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(sizeRaw ?? '30', 10) || 30));
+    const where = { OR: [{ entityType: 'SOS_ALERT' }, { action: { startsWith: 'SOS_' } }, { action: { startsWith: 'TRIP_REPORT' } }] };
+    const [total, rows] = await Promise.all([
+      this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
+    ]);
+    const ids = [...new Set(rows.map(r => r.actorId).filter((v): v is string => Boolean(v)))];
+    const actors = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true, role: true } }) : [];
+    const map = new Map(actors.map(a => [a.id, a]));
+    return { items: rows.map(r => ({ ...r, actor: r.actorId ? map.get(r.actorId) ?? null : null })), total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
+  }
+
   @Get(':id/events')
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
