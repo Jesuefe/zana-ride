@@ -1104,6 +1104,14 @@ model SupportChat {
   escalatedAt           DateTime?
   escalatedByName       String?
   escalationNote        String?
+  // Support CRM (additive): ladder level 0 none, 1 supervisor, 2 management; SLA breach stamp; labels; satisfaction.
+  escalationLevel       Int              @default(0)
+  slaBreachedAt         DateTime?
+  tags                  String[]         @default([])
+  csatScore             Int?
+  csatComment           String?
+  csatAt                DateTime?
+  reopenCount           Int              @default(0)
   assignedStaff         User?            @relation("SupportChatAssignedStaff", fields: [assignedStaffId], references: [id])
   user                  User             @relation("SupportChatCustomer", fields: [userId], references: [id], onDelete: Cascade)
   messages              SupportMessage[]
@@ -2085,4 +2093,48 @@ model SafetyNotification {
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt, createdAt])
+}
+
+
+// ---- Support CRM ----
+model SupportAgent {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  role      String   @default("AGENT") // AGENT | SUPERVISOR | MANAGER
+  active    Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SupportEscalation {
+  id          String   @id @default(uuid())
+  chatId      String
+  level       Int      // 1 supervisor, 2 management; 0 = de-escalated
+  reason      String
+  automatic   Boolean  @default(false)
+  createdBy   String?
+  toStaffId   String?
+  createdAt   DateTime @default(now())
+
+  @@index([chatId, createdAt])
+  @@index([level, createdAt])
+}
+
+model SupportMacro {
+  id        String   @id @default(uuid())
+  title     String
+  body      String
+  category  String?
+  active    Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SupportConfig {
+  key       String   @id
+  value     String
+  updatedBy String?
+  updatedAt DateTime @updatedAt
 }

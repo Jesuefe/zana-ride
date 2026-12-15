@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCheck, Info, MessageCircle, Phone, Search, Send, StickyNote, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
 import { api } from '../../../lib/api/client';
+import CrmPanel, { Me, TeamMember, levelChip, slaChip } from '../../../components/support/CrmPanel';
+import { CustomersView, ReportsView, TeamView } from '../../../components/support/Views';
 
 type Person = { id: string; firstName?: string; lastName?: string; phone: string; language?: string; role?: string; merchant?: { businessName: string } | null };
-type Chat = { contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; topic?: string | null; escalatedAt?: string | null; escalatedByName?: string | null; escalationNote?: string | null; id: string; status: string; priority: string; category: string; createdAt: string; lastCustomerMessageAt?: string | null; user: Person; assignedStaff?: { firstName?: string } | null; lastMessage?: { sender: string; text: string; authorName?: string | null; createdAt: string } | null; unread: boolean };
+type Chat = { sla?: { frtState: string; resolveState: string }; escalationLevel?: number; tags?: string[]; contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; topic?: string | null; escalatedAt?: string | null; escalatedByName?: string | null; escalationNote?: string | null; id: string; status: string; priority: string; category: string; createdAt: string; lastCustomerMessageAt?: string | null; user: Person; assignedStaff?: { firstName?: string } | null; lastMessage?: { sender: string; text: string; authorName?: string | null; createdAt: string } | null; unread: boolean };
 type Message = { id: string; sender: string; text: string; authorName?: string | null; createdAt: string };
 const systemText = (m: { text: string; authorName?: string | null }) => (m.text === 'ASSIGNED' ? `${m.authorName || 'Staff'} was assigned` : `${m.authorName || 'Staff'} escalated this to tech`);
 
@@ -24,7 +26,13 @@ const nice = (s?: string) => String(s ?? '').replace(/_/g, ' ').toLowerCase().re
 const QUICK = ['Thanks for contacting Zana. I am checking this for you.', 'Please share the order or transaction reference.', 'This is fixed now. Please try again.'];
 
 export default function SupportPage() {
-  const [tab, setTab] = useState<'open' | 'mine' | 'tech' | 'completed'>('open');
+  const [tab, setTab] = useState<'open' | 'mine' | 'escalated' | 'tech' | 'completed'>('open');
+  const [view, setView] = useState<'inbox' | 'customers' | 'reports' | 'team'>('inbox');
+  const [me, setMe] = useState<Me | null>(null);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [macros, setMacros] = useState<{ id: string; title: string; body: string }[]>([]);
+  const reloadTeam = useCallback(() => { api.get<TeamMember[]>('/admin/support/crm/team').then(setTeam).catch(() => {}); }, []);
+  useEffect(() => { api.get<Me>('/admin/support/crm/me').then(setMe).catch(() => {}); reloadTeam(); api.get<any[]>('/admin/support/crm/macros').then(setMacros).catch(() => {}); }, [reloadTeam]);
   const [audience, setAudience] = useState('ALL');
   const [search, setSearch] = useState('');
   const [chats, setChats] = useState<Chat[]>([]);
@@ -110,8 +118,16 @@ export default function SupportPage() {
     </div>
   );
 
+  const nav = (
+    <div className="mb-3 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1">
+      {([['inbox', 'Inbox'], ['customers', 'Customers'], ['reports', 'Reports'], ['team', 'Team & rules']] as const).map(([k, l]) => <button key={k} onClick={() => setView(k)} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${view === k ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{l}</button>)}
+    </div>
+  );
+  if (view !== 'inbox') return <>{nav}{view === 'customers' ? <CustomersView /> : view === 'reports' ? <ReportsView /> : <TeamView me={me} team={team} reloadTeam={reloadTeam} />}</>;
+
   return (
     <>
+      {nav}
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-sm text-slate-500">Messages from customers, merchants and drivers.</p>
         <button onClick={() => setSound(s => !s)} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">{sound ? <Volume2 size={14} /> : <VolumeX size={14} />} Sound {sound ? 'on' : 'off'}</button>
@@ -121,7 +137,7 @@ export default function SupportPage() {
         <section className={`${selected ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-slate-200 lg:w-[320px] lg:border-r`}>
           <div className="space-y-2 border-b border-slate-200 p-3">
             <div className="flex rounded-lg bg-slate-100 p-1">
-              {([['open', 'Open'], ['mine', 'Mine'], ['tech', 'Tech'], ['completed', 'Resolved']] as const).map(([k, l]) => <button key={k} onClick={() => { waiting.current = null; setTab(k); close(); }} className={`flex-1 rounded-md py-1.5 text-xs font-bold ${tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{l}</button>)}
+              {([['open', 'Open'], ['mine', 'Mine'], ['escalated', 'Escalated'], ['tech', 'Tech'], ['completed', 'Resolved']] as const).map(([k, l]) => <button key={k} onClick={() => { waiting.current = null; setTab(k); close(); }} className={`flex-1 rounded-md py-1.5 text-xs font-bold ${tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{l}</button>)}
             </div>
             <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 focus-within:border-[#00A082]"><Search size={14} className="text-slate-400" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, shop or phone" className="w-full bg-transparent text-sm outline-none" /></label>
             <div className="flex flex-wrap gap-1">
@@ -137,6 +153,7 @@ export default function SupportPage() {
                   <span className={`mt-0.5 block truncate text-xs ${c.unread ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{!c.lastMessage ? '' : c.lastMessage.sender === 'system' ? systemText(c.lastMessage) : `${c.lastMessage.sender === 'staff' ? `${c.lastMessage.authorName || 'Staff'}: ` : c.lastMessage.sender === 'note' ? 'Note: ' : ''}${c.lastMessage.text}`}</span>
                   <span className="mt-1.5 flex items-center gap-1.5">
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${who(c.user).chip}`}>{who(c.user).label}</span>
+                    {levelChip(c.escalationLevel)}{slaChip(c.sla?.frtState === 'BREACHED' || c.sla?.resolveState === 'BREACHED' ? 'BREACHED' : c.sla?.frtState === 'DUE_SOON' || c.sla?.resolveState === 'DUE_SOON' ? 'DUE_SOON' : undefined)}
                     {c.escalatedAt && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">Tech</span>}
                     {c.topic && <span className="truncate text-[10px] text-slate-500">{c.topic}</span>}
                     {c.unread && <span className="shrink-0 whitespace-nowrap rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">Needs reply</span>}
@@ -159,7 +176,7 @@ export default function SupportPage() {
                 <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-black text-slate-900">{nameOf(selected.user)}</h2>{selected.topic && <p className="truncate text-xs font-semibold text-slate-700">{selected.topic}{selected.escalatedAt ? ' · Escalated to tech' : ''}</p>}<p className="text-xs text-slate-500">{who(selected.user).label} · {selected.contactPhone || selected.user.phone}{selected.assignedStaff ? ` · Assigned to ${selected.assignedStaff.firstName || 'staff'}` : ' · Not assigned'}</p></div>
                 <a href={`tel:${selected.contactPhone || selected.user.phone}`} aria-label="Call" className="rounded-lg border border-slate-200 p-2 text-slate-600"><Phone size={15} /></a>
                 {!done && <button disabled={busy} onClick={() => run(() => api.patch(`/admin/support/chats/${selected.id}/assign`))} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"><UserPlus size={14} /> Take it</button>}
-                {!done && !selected.escalatedAt && <button disabled={busy} onClick={escalate} className="rounded-lg border border-orange-300 px-3 py-2 text-xs font-bold text-orange-700">Escalate</button>}
+                {!done && !selected.escalatedAt && <button disabled={busy} onClick={escalate} className="rounded-lg border border-orange-300 px-3 py-2 text-xs font-bold text-orange-700">Tech issue</button>}
                 {!done && <button disabled={busy} onClick={resolve} className="flex items-center gap-1 rounded-lg bg-[#00A082] px-3 py-2 text-xs font-bold text-white"><CheckCheck size={14} /> Resolve</button>}
                 <button onClick={() => setDetails(v => !v)} aria-label="Show details" className="rounded-lg border border-slate-200 p-2 text-slate-600 2xl:hidden"><Info size={15} /></button>
               </header>
@@ -180,7 +197,7 @@ export default function SupportPage() {
                 <div ref={bottom} />
               </div>
               <div className={`border-t border-slate-200 p-3 ${note ? 'bg-amber-50' : ''}`}>
-                <div className="mb-2 flex gap-1.5 overflow-x-auto">{QUICK.map(q => <button key={q} onClick={() => setDraft(q)} className="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600">{q}</button>)}</div>
+                <div className="mb-2 flex gap-1.5 overflow-x-auto">{(macros.length ? macros.map(x => ({ k: x.id, label: x.title, text: x.body })) : QUICK.map(q => ({ k: q, label: q, text: q }))).map(q => <button key={q.k} title={q.text} onClick={() => setDraft(q.text)} className="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600">{q.label}</button>)}</div>
                 <div className="flex items-end gap-2">
                   <button onClick={() => setNote(n => !n)} title="Staff-only note" className={`rounded-lg border p-2.5 ${note ? 'border-amber-400 bg-amber-100' : 'border-slate-200 bg-white text-slate-500'}`}><StickyNote size={17} /></button>
                   <textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} rows={2} maxLength={4000} placeholder={note ? 'Note for staff only' : done ? 'Reply to reopen this conversation' : 'Write a reply'} className="min-w-0 flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#00A082]" />
@@ -226,6 +243,7 @@ export default function SupportPage() {
                 </>
               )}
             </div>
+            <CrmPanel chatId={selected.id} done={done} me={me} team={team} refreshKey={`${selected.escalationLevel ?? 0}:${selected.status}`} onChanged={loadChats} />
             {summary && <>
               {summary.role === 'MERCHANT' ? <History title="Latest orders" rows={summary.merchant?.orders ?? []} />
                 : summary.role === 'DRIVER' ? <History title="Latest trips" rows={summary.driver?.trips ?? []} />
