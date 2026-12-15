@@ -17,7 +17,7 @@ import { useTheme } from '../lib/ThemeContext';
 
 const SENIOR_NAV = [
   { label: 'Overview', href: '/dashboard', icon: LayoutDashboard, group: 'Workspace' },
-  { label: 'Safety', href: '/safety', icon: ShieldCheck, group: 'Workspace' },
+  { label: 'Safety', href: '/dashboard/safety', icon: ShieldCheck, group: 'Workspace' },
   { label: 'Users', href: '/dashboard/users', icon: Users, group: 'People & partners' },
   { label: 'Business accounts', href: '/dashboard/business', icon: Building2, group: 'People & partners' },
   { label: 'Drivers', href: '/dashboard/drivers', icon: Car, group: 'People & partners' },

@@ -330,7 +330,7 @@ export class AdminService {
     const item = (key: string, label: string, count: number, href: string, urgent = false) => ({ key, label, count, href, urgent });
     const groups = [
       { key: 'urgent', title: 'Safety & support', items: [
-        item('sos', 'Open SOS alerts', sos, '/safety', true),
+        item('sos', 'Open SOS alerts', sos, '/dashboard/safety', true),
         item('support', 'Support chats waiting', support, '/dashboard/support', true),
       ] },
       { key: 'people', title: 'People to approve', items: [

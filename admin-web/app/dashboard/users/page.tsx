@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Search, Shield, ShieldOff, UserCheck, KeyRound, X } from 'lucide-react';
 import { getUsers, updateUserStatus, resetUserPassword } from '../../../lib/api/admin';
+import { PageHeader, StatusBadge, Avatar, TableCard, EmptyState } from '../../../components/ui';
 
 const ROLE_BADGE: Record<string, string> = {
   CUSTOMER: 'bg-blue-100 text-blue-700',
@@ -51,12 +52,7 @@ export default function UsersPage() {
   return (
     <>
       <div>
-        <div className="flex items-center justify-between mb-5 gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Users</h1>
-            <p className="text-sm text-gray-500 mt-1">Manage account access and sensitive recovery actions.</p>
-          </div>
-        </div>
+        <PageHeader eyebrow="People" title="Users" desc="Manage account access and sensitive recovery actions." />
 
         {resetUser && (
           <div className="mb-5 rounded-xl border-2 border-red-200 bg-red-50 p-5">
@@ -90,41 +86,34 @@ export default function UsersPage() {
           </div>
         )}
         <div className="flex gap-2 mb-4 flex-wrap">
-          <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2 flex-1 min-w-48">
+          <div className="flex min-w-48 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
             <Search size={15} className="text-gray-400" />
             <input value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === 'Enter' && load()} placeholder="Search by name, phone, email…" className="text-sm flex-1 outline-none" />
           </div>
-          <select value={role} onChange={e => setRole(e.target.value)} className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
+          <select value={role} onChange={e => setRole(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
             <option value="">All roles</option>
             {['CUSTOMER','DRIVER','MERCHANT','ADMIN','AGENT'].map(r => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
-        <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-gray-100 text-left">
-              {['Name','Phone','Email','Role','Status','Actions'].map(h => <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500">{h}</th>)}
-            </tr></thead>
-            <tbody>
-              {loading && <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400 text-sm">Loading…</td></tr>}
+        {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading users…</div>
+          : users.length === 0 ? <EmptyState title="No users found" hint="Try a different search or role." />
+          : <TableCard><table className="w-full text-sm">
+            <thead><tr className="text-left">{['User', 'Email', 'Role', 'Status', ''].map(h => <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wide">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
               {users.map(u => (
-                <tr key={u.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-4 py-3">{u.firstName} {u.lastName}</td>
-                  <td className="px-4 py-3 text-gray-600">{u.phone}</td>
-                  <td className="px-4 py-3 text-gray-600">{u.email ?? '—'}</td>
-                  <td className="px-4 py-3"><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${ROLE_BADGE[u.role] ?? 'bg-gray-100 text-gray-600'}`}>{u.role}</span></td>
-                  <td className="px-4 py-3"><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${u.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{u.status}</span></td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-1">
-                      {u.status !== 'ACTIVE' && <button onClick={() => handleStatus(u.id, 'ACTIVE')} className="p-1.5 rounded-lg bg-green-50 text-green-600 hover:bg-green-100"><UserCheck size={13} /></button>}
-                      {u.status === 'ACTIVE' && <button onClick={() => handleStatus(u.id, 'SUSPENDED')} className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"><ShieldOff size={13} /></button>}
-                      {u.role !== 'ADMIN' && <button onClick={() => { setResetUser(u); setNewPassword(''); setResetError(''); }} title="Reset password" className="p-1.5 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100"><KeyRound size={13} /></button>}
-                    </div>
-                  </td>
+                <tr key={u.id}>
+                  <td className="px-4"><div className="flex items-center gap-3"><Avatar name={`${u.firstName || ''} ${u.lastName || ''}`} /><div><p className="font-bold text-slate-900">{u.firstName} {u.lastName}</p><p className="text-xs text-slate-500">{u.phone}</p></div></div></td>
+                  <td className="px-4 text-slate-600">{u.email ?? '—'}</td>
+                  <td className="px-4"><StatusBadge status="INFO" label={u.role} /></td>
+                  <td className="px-4"><StatusBadge status={u.status} /></td>
+                  <td className="px-4"><div className="flex justify-end gap-1.5">
+                    {u.status !== 'ACTIVE' && <button onClick={() => handleStatus(u.id, 'ACTIVE')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"><UserCheck size={13} /> Activate</button>}
+                    {u.status === 'ACTIVE' && <button onClick={() => handleStatus(u.id, 'SUSPENDED')} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"><ShieldOff size={13} /> Suspend</button>}
+                    {u.role !== 'ADMIN' && <button onClick={() => { setResetUser(u); setNewPassword(''); setResetError(''); }} className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-50"><KeyRound size={13} /> Reset password</button>}
+                  </div></td>
                 </tr>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </tbody></table></TableCard>}
       </div>
     </>
   );
