@@ -26,6 +26,7 @@ import { DeliveriesModule } from './deliveries/deliveries.module';
 import { AdminModule } from './admin/admin.module';
 import { ChatModule } from './chat/chat.module';
 import { SosModule } from './sos/sos.module';
+import { SafetyModule } from './safety/safety.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { CallsModule } from './calls/calls.module';
 import { HealthController } from './health.controller';
@@ -70,6 +71,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     AdminModule,
     ChatModule,
     SosModule,
+    SafetyModule,
     WebhooksModule,
     BusinessModule,
     CallsModule,

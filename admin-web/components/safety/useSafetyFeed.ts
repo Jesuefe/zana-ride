@@ -9,7 +9,7 @@ import { getToken } from '../../lib/api/client';
  * connection is created once and never torn down because a callback changed
  * (the old page reconnected every time the alert count changed).
  */
-export function useSafetyFeed(enabled: boolean, handlers: { onAlert: (p: any) => void; onStatus: () => void; onFallbackPoll: () => void }) {
+export function useSafetyFeed(enabled: boolean, handlers: { onAlert: (p: any) => void; onStatus: () => void; onFallbackPoll: () => void; onNotification?: () => void }) {
   const ref = useRef(handlers);
   ref.current = handlers;
   const [connected, setConnected] = useState(false);
@@ -25,6 +25,7 @@ export function useSafetyFeed(enabled: boolean, handlers: { onAlert: (p: any) =>
     socket.on('sos:alert', (p: any) => ref.current.onAlert(p));
     socket.on('sos:new', (p: any) => ref.current.onAlert(p));
     socket.on('sos:status', () => ref.current.onStatus());
+    socket.on('safety:notification', () => ref.current.onNotification?.());
     // Polling is only a safety net for a dropped socket.
     const poll = setInterval(() => ref.current.onFallbackPoll(), 15000);
     return () => { clearInterval(poll); socket.removeAllListeners(); socket.disconnect(); };

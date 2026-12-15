@@ -64,6 +64,7 @@ const SENIOR_NAV = [
 const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label));
 
 const WORKER_NAV = [
+  { label: 'Safety', href: '/dashboard/safety', icon: ShieldCheck, group: 'Work queue' },
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'Work queue' },
   { label: 'Pending Drivers', href: '/dashboard/drivers', icon: Car, group: 'Work queue' },
   { label: 'Driver Operations', href: '/dashboard/driver-operations', icon: ClipboardList, group: 'Work queue' },
