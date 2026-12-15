@@ -41,11 +41,13 @@ export class AdminDiscoveryController {
     return this.discovery.setMerchantLocation(admin.sub, id, body?.lat, body?.lng, body?.address);
   }
 
+  @Roles('ADMIN', 'STAFF')
   @Patch(':id/location/verify')
   verify(@CurrentUser() admin: JwtPayload, @Param('id') id: string) {
     return this.discovery.verifyMerchantLocation(admin.sub, id);
   }
 
+  @Roles('ADMIN', 'STAFF')
   @Patch(':id/location/unverify')
   unverify(@CurrentUser() admin: JwtPayload, @Param('id') id: string) {
     return this.discovery.unverifyMerchantLocation(admin.sub, id);

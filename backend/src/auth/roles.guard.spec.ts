@@ -83,7 +83,7 @@ describe('RolesGuard staff access matrix', () => {
   });
 
   describe('each staff type reaches what its job needs, and nothing more', () => {
-    const roles = ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'];
+    const roles = ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'];
     // [method, path, who may]
     const table: [string, string, string[]][] = [
       ['GET', '/api/v1/admin/support/chats', ['CUSTOMER_SUPPORT']],
@@ -93,18 +93,26 @@ describe('RolesGuard staff access matrix', () => {
       ['POST', '/api/v1/admin/support/crm/c1/escalate', ['CUSTOMER_SUPPORT']],
       ['GET', '/api/v1/admin/customers/u1/summary', ['CUSTOMER_SUPPORT']],
       ['POST', '/api/v1/admin/deliveries/d1/assign', ['OPERATIONS']],
-      ['GET', '/api/v1/admin/deliveries/unassigned', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT']],
-      ['GET', '/api/v1/admin/deliveries/d1/candidates', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'CUSTOMER_SUPPORT']],
+      ['GET', '/api/v1/admin/deliveries/unassigned', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT']],
+      ['GET', '/api/v1/admin/deliveries/d1/candidates', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT']],
       ['POST', '/api/v1/admin/ride-dispatch/requests/r1/assign', ['OPERATIONS']],
       ['GET', '/api/v1/admin/ride-dispatch/overview', ['OPERATIONS']],
+      ['POST', '/api/v1/admin/ops-fixes/orders/o1/status', ['OPERATIONS']],
+      ['POST', '/api/v1/admin/ops-fixes/orders/o1/cancel', ['OPERATIONS']],
+      ['POST', '/api/v1/admin/ops-fixes/deliveries/d1/status', ['OPERATIONS']],
+      ['POST', '/api/v1/admin/ops-fixes/deliveries/d1/reassign', ['OPERATIONS']],
+      ['GET', '/api/v1/admin/drivers/documents/x1/file', ['DRIVER_OPERATIONS']],
+      ['PATCH', '/api/v1/admin/merchants/m1/suspend', ['MERCHANT_OPERATIONS']],
+      ['PATCH', '/api/v1/admin/products/p1/review', ['MERCHANT_OPERATIONS']],
+      ['GET', '/api/v1/admin/packaging/overview', ['MERCHANT_OPERATIONS']],
+      ['POST', '/api/v1/admin/packaging/requests/r1/approve', ['MERCHANT_OPERATIONS']],
+      ['POST', '/api/v1/admin/onboarding/merchant', ['MERCHANT_OPERATIONS']],
+      ['DELETE', '/api/v1/admin/products/p1', []],
       ['PATCH', '/api/v1/admin/deliveries/d1/status', []],
       ['PATCH', '/api/v1/admin/drivers/u1/approve', ['DRIVER_OPERATIONS']],
       ['PATCH', '/api/v1/admin/drivers/u1/suspend', ['DRIVER_OPERATIONS']],
       ['POST', '/api/v1/admin/onboarding/driver', ['DRIVER_OPERATIONS']],
-      ['POST', '/api/v1/admin/onboarding/merchant', []],
-      ['PATCH', '/api/v1/admin/merchants/m1/approve', []],
-      ['PATCH', '/api/v1/admin/products/p1/review', []],
-      ['GET', '/api/v1/admin/packaging/overview', []],
+      ['PATCH', '/api/v1/admin/merchants/m1/approve', ['MERCHANT_OPERATIONS']],
       ['PATCH', '/api/v1/admin/agents/a1', ['MARKET_OPERATIONS']],
       ['GET', '/api/v1/admin/financial', ['FINANCE']],
       ['DELETE', '/api/v1/admin/users/u1', []],

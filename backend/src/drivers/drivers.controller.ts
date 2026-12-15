@@ -224,7 +224,7 @@ export class AdminDriversController {
 
   // The picture or scan itself. Private files are only ever read through here, by an admin, and each view is logged.
   @Get('documents/:documentId/file')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'STAFF')
   async documentFile(@CurrentUser() user: JwtPayload, @Param('documentId') documentId: string) {
     const file = await this.driversService.readDocumentFile(documentId, user.sub);
     return new StreamableFile(file.data, { type: file.contentType, disposition: 'inline' });

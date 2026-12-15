@@ -84,6 +84,7 @@ const STAFF_PAGES: Record<string, string[]> = {
   OPERATIONS: ['Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
   DRIVER_OPERATIONS: ['Assisted Onboarding', 'Pending Drivers', 'Driver Operations', 'Tracking', 'Active Deliveries'],
   MARKET_OPERATIONS: ['Orders', 'Merchants', 'Tracking', 'Active Deliveries'],
+  MERCHANT_OPERATIONS: ['Assisted Onboarding', 'Pending Products', 'Orders', 'Merchants', 'Packaging'],
   CUSTOMER_SUPPORT: ['Support', 'Orders', 'Merchants'],
 };
 const staffNav = (accessRole: string, safety: boolean) => {

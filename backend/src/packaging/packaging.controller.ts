@@ -33,7 +33,7 @@ export class MerchantPackagingController {
 
 @Controller('admin/packaging')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('ADMIN')
+@Roles('ADMIN', 'STAFF')
 @UseInterceptors(AdminAuditInterceptor)
 export class AdminPackagingController {
   constructor(private svc: PackagingService) {}
