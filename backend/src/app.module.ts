@@ -33,6 +33,7 @@ import { TeamRequestsModule } from './team-requests/team-requests.module';
 import { StaffPerformanceModule } from './staff-performance/staff-performance.module';
 import { RetentionModule } from './retention/retention.module';
 import { ReferralsModule } from './referrals/referrals.module';
+import { TripLiveModule } from './trip-live/trip-live.module';
 import { NavigationModule } from './navigation/navigation.module';
 import { CancellationsModule } from './cancellations/cancellations.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
@@ -88,6 +89,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     StaffPerformanceModule,
     RetentionModule,
     ReferralsModule,
+    TripLiveModule,
     AccountDeletionModule,
     CancellationsModule,
     NavigationModule,

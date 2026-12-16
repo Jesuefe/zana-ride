@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Star, X, Loader2 } from 'lucide-react';
 import { api } from '../lib/api/client';
 import { useLang } from '../lib/LangContext';
+import { maybeAskForStoreReview } from '../lib/storeReview';
 
 export default function RatingModal({
   tripId,
@@ -29,7 +30,8 @@ export default function RatingModal({
     try {
       await api.post(`/ratings/trip/${tripId}`, { score, comment, raterRole: 'CUSTOMER' });
       setDone(true);
-      setTimeout(onClose, 1500);
+      // A happy rider may get Google's rating sheet after our thank-you; failures never matter here.
+      setTimeout(() => { onClose(); void maybeAskForStoreReview(score).catch(() => {}); }, 1500);
     } catch {
       onClose();
     } finally {
