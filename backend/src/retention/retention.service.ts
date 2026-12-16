@@ -2,10 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { kigaliDay, weekStartOf } from '../staff-performance/performance.rules';
+import { tierConfig } from './tier.helper';
+import { Tier, mergeTierConfig, tierOf, TierConfig } from './tier.rules';
 import { DAY, Ev, Product, Risk, Segment, Signals, churnRisk, cohortTable, profileOf, segmentOf } from './retention.rules';
 
 export type CustomerRow = {
-  userId: string; name: string; phone: string; marketingConsent: boolean; signedUpAt: Date; segment: Segment; risk: Risk; riskScore: number; reasons: string[];
+  tier: Tier; userId: string; name: string; phone: string; marketingConsent: boolean; signedUpAt: Date; segment: Segment; risk: Risk; riskScore: number; reasons: string[];
   flags: { bad: boolean; lowCsat: boolean }; orders: number; lastAt: Date | null; recencyDays: number | null; usualGapDays: number | null; products: Product[];
 };
 type Loaded = { rows: CustomerRow[]; eventsBy: Map<string, Ev[]>; users: { id: string; createdAt: Date }[]; at: number };
@@ -36,12 +38,13 @@ export class RetentionService {
     for (const d of parcels) add(d.customerId, d.createdAt, 'DELIVERY');
     const bad = new Set([...badTrips.map(t => t.customerId), ...badOrders.map(o => o.customerId)]);
     const low = new Set(lowChats.map(c => c.userId));
+    const tcfg = await tierConfig(this.prisma);
     const rows: CustomerRow[] = users.map(u => {
       const p = profileOf(eventsBy.get(u.id) ?? [], now);
       const seg = segmentOf(p, u.createdAt, now);
       const sig: Signals = { badExperience14d: bad.has(u.id), lowCsat30d: low.has(u.id) };
       const r = churnRisk(p, seg, sig);
-      return { userId: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Customer', phone: u.phone, marketingConsent: u.marketingConsent, signedUpAt: u.createdAt, segment: seg, risk: r.level, riskScore: r.score, reasons: r.reasons, flags: { bad: sig.badExperience14d, lowCsat: sig.lowCsat30d }, orders: p.count, lastAt: p.lastAt, recencyDays: p.recencyDays, usualGapDays: p.usualGapDays ? Math.round(p.usualGapDays) : null, products: p.products };
+      return { tier: tierOf(p.count90, tcfg), userId: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Customer', phone: u.phone, marketingConsent: u.marketingConsent, signedUpAt: u.createdAt, segment: seg, risk: r.level, riskScore: r.score, reasons: r.reasons, flags: { bad: sig.badExperience14d, lowCsat: sig.lowCsat30d }, orders: p.count, lastAt: p.lastAt, recencyDays: p.recencyDays, usualGapDays: p.usualGapDays ? Math.round(p.usualGapDays) : null, products: p.products };
     });
     this.cache = { rows, eventsBy, users: users.map(u => ({ id: u.id, createdAt: u.createdAt })), at: Date.now() };
     return this.cache;
@@ -71,8 +74,18 @@ export class RetentionService {
     return {
       generatedAt: new Date(this.cache!.at), customers: rows.length, ...this.counts(rows),
       kpis: { everUsed: used.length, active30, active30Pct: used.length ? Math.round((active30 / used.length) * 100) : null, repeatPct: used.length ? Math.round((repeat / used.length) * 100) : null, multiProductPct: used.length ? Math.round((multi / used.length) * 100) : null, atRiskReachable: atRisk.filter(r => r.marketingConsent).length, atRiskTotal: atRisk.length },
+      tiers: { MEMBER: rows.filter(r => r.tier === 'MEMBER').length, SILVER: rows.filter(r => r.tier === 'SILVER').length, GOLD: rows.filter(r => r.tier === 'GOLD').length },
       byProduct, cohorts, trend: trend.reverse().map(t => ({ day: t.day, ...JSON.parse(t.countsJson) })), product: p ?? 'ALL',
     };
+  }
+
+  async getTiers() { return tierConfig(this.prisma); }
+  async setTiers(actorId: string, body: unknown): Promise<TierConfig> {
+    const next = mergeTierConfig(body);
+    await this.prisma.supportConfig.upsert({ where: { key: 'tiers' }, create: { key: 'tiers', value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
+    await this.prisma.auditLog.create({ data: { actorId, action: 'TIER_CONFIG_CHANGED', entityType: 'SUPPORT_CONFIG', entityId: 'tiers', afterJson: JSON.stringify(next) } }).catch(() => undefined);
+    this.cache = null;
+    return next;
   }
 
   async customers(q: { segment?: string; risk?: string; search?: string; consent?: string; page?: number }) {

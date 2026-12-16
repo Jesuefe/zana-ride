@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, NotFoundException, Param, P
 import { JwtAuthGuard, Roles, RolesGuard } from './auth/roles.guard';
 import { CurrentUser } from './auth/current-user.decorator';
 import type { JwtPayload } from './auth/jwt.strategy';
+import { tierFor } from './retention/tier.helper';
 import { PrismaService } from './prisma/prisma.service';
 import { EmailService } from './email/email.service';
 import { escHtml } from './email/notice-template';
@@ -93,7 +94,9 @@ export class CustomerSupportChatsController {
     const existing = await this.prisma.supportChat.findFirst({ where: { userId: user.sub, status: { in: ['open', 'assigned'] } }, select: userChat, orderBy: { createdAt: 'desc' } });
     if (existing?.contactName) return existing;
     const intake = readIntake(body);
-    const data = { ...intake.chat, ...(intake.technical ? { escalatedAt: new Date(), escalatedByName: 'Automatic' } : {}) };
+    const tag = account.role === 'CUSTOMER' ? await tierFor(this.prisma, user.sub).catch(() => null) : null;
+    const perk = tag && tag.tier !== 'MEMBER' ? { tags: [tag.tier === 'GOLD' ? 'Gold member' : 'Silver member'], ...(tag.tier === 'GOLD' && intake.chat.priority === 'NORMAL' ? { priority: 'HIGH' } : {}) } : {};
+    const data = { ...intake.chat, ...perk, ...(intake.technical ? { escalatedAt: new Date(), escalatedByName: 'Automatic' } : {}) };
     const first = { sender: 'customer', text: intake.message };
     const chat = existing
       ? await this.prisma.supportChat.update({ where: { id: existing.id }, data: { ...data, messages: { create: first } }, select: userChat })

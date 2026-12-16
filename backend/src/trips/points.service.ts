@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { tierFor } from '../retention/tier.helper';
+import { multiplierFor, spendWithTier } from '../retention/tier.rules';
 
 // Zana Points: every 10,000 RWF spent earns 1 point, and 1 point is worth 50 RWF, so customers
 // get 0.5% back. Spend that does not reach a whole point is carried to the next purchase.
@@ -28,19 +30,31 @@ export class PointsService {
     const spend = Math.floor(Number(spendRwf));
     if (!key || !(spend > 0)) return 0;
     const account = await this.ensureAccount(userId);
+    // Silver and Gold customers earn faster, until the month's bonus budget is used. Any failure here means no bonus, never no points.
+    let mult = 1;
+    try {
+      const t = await tierFor(this.prisma, userId);
+      mult = multiplierFor(t.tier, t.cfg);
+      if (mult > 1) {
+        const ms = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+        const used = await this.prisma.pointTransaction.aggregate({ where: { reason: 'tier_bonus', createdAt: { gte: ms } }, _sum: { amount: true } });
+        if ((used._sum.amount ?? 0) >= t.cfg.monthlyBonusBudgetPoints) mult = 1;
+      }
+    } catch { mult = 1; }
     try {
       return await this.prisma.$transaction(async tx => {
         // Claim the purchase first; a repeat call hits the unique key and earns nothing.
         const before = await tx.zanaPoints.findUnique({ where: { id: account.id }, select: { spendCarry: true } });
-        const total = (before?.spendCarry ?? 0) + spend;
-        const earned = Math.floor(total / SPEND_PER_POINT);
-        const carry = total % SPEND_PER_POINT;
+        const w = spendWithTier(spend, before?.spendCarry ?? 0, SPEND_PER_POINT, mult);
+        const earned = w.earned;
+        const carry = w.carry;
         await tx.pointTransaction.create({
           data: {
-            pointsId: account.id, amount: earned, reason: 'purchase', sourceKey: key, spendRwf: spend,
-            rwfValue: earned * POINT_VALUE_RWF, orderId: source.orderId ?? null, deliveryId: source.deliveryId ?? null, tripId: source.tripId ?? null,
+            pointsId: account.id, amount: earned - w.bonus, reason: 'purchase', sourceKey: key, spendRwf: spend,
+            rwfValue: (earned - w.bonus) * POINT_VALUE_RWF, orderId: source.orderId ?? null, deliveryId: source.deliveryId ?? null, tripId: source.tripId ?? null,
           },
         });
+        if (w.bonus > 0) await tx.pointTransaction.create({ data: { pointsId: account.id, amount: w.bonus, reason: 'tier_bonus', sourceKey: `${key}:bonus`, rwfValue: w.bonus * POINT_VALUE_RWF, orderId: source.orderId ?? null, deliveryId: source.deliveryId ?? null, tripId: source.tripId ?? null } });
         await tx.zanaPoints.update({
           where: { id: account.id },
           data: { balance: { increment: earned }, totalEarned: { increment: earned }, spendCarry: carry },
@@ -66,7 +80,8 @@ export class PointsService {
       where: { userId },
       include: { transactions: { orderBy: { createdAt: 'desc' }, take: 20 } },
     });
-    const base = { pointValueRwf: POINT_VALUE_RWF, spendPerPoint: SPEND_PER_POINT, minRedeem: MIN_REDEEM_POINTS };
+    const tier = await tierFor(this.prisma, userId).then(t => ({ name: t.tier, next: t.next, needed: t.needed, multiplier: t.multiplier, count90: t.count90, silverMin: t.cfg.silverMin, goldMin: t.cfg.goldMin, silverMultiplier: t.cfg.silverMultiplier, goldMultiplier: t.cfg.goldMultiplier })).catch(() => null);
+    const base = { pointValueRwf: POINT_VALUE_RWF, spendPerPoint: SPEND_PER_POINT, minRedeem: MIN_REDEEM_POINTS, tier };
     if (!account) return { ...base, balance: 0, totalEarned: 0, rwfValue: 0, spendCarry: 0, transactions: [] };
     return {
       ...base,

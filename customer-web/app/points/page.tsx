@@ -6,7 +6,7 @@ import { ArrowLeft, Star, Loader2 } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
 
-type PointsData = { balance: number; totalEarned: number; rwfValue: number; transactions: any[]; pointValueRwf?: number; spendPerPoint?: number; minRedeem?: number; spendCarry?: number };
+type PointsData = { balance: number; totalEarned: number; rwfValue: number; transactions: any[]; pointValueRwf?: number; spendPerPoint?: number; minRedeem?: number; spendCarry?: number; tier?: { name: 'MEMBER' | 'SILVER' | 'GOLD'; next: string | null; needed: number; multiplier: number; count90: number; silverMin: number; goldMin: number; silverMultiplier: number; goldMultiplier: number } | null };
 
 export default function PointsPage() {
   const { t } = useLang();
@@ -53,6 +53,21 @@ export default function PointsPage() {
         <p className="text-4xl font-bold">{data?.balance.toLocaleString() ?? '…'}</p>
         <p className="text-white/60 text-xs mt-1">≈ {data?.rwfValue.toLocaleString() ?? 0} RWF {t('value')} · {data?.totalEarned.toLocaleString() ?? 0} {t('earned total')}</p>
       </div>
+
+      {data?.tier && (
+        <div className="bg-white rounded-2xl p-4 shadow-sm mb-4">
+          <div className="flex items-center justify-between mb-1">
+            <p className="font-semibold text-gray-900 text-sm">{t('Your level')}: {data.tier.name === 'GOLD' ? '🥇 Gold' : data.tier.name === 'SILVER' ? '🥈 Silver' : t('Member')}</p>
+            {data.tier.multiplier > 1 && <span className="text-xs font-semibold text-green-600">{data.tier.multiplier}x {t('points')}</span>}
+          </div>
+          <p className="text-xs text-gray-400">
+            {data.tier.next
+              ? `${t('Complete')} ${data.tier.needed} ${t('more orders or rides in the next 90 days to reach')} ${data.tier.next === 'GOLD' ? 'Gold' : 'Silver'}.`
+              : t('You are at the top level. Keep ordering to stay here.')}
+          </p>
+          <p className="text-[11px] text-gray-400 mt-2">{`Silver: ${data.tier.silverMin}+ ${t('in 90 days')} · ${data.tier.silverMultiplier}x ${t('points')}. Gold: ${data.tier.goldMin}+ · ${data.tier.goldMultiplier}x ${t('points')} + ${t('priority support')}.`}</p>
+        </div>
+      )}
 
       <button onClick={() => router.push('/invite')} className="w-full bg-white rounded-2xl p-4 shadow-sm mb-4 text-left flex items-center gap-3">
         <span className="text-lg">🎁</span>

@@ -18,7 +18,7 @@ export default function RetentionCard({ chatId, userId, role }: { chatId: string
   const give = async () => { setBusy(true); setMsg(''); try { await api.post(`/admin/support/crm/${chatId}/goodwill`, { amountRwf: Number(amount), reason }); setMsg('Credit added to the customer’s wallet.'); setAmount(''); setReason(''); setOpen(false); await load(); } catch (e: any) { setMsg(e?.message && e.message.length < 200 ? e.message : 'Could not add the credit.'); } setBusy(false); };
   return <div className="mb-3 rounded-lg border border-slate-200 p-2 text-xs">
     <p className="mb-1 flex items-center justify-between font-bold text-slate-700">Customer value<span className={`rounded-full px-2 py-0.5 text-[10px] ${RISK[r.risk]}`}>{r.risk === 'NONE' ? 'Low risk' : r.risk === 'MEDIUM' ? 'Medium risk' : 'High risk of leaving'}</span></p>
-    <p className="text-slate-600">{SEG[r.segment] ?? r.segment} · {r.orders} completed{r.recencyDays != null ? ` · last ${r.recencyDays} d ago` : ''}</p>
+    <p className="text-slate-600">{r.tier === 'GOLD' ? '🥇 Gold · ' : r.tier === 'SILVER' ? '🥈 Silver · ' : ''}{SEG[r.segment] ?? r.segment} · {r.orders} completed{r.recencyDays != null ? ` · last ${r.recencyDays} d ago` : ''}</p>
     {r.reasons?.length > 0 && <ul className="mt-1 list-disc pl-4 text-slate-500">{r.reasons.map((x: string) => <li key={x}>{x}</li>)}</ul>}
     {limit > 0 ? (open ? <div className="mt-2 space-y-1.5">
       <input type="number" min={1} max={limit} value={amount} onChange={e => setAmount(e.target.value)} placeholder={`Amount in RWF (up to ${limit.toLocaleString()})`} className={field} />
