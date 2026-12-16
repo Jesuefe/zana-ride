@@ -21,6 +21,15 @@ function haversineM(a: LatLng, b: LatLng): number {
   return R * 2 * Math.asin(Math.sqrt(x));
 }
 
+// A point `m` metres from `from` in the direction `bearingDeg`.
+function pointAhead(from: LatLng, bearingDeg: number, m: number): LatLng {
+  const d = m / 6371000, b = (bearingDeg * Math.PI) / 180;
+  const lat1 = (from.lat * Math.PI) / 180, lng1 = (from.lng * Math.PI) / 180;
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
+  const lng2 = lng1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+  return { lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI };
+}
+
 function calcBearing(a: LatLng, b: LatLng): number {
   const dLng = ((b.lng - a.lng) * Math.PI) / 180;
   const y = Math.sin(dLng) * Math.cos((b.lat * Math.PI) / 180);
@@ -61,6 +70,8 @@ export default function DriverMap({
   const headingRef = useRef(0);
   const followingRef = useRef(true);
   const boundsFittedRef = useRef(false);
+  const cameraMovedAt = useRef(0);
+  const [renderInfo, setRenderInfo] = useState('');
   const pathRef = useRef<LatLng[]>([]);
   const pathIdxRef = useRef(0);
   const [speedKmh, setSpeedKmh] = useState<number | null>(null);
@@ -75,9 +86,10 @@ export default function DriverMap({
     if (!map || !followingRef.current) return;
     if (navigationMode && typeof map.moveCamera === 'function') {
       // Driver-view: close in, tilted, turned so the road ahead points up.
-      map.moveCamera({ center: { lat: dPos.lat, lng: dPos.lng }, heading: dPos.heading, tilt: 60, zoom: 18 });
-      // Sit the car in the lower part of the screen so more road shows ahead.
-      try { map.panBy(0, 140); } catch { /* not supported on this map type */ }
+      // Aim the camera a little ahead of the car so the car sits low on the screen and more road shows.
+      const ahead = pointAhead(dPos, dPos.heading, 70);
+      cameraMovedAt.current = Date.now();
+      map.moveCamera({ center: ahead, heading: dPos.heading, tilt: 60, zoom: 18 });
     } else {
       map.panTo({ lat: dPos.lat, lng: dPos.lng });
     }
@@ -203,11 +215,18 @@ export default function DriverMap({
       });
 
       map.addListener('dragstart', () => {
+        // The map's own camera moves can report a drag; only a real finger drag stops following.
+        if (Date.now() - cameraMovedAt.current < 1500) return;
         followingRef.current = false;
         setFollowing(false);
       });
 
       mapRef.current = map;
+      if (navigationMode) {
+        G.event.addListenerOnce(map, 'idle', () => {
+          try { setRenderInfo(`${map.getRenderingType?.() ?? '?'} · tilt ${map.getTilt?.() ?? '?'}`); } catch { /* diagnostic only */ }
+        });
+      }
 
       if (latestPosRef.current) {
         updateMarker(latestPosRef.current);
@@ -271,6 +290,10 @@ export default function DriverMap({
         }}>
           📍 Recenter
         </button>
+      )}
+
+      {navigationMode && renderInfo && (
+        <div style={{ position: 'absolute', top: 4, right: 4, zIndex: 10, fontSize: 9, color: '#6B7280', background: 'rgba(255,255,255,0.8)', borderRadius: 6, padding: '1px 5px' }}>{renderInfo}</div>
       )}
 
       {navigationMode && speedKmh != null && (
