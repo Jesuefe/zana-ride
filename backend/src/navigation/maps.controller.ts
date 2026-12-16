@@ -1,6 +1,25 @@
-import { Body, Controller, Get, Logger, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Logger, Param, Post, Res, UseGuards } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { JwtAuthGuard } from '../auth/roles.guard';
+import { PrismaService } from '../prisma/prisma.service';
+
+export type PlaceFeature = { type: 'Feature'; properties: { id: string; name: string; kind: string; open: boolean }; geometry: { type: 'Point'; coordinates: [number, number] } };
+
+/** Zana merchants and their branches as map points (GeoJSON). Only approved, location-verified businesses are shown. */
+export function toPlaceFeatures(merchants: any[], branches: any[]): { type: 'FeatureCollection'; features: PlaceFeature[] } {
+  const ok = (lat: any, lng: any) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+  const features: PlaceFeature[] = [];
+  for (const m of merchants) {
+    if (!ok(m.businessLat, m.businessLng)) continue;
+    features.push({ type: 'Feature', properties: { id: m.id, name: m.branch ? `${m.businessName} - ${m.branch}` : m.businessName, kind: String(m.category ?? ''), open: m.isOpen !== false }, geometry: { type: 'Point', coordinates: [m.businessLng, m.businessLat] } });
+  }
+  for (const b of branches) {
+    if (!ok(b.lat, b.lng)) continue;
+    features.push({ type: 'Feature', properties: { id: b.id, name: `${b.merchant?.businessName ?? ''} - ${b.name}`.trim(), kind: String(b.merchant?.category ?? ''), open: b.merchant?.isOpen !== false }, geometry: { type: 'Point', coordinates: [b.lng, b.lat] } });
+  }
+  return { type: 'FeatureCollection', features };
+}
 
 /**
  * Zana Maps tiles. The Rwanda vector map lives in one PMTiles file served by our tile
@@ -10,6 +29,31 @@ import type { Response } from 'express';
 @Controller('maps')
 @SkipThrottle({ short: true, long: true }) // tiles come in bursts; the app throttlers are named short/long
 export class MapsController {
+  constructor(private prisma: PrismaService) {}
+
+  private placesCache: { at: number; data: any } | null = null;
+
+  @Get('places')
+  @UseGuards(JwtAuthGuard)
+  async places() {
+    if (this.placesCache && Date.now() - this.placesCache.at < 5 * 60 * 1000) return this.placesCache.data;
+    const [merchants, branches] = await Promise.all([
+      this.prisma.merchant.findMany({
+        where: { status: 'APPROVED', locationStatus: 'VERIFIED', businessLat: { not: null }, businessLng: { not: null } },
+        select: { id: true, businessName: true, branch: true, category: true, isOpen: true, businessLat: true, businessLng: true },
+        take: 3000,
+      }),
+      this.prisma.merchantBranch.findMany({
+        where: { active: true, locationStatus: 'VERIFIED', lat: { not: null }, lng: { not: null }, merchant: { status: 'APPROVED' } },
+        select: { id: true, name: true, lat: true, lng: true, merchant: { select: { businessName: true, category: true, isOpen: true } } },
+        take: 3000,
+      }),
+    ]);
+    const data = toPlaceFeatures(merchants, branches);
+    this.placesCache = { at: Date.now(), data };
+    return data;
+  }
+
   private base = (process.env.TILES_URL || 'http://zana-tiles:8080').replace(/\/$/, '');
 
   private log = new Logger('ZanaMapClient');
