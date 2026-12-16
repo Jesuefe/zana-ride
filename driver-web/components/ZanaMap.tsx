@@ -183,7 +183,7 @@ export default function ZanaMap({
         const init = latestPosRef.current ?? (position ? { ...position, heading: 0 } : { lat: -1.9536, lng: 30.0605, heading: 0 });
         const map = new lib.Map({
           container: containerRef.current,
-          style: zanaStyle(`${API_BASE_URL}/maps/tiles`),
+          style: zanaStyle(`${API_BASE_URL}/maps/tiles`, `${window.location.origin}/fonts`),
           center: [init.lng, init.lat],
           zoom: navigationMode ? 18 : 14,
           pitch: navigationMode ? 60 : 0,
