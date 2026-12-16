@@ -74,6 +74,7 @@ export default function ZanaMap({
   const [ready, setReady] = useState(false);
   const [diag, setDiag] = useState('starting');
   const loadedRef = useRef(false);
+  const lastDiag = useRef('');
 
   const setLine = (coords: LatLng[]) => {
     const src = mapRef.current?.getSource('route');
@@ -134,32 +135,25 @@ export default function ZanaMap({
       try {
         const ok = await fetch(`${API_BASE_URL}/maps/health`, { cache: 'no-store' }).then(r => r.ok).catch(() => false);
         if (!ok) throw new Error('tiles down');
-        const [ml, pm] = await Promise.all([import('maplibre-gl'), import('pmtiles')]);
+        const ml = await import('maplibre-gl');
         if (cancelled || !containerRef.current || mapRef.current) return;
         const lib: any = (ml as any).default ?? ml;
         libRef.current = lib;
-        const proto = new pm.Protocol();
-        try {
-          lib.addProtocol('pmtiles', async (params: any, abort: any) => {
-            try { return await proto.tile(params, abort); }
-            catch (e: any) { setDiag(`tile error: ${String(e?.message ?? e).slice(0, 90)}`); throw e; }
-          });
-        } catch { /* already registered */ }
         setDiag('map created');
         // Never leave a driver with a blank map: if it hasn't loaded in 10 s, hand over to Google.
-        setTimeout(() => { if (!cancelled && !loadedRef.current) { setDiag('timeout, switching to Google'); onUnavailable?.(); } }, 10000);
+        setTimeout(() => { if (!cancelled && !loadedRef.current) { setDiag('timeout, switching to Google'); try { sessionStorage.setItem('zanaMapWhy', lastDiag.current); } catch {} onUnavailable?.(); } }, 10000);
 
         const init = latestPosRef.current ?? (position ? { ...position, heading: 0 } : { lat: -1.9536, lng: 30.0605, heading: 0 });
         const map = new lib.Map({
           container: containerRef.current,
-          style: zanaStyle(`${API_BASE_URL}/maps/rwanda.pmtiles`),
+          style: zanaStyle(`${API_BASE_URL}/maps/tiles`),
           center: [init.lng, init.lat],
           zoom: navigationMode ? 18 : 14,
           pitch: navigationMode ? 60 : 0,
           attributionControl: { compact: true },
           maxPitch: 70,
         });
-        map.on('error', (e: any) => { setDiag(`error: ${String(e?.error?.message ?? e?.message ?? e).slice(0, 90)}`); if (!map.loaded() && !cancelled && /pmtiles|Failed to fetch|50\d/.test(String(e?.error?.message))) onUnavailable?.(); });
+        map.on('error', (e: any) => { lastDiag.current = `error: ${String(e?.error?.message ?? e?.message ?? e).slice(0, 120)}`; setDiag(lastDiag.current); if (!map.loaded() && !cancelled && /pmtiles|Failed to fetch|50\d/.test(String(e?.error?.message))) onUnavailable?.(); });
         map.on('dragstart', (e: any) => {
           if (!e.originalEvent) return;
           followingRef.current = false;
