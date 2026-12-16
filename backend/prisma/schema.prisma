@@ -2319,3 +2319,39 @@ model RetentionSend {
   @@index([userId, createdAt])
   @@index([channel, status, createdAt])
 }
+
+// Invite-a-friend: every customer has one code; a referral pays both sides in Zana Points after the friend's first completed order.
+model ReferralCode {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  code      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model Referral {
+  id           String    @id @default(uuid())
+  referrerId   String
+  refereeId    String    @unique
+  status       String    @default("PENDING") // PENDING | HELD | REWARDED | REJECTED
+  note         String?
+  rewardPoints Int       @default(0)
+  rewardedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([referrerId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+// Money a support supervisor or manager gave a customer to make up for a bad experience.
+model GoodwillCredit {
+  id         String   @id @default(uuid())
+  userId     String
+  chatId     String
+  amountRwf  Int
+  reason     String
+  issuedById String
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCheck, Info, MessageCircle, Phone, Search, Send, StickyNote, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
 import { api } from '../../../lib/api/client';
+import RetentionCard from '../../../components/support/RetentionCard';
 import RequestsPanel from '../../../components/support/RequestsPanel';
 import CrmPanel, { Me, TeamMember, levelChip, slaChip } from '../../../components/support/CrmPanel';
 import { CustomersView, ReportsView, TeamView } from '../../../components/support/Views';
@@ -249,6 +250,7 @@ export default function SupportPage() {
             </div>
             <CrmPanel chatId={selected.id} done={done} me={me} team={team} refreshKey={`${selected.escalationLevel ?? 0}:${selected.status}`} onChanged={loadChats} />
             <RequestsPanel chatId={selected.id} done={done} />
+            {selected.user?.role === 'CUSTOMER' && <RetentionCard chatId={selected.id} userId={selected.user.id} role={me?.role} />}
             {summary && <>
               {summary.role === 'MERCHANT' ? <History title="Latest orders" rows={summary.merchant?.orders ?? []} />
                 : summary.role === 'DRIVER' ? <History title="Latest trips" rows={summary.driver?.trips ?? []} />

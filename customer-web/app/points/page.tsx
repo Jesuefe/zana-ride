@@ -54,6 +54,11 @@ export default function PointsPage() {
         <p className="text-white/60 text-xs mt-1">≈ {data?.rwfValue.toLocaleString() ?? 0} RWF {t('value')} · {data?.totalEarned.toLocaleString() ?? 0} {t('earned total')}</p>
       </div>
 
+      <button onClick={() => router.push('/invite')} className="w-full bg-white rounded-2xl p-4 shadow-sm mb-4 text-left flex items-center gap-3">
+        <span className="text-lg">🎁</span>
+        <div className="flex-1"><p className="text-sm font-semibold text-gray-900">{t('Invite a friend')}</p><p className="text-xs text-gray-400">{t('Earn bonus points when a friend places their first order')}</p></div>
+      </button>
+
       {/* How to earn */}
       <div className="bg-white rounded-2xl p-4 shadow-sm mb-4">
         <p className="font-semibold text-gray-900 mb-3 text-sm">{t('How to earn points')}</p>
