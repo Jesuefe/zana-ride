@@ -9,7 +9,7 @@ import {
   LogOut, Truck, ShieldCheck, DollarSign, ShoppingBag, Menu, X, Search, Send,
   Sun, Moon, Smartphone, Settings, Image as ImageIcon, ClipboardList, MessageCircle,
   ChevronRight, Bell, Command, Activity, HeartHandshake, CreditCard,
-  Star, Zap, Building2, Inbox } from 'lucide-react';
+  Star, Zap, Building2, Inbox, UserX } from 'lucide-react';
 import { getToken, clearToken, api } from '../lib/api/client';
 import { getActionCentre } from '../lib/api/admin';
 import { useTheme } from '../lib/ThemeContext';
@@ -36,6 +36,7 @@ const SENIOR_NAV = [
   { label: 'Service Zones', href: '/dashboard/service-zones', icon: MapPin, group: 'Operations' },
   { label: 'Support', href: '/dashboard/support', icon: MessageCircle, group: 'Operations' },
   { label: 'Team requests', href: '/dashboard/requests', icon: Inbox, group: 'Operations' },
+  { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
   { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
   { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },
@@ -74,6 +75,7 @@ const ALL_WORKER_NAV = [
   { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },
   { label: 'Support', href: '/dashboard/support', icon: MessageCircle, group: 'Operations' },
   { label: 'Team requests', href: '/dashboard/requests', icon: Inbox, group: 'Operations' },
+  { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
   { label: 'Ride Dispatch', href: '/dashboard/ride-dispatch', icon: Send, group: 'Operations' },
   { label: 'Dispatch', href: '/dashboard/dispatch', icon: Send, group: 'Operations' },
   { label: 'Tracking', href: '/dashboard/tracking', icon: Search, group: 'Operations' },
@@ -82,11 +84,11 @@ const ALL_WORKER_NAV = [
 
 // Each staff type sees only the pages its job needs, and those match what the API lets it call.
 const STAFF_PAGES: Record<string, string[]> = {
-  OPERATIONS: ['Team requests', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
+  OPERATIONS: ['Team requests', 'Account deletions', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
   DRIVER_OPERATIONS: ['Team requests', 'Assisted Onboarding', 'Pending Drivers', 'Driver Operations', 'Tracking', 'Active Deliveries'],
   MARKET_OPERATIONS: ['Team requests', 'Orders', 'Merchants', 'Tracking', 'Active Deliveries'],
   MERCHANT_OPERATIONS: ['Team requests', 'Assisted Onboarding', 'Pending Products', 'Orders', 'Merchants', 'Packaging'],
-  CUSTOMER_SUPPORT: ['Team requests', 'Support', 'Orders', 'Merchants'],
+  CUSTOMER_SUPPORT: ['Team requests', 'Account deletions', 'Support', 'Orders', 'Merchants'],
 };
 const staffNav = (accessRole: string, safety: boolean) => {
   const pages = STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS;
@@ -104,6 +106,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [query, setQuery] = useState('');
   const [supportWaiting, setSupportWaiting] = useState(0);
   const [requestBadge, setRequestBadge] = useState(0);
+  const [deletionBadge, setDeletionBadge] = useState(0);
   const lastRequestAlert = useRef<number | null>(null);
   const [storageOff, setStorageOff] = useState(false);
   const [queue, setQueue] = useState<Record<string, number>>({});
@@ -153,6 +156,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const t = setInterval(check, 15000);
     return () => clearInterval(t);
   }, []);
+
+  // Open account-deletion requests waiting for Operations.
+  useEffect(() => {
+    if (!getToken()) return;
+    const check = () => api.get<{ count: number }>('/admin/deletion-requests/count').then(r => setDeletionBadge(r.count)).catch(() => {});
+    check();
+    const t = setInterval(check, 30000);
+    return () => clearInterval(t);
+  }, [pathname]);
 
   // Counts of work waiting on each page, shown as badges in the sidebar.
   useEffect(() => {
@@ -234,7 +246,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] transition-all duration-150 ${active ? 'bg-[#00A082] text-white shadow-lg shadow-black/10 font-semibold' : 'text-white/60 hover:bg-white/[0.07] hover:text-white'}`}>
                   <Icon size={16} strokeWidth={active ? 2.3 : 1.8} />
                   <span className="min-w-0 flex-1">{item.label}</span>
-                  {(queue[item.href] || (item.href === '/dashboard/support' ? supportWaiting : item.href === '/dashboard/requests' ? requestBadge : 0)) > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white text-[#00806A]' : item.href === '/dashboard/support' || item.href === '/dashboard/safety' ? 'bg-red-500 text-white' : 'bg-amber-400 text-slate-900'}`}>{queue[item.href] || (item.href === '/dashboard/requests' ? requestBadge : supportWaiting)}</span>}
+                  {(queue[item.href] || (item.href === '/dashboard/support' ? supportWaiting : item.href === '/dashboard/requests' ? requestBadge : item.href === '/dashboard/account-deletions' ? deletionBadge : 0)) > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white text-[#00806A]' : item.href === '/dashboard/support' || item.href === '/dashboard/safety' ? 'bg-red-500 text-white' : 'bg-amber-400 text-slate-900'}`}>{queue[item.href] || (item.href === '/dashboard/requests' ? requestBadge : item.href === '/dashboard/account-deletions' ? deletionBadge : supportWaiting)}</span>}
                   {active && <ChevronRight size={14} className="text-white/70" />}
                 </Link>;
               })}
