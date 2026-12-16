@@ -262,7 +262,7 @@ export class AdminSupportChatsController {
   }
 
   @Patch(':id/complete')
-  async complete(@Param('id') id: string) {
+  async complete(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true } });
     if (!chat) throw new NotFoundException('Support chat not found');
     return this.prisma.supportChat.update({ where: { id }, data: { status: 'completed', closedAt: new Date(), resolvedAt: new Date(), resolvedById: user.sub }, include: chatInclude });
