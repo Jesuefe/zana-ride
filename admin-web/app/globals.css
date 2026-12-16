@@ -157,3 +157,172 @@ html:not(.dark) .admin-main .bg-white.rounded-xl.shadow-sm,
 html:not(.dark) .admin-main .bg-white.rounded-2xl.shadow-sm { border: 1px solid #D5DDE6; }
 html:not(.dark) .admin-main .text-gray-500 { color: #475569; }
 html:not(.dark) .admin-main .text-gray-400 { color: #64748B; }
+
+/* Dark mode for the slate / tinted colour classes the admin pages use (the gray-* ones are covered above). */
+.dark .text-slate-950,
+.dark .text-slate-900 { color: var(--foreground) !important; }
+.dark .text-slate-800 { color: #DFE4E3 !important; }
+.dark .text-slate-700 { color: #C6CECC !important; }
+.dark .text-slate-600,
+.dark .text-slate-500 { color: var(--zana-muted) !important; }
+.dark .text-slate-400 { color: #7C8986 !important; }
+.dark .bg-slate-50 { background-color: #121A19 !important; }
+.dark .bg-slate-100 { background-color: #1C2625 !important; }
+.dark .bg-slate-200 { background-color: #263332 !important; }
+.dark .bg-slate-900 { background-color: #2B3C3A !important; }
+.dark .border-slate-50,
+.dark .border-slate-100,
+.dark .border-slate-200,
+.dark .ring-slate-200 { border-color: var(--zana-border) !important; }
+.dark .border-slate-300,
+.dark .ring-slate-300 { border-color: #34443F !important; }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--zana-border) !important; }
+.dark .bg-red-50,
+.dark .bg-red-100,
+.dark .bg-red-200 { background-color: rgba(248,113,113,.15) !important; }
+.dark .text-red-300,
+.dark .text-red-400,
+.dark .text-red-500,
+.dark .text-red-600,
+.dark .text-red-700,
+.dark .text-red-800,
+.dark .text-red-900,
+.dark .text-red-950 { color: #FCA5A5 !important; }
+.dark .border-red-100,
+.dark .border-red-200,
+.dark .border-red-300,
+.dark .ring-red-200,
+.dark .ring-red-300 { border-color: rgba(248,113,113,.4) !important; }
+.dark .bg-amber-50,
+.dark .bg-amber-100,
+.dark .bg-amber-200 { background-color: rgba(251,191,36,.15) !important; }
+.dark .text-amber-300,
+.dark .text-amber-400,
+.dark .text-amber-500,
+.dark .text-amber-600,
+.dark .text-amber-700,
+.dark .text-amber-800,
+.dark .text-amber-900,
+.dark .text-amber-950 { color: #FCD34D !important; }
+.dark .border-amber-100,
+.dark .border-amber-200,
+.dark .border-amber-300,
+.dark .ring-amber-200,
+.dark .ring-amber-300 { border-color: rgba(251,191,36,.4) !important; }
+.dark .bg-yellow-50,
+.dark .bg-yellow-100,
+.dark .bg-yellow-200 { background-color: rgba(250,204,21,.15) !important; }
+.dark .text-yellow-300,
+.dark .text-yellow-400,
+.dark .text-yellow-500,
+.dark .text-yellow-600,
+.dark .text-yellow-700,
+.dark .text-yellow-800,
+.dark .text-yellow-900,
+.dark .text-yellow-950 { color: #FDE047 !important; }
+.dark .border-yellow-100,
+.dark .border-yellow-200,
+.dark .border-yellow-300,
+.dark .ring-yellow-200,
+.dark .ring-yellow-300 { border-color: rgba(250,204,21,.4) !important; }
+.dark .bg-emerald-50,
+.dark .bg-emerald-100,
+.dark .bg-emerald-200 { background-color: rgba(52,211,153,.15) !important; }
+.dark .text-emerald-300,
+.dark .text-emerald-400,
+.dark .text-emerald-500,
+.dark .text-emerald-600,
+.dark .text-emerald-700,
+.dark .text-emerald-800,
+.dark .text-emerald-900,
+.dark .text-emerald-950 { color: #6EE7B7 !important; }
+.dark .border-emerald-100,
+.dark .border-emerald-200,
+.dark .border-emerald-300,
+.dark .ring-emerald-200,
+.dark .ring-emerald-300 { border-color: rgba(52,211,153,.4) !important; }
+.dark .bg-green-50,
+.dark .bg-green-100,
+.dark .bg-green-200 { background-color: rgba(52,211,153,.15) !important; }
+.dark .text-green-300,
+.dark .text-green-400,
+.dark .text-green-500,
+.dark .text-green-600,
+.dark .text-green-700,
+.dark .text-green-800,
+.dark .text-green-900,
+.dark .text-green-950 { color: #6EE7B7 !important; }
+.dark .border-green-100,
+.dark .border-green-200,
+.dark .border-green-300,
+.dark .ring-green-200,
+.dark .ring-green-300 { border-color: rgba(52,211,153,.4) !important; }
+.dark .bg-sky-50,
+.dark .bg-sky-100,
+.dark .bg-sky-200 { background-color: rgba(56,189,248,.15) !important; }
+.dark .text-sky-300,
+.dark .text-sky-400,
+.dark .text-sky-500,
+.dark .text-sky-600,
+.dark .text-sky-700,
+.dark .text-sky-800,
+.dark .text-sky-900,
+.dark .text-sky-950 { color: #7DD3FC !important; }
+.dark .border-sky-100,
+.dark .border-sky-200,
+.dark .border-sky-300,
+.dark .ring-sky-200,
+.dark .ring-sky-300 { border-color: rgba(56,189,248,.4) !important; }
+.dark .bg-blue-50,
+.dark .bg-blue-100,
+.dark .bg-blue-200 { background-color: rgba(56,189,248,.15) !important; }
+.dark .text-blue-300,
+.dark .text-blue-400,
+.dark .text-blue-500,
+.dark .text-blue-600,
+.dark .text-blue-700,
+.dark .text-blue-800,
+.dark .text-blue-900,
+.dark .text-blue-950 { color: #7DD3FC !important; }
+.dark .border-blue-100,
+.dark .border-blue-200,
+.dark .border-blue-300,
+.dark .ring-blue-200,
+.dark .ring-blue-300 { border-color: rgba(56,189,248,.4) !important; }
+.dark .bg-orange-50,
+.dark .bg-orange-100,
+.dark .bg-orange-200 { background-color: rgba(251,146,60,.15) !important; }
+.dark .text-orange-300,
+.dark .text-orange-400,
+.dark .text-orange-500,
+.dark .text-orange-600,
+.dark .text-orange-700,
+.dark .text-orange-800,
+.dark .text-orange-900,
+.dark .text-orange-950 { color: #FDBA74 !important; }
+.dark .border-orange-100,
+.dark .border-orange-200,
+.dark .border-orange-300,
+.dark .ring-orange-200,
+.dark .ring-orange-300 { border-color: rgba(251,146,60,.4) !important; }
+.dark .bg-purple-50,
+.dark .bg-purple-100,
+.dark .bg-purple-200 { background-color: rgba(192,132,252,.15) !important; }
+.dark .text-purple-300,
+.dark .text-purple-400,
+.dark .text-purple-500,
+.dark .text-purple-600,
+.dark .text-purple-700,
+.dark .text-purple-800,
+.dark .text-purple-900,
+.dark .text-purple-950 { color: #D8B4FE !important; }
+.dark .border-purple-100,
+.dark .border-purple-200,
+.dark .border-purple-300,
+.dark .ring-purple-200,
+.dark .ring-purple-300 { border-color: rgba(192,132,252,.4) !important; }
+.dark .bg-\[\#E3F5F1\] { background-color: rgba(31,190,158,.18) !important; }
+.dark .text-\[\#00806A\] { color: #5EEAD4 !important; }
+.dark .border-\[\#00806A\] { border-color: #1FBE9E !important; }
+.dark .bg-amber-400, .dark .bg-amber-500, .dark .bg-yellow-400 { color: #0E1414 !important; }
