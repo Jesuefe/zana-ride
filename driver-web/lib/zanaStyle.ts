@@ -42,3 +42,4 @@ export function zanaStyle(tilesUrl: string): StyleSpecification {
     ],
   };
 }
+// Zana Maps style v2
