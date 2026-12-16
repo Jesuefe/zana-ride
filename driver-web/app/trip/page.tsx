@@ -365,7 +365,7 @@ function TripContent() {
           to quietly notice the app still works and piece it together
           themselves. */}
       {showRecoveredBanner && (
-        <div className="absolute top-4 left-4 right-4 z-50 bg-white rounded-2xl shadow-2xl p-4 animate-fade-slide-up">
+        <div className="absolute top-[11.5rem] left-4 right-4 z-50 bg-white rounded-2xl shadow-2xl p-4 animate-fade-slide-up">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-sm font-bold text-gray-900">{tt('Active ride restored', lang)}</p>

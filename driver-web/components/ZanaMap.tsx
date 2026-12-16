@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { api } from '../lib/api/client';
 import { fetchMyDriverProfile } from '../lib/api/driver';
 import { API_BASE_URL } from '../lib/api/client';
-import { zanaStyle } from '../lib/zanaStyle';
+import { zanaStyle, isNightInKigali } from '../lib/zanaStyle';
 
 type LatLng = { lat: number; lng: number };
 type DriverPosition = { lat: number; lng: number; heading: number };
@@ -43,6 +43,14 @@ const report = (stage: string, msg = '') => {
       body: JSON.stringify({ stage, msg, ua: navigator.userAgent }) }).catch(() => {});
   } catch { /* diagnostics only */ }
 };
+type NavStep = { instruction: string; name: string; type: string; modifier: string | null; lat: number; lng: number };
+const GLYPH: Record<string, string> = {
+  right: '<path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
+  left: '<path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  straight: '<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>',
+  uturn: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+};
+const glyphFor = (m: string | null) => (m?.includes('left') ? GLYPH.left : m?.includes('right') ? GLYPH.right : m === 'uturn' ? GLYPH.uturn : GLYPH.straight);
 const EMPTY_LINE = { type: 'FeatureCollection', features: [] } as any;
 
 /** Zana Maps driver map: MapLibre + our own OpenStreetMap tiles + Zana routing. Same props as the Google map. */
@@ -83,6 +91,13 @@ export default function ZanaMap({
   const loadedRef = useRef(false);
   const lastDiag = useRef('');
   const speedRef = useRef(0);
+  const nightRef = useRef(isNightInKigali());
+  const stepsRef = useRef<NavStep[]>([]);
+  const stepIdxRef = useRef(1);
+  const turnMarkerRef = useRef<any>(null);
+  const northUpRef = useRef(false);
+  const [northUp, setNorthUp] = useState(false);
+  const [bearing, setBearing] = useState(0);
   const vehicleRef = useRef<'moto' | 'car'>('moto');
   const vehicleElRef = useRef<HTMLImageElement | null>(null);
 
@@ -108,7 +123,7 @@ export default function ZanaMap({
       const ahead = (car ? 55 : 40) + Math.min(kmh, 80) * 1.1;
       // Padding keeps the vehicle in the part of the map not covered by the banner and the bottom panel.
       const h = containerRef.current?.clientHeight ?? 700;
-      map.easeTo({ center: pointAhead(d, d.heading, ahead), bearing: d.heading, pitch, zoom, duration: 900, essential: true, padding: { top: Math.round(h * 0.16), bottom: Math.round(h * 0.3), left: 0, right: 0 } });
+      map.easeTo({ center: pointAhead(d, d.heading, ahead), bearing: northUpRef.current ? 0 : d.heading, pitch, zoom, duration: 900, essential: true, padding: { top: Math.round(h * 0.16), bottom: Math.round(h * 0.3), left: 0, right: 0 } });
     } else {
       map.easeTo({ center: [d.lng, d.lat], duration: 600 });
     }
@@ -155,11 +170,33 @@ export default function ZanaMap({
     setLine([{ lat: d.lat, lng: d.lng }, ...path.slice(best + 1)]);
   };
 
+  const clearManeuver = () => { turnMarkerRef.current?.remove(); turnMarkerRef.current = null; };
+
+  // Turn arrow and a street-name bubble at the next turn, like phone navigation apps.
+  const updateManeuver = (d: DriverPosition) => {
+    const map = mapRef.current, lib = libRef.current, steps = stepsRef.current;
+    if (!navigationMode || !map || !lib || steps.length < 2) return;
+    while (stepIdxRef.current < steps.length - 1 && haversineM(d, steps[stepIdxRef.current]) < 25) stepIdxRef.current++;
+    const st = steps[Math.min(stepIdxRef.current, steps.length - 1)];
+    if (!st || st.type === 'arrive') { clearManeuver(); return; }
+    const night = nightRef.current;
+    if (!turnMarkerRef.current) {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:relative;width:46px;height:46px;border-radius:50%;background:#fff;border:3px solid #0B3D91;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;pointer-events:none';
+      turnMarkerRef.current = new lib.Marker({ element: el }).setLngLat([st.lng, st.lat]).addTo(map);
+    }
+    const el: HTMLElement = turnMarkerRef.current.getElement();
+    turnMarkerRef.current.setLngLat([st.lng, st.lat]);
+    const bubble = st.name ? `<div style="position:absolute;left:50%;bottom:54px;transform:translateX(-50%);white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;background:${night ? '#8FD6FF' : '#0B3D91'};color:${night ? '#06223D' : '#fff'};font:700 13px system-ui,sans-serif;padding:6px 12px;border-radius:14px;box-shadow:0 2px 6px rgba(0,0,0,.35)">${st.name.replace(/[<>&]/g, '')}</div>` : '';
+    el.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyphFor(st.modifier)}</svg>${bubble}`;
+  };
+
   const onGpsUpdate = useCallback((d: DriverPosition) => {
     latestPosRef.current = d;
     updateMarker(d);
     updateCamera(d);
     trimRoute(d);
+    updateManeuver(d);
   }, [updateMarker, updateCamera]);
 
   // Map setup: tiles are checked first, so a missing tile server hands over to the Google map.
@@ -183,7 +220,7 @@ export default function ZanaMap({
         const init = latestPosRef.current ?? (position ? { ...position, heading: 0 } : { lat: -1.9536, lng: 30.0605, heading: 0 });
         const map = new lib.Map({
           container: containerRef.current,
-          style: zanaStyle(`${API_BASE_URL}/maps/tiles`, `${window.location.origin}/fonts`),
+          style: zanaStyle(`${API_BASE_URL}/maps/tiles`, `${window.location.origin}/fonts`, nightRef.current),
           center: [init.lng, init.lat],
           zoom: navigationMode ? 18 : 14,
           pitch: navigationMode ? 60 : 0,
@@ -191,6 +228,7 @@ export default function ZanaMap({
           maxPitch: 70,
         });
         map.on('error', (e: any) => { lastDiag.current = `error: ${String(e?.error?.message ?? e?.message ?? e).slice(0, 120)}`; setDiag(lastDiag.current); report('error', lastDiag.current); if (!map.loaded() && !cancelled && /pmtiles|Failed to fetch|50\d/.test(String(e?.error?.message))) onUnavailable?.(); });
+        map.on('rotate', () => setBearing(map.getBearing()));
         map.on('dragstart', (e: any) => {
           if (!e.originalEvent) return;
           followingRef.current = false;
@@ -198,8 +236,8 @@ export default function ZanaMap({
         });
         map.on('load', () => {
           map.addSource('route', { type: 'geojson', data: EMPTY_LINE });
-          map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0B3D91', 'line-width': navigationMode ? 13 : 9 } });
-          map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
+          map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#1B8FC4' : '#0B3D91', 'line-width': navigationMode ? 14 : 9, 'line-opacity': nightRef.current ? 0.55 : 1, 'line-blur': nightRef.current ? 2 : 0 } });
+          map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#5CE1FF' : '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
           // Zana merchants and their branches, under the route line.
           api.get<any>('/maps/places').then((fc) => {
             if (!fc?.features || !map.getStyle()) return;
@@ -208,11 +246,11 @@ export default function ZanaMap({
               paint: {
                 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 18, 9],
                 'circle-color': ['case', ['get', 'open'], '#00A082', '#9CA3AF'],
-                'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2,
+                'circle-stroke-color': nightRef.current ? '#1B2740' : '#FFFFFF', 'circle-stroke-width': 2,
               } }, 'route-casing');
             map.addLayer({ id: 'zana-places-name', type: 'symbol', source: 'zana-places', minzoom: 14,
               layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-max-width': 8, 'text-optional': true },
-              paint: { 'text-color': '#006B58', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } }, 'route-casing');
+              paint: { 'text-color': nightRef.current ? '#7FE3C8' : '#006B58', 'text-halo-color': nightRef.current ? '#1B2740' : '#FFFFFF', 'text-halo-width': 1.8 } }, 'route-casing');
           }).catch(() => { /* the map works without merchant pins */ });
           mapRef.current = map;
           loadedRef.current = true; setDiag('loaded'); report('loaded');
@@ -261,6 +299,7 @@ export default function ZanaMap({
     pathRef.current = []; pathIdxRef.current = 0;
     setLine([]);
     targetMarkerRef.current?.remove(); targetMarkerRef.current = null;
+    stepsRef.current = []; stepIdxRef.current = 1; clearManeuver();
   }, [target?.lat, target?.lng]);
 
   useEffect(() => {
@@ -268,11 +307,13 @@ export default function ZanaMap({
     fetchedRef.current = true;
     (async () => {
       try {
-        const r = await api.get<{ distance: number; duration: number; geometry: [number, number][] }>(
+        const r = await api.get<{ distance: number; duration: number; geometry: [number, number][]; steps?: NavStep[] }>(
           `/driver/navigation/route?fromLat=${position.lat}&fromLng=${position.lng}&toLat=${target.lat}&toLng=${target.lng}`);
         const path = r.geometry.map(([lng, lat]) => ({ lat, lng }));
         pathRef.current = path; pathIdxRef.current = 0;
         setLine(path);
+        stepsRef.current = r.steps ?? []; stepIdxRef.current = Math.min(1, Math.max(0, stepsRef.current.length - 1));
+        if (latestPosRef.current) updateManeuver(latestPosRef.current);
         setEta({ duration: fmtDuration(r.duration), distance: fmtDistance(r.distance) });
         setEtaClock(new Date(Date.now() + r.duration * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }));
         const lib = libRef.current, map = mapRef.current;
@@ -308,19 +349,28 @@ export default function ZanaMap({
         </button>
       )}
 
+      {navigationMode && (
+        <button type="button" aria-label={northUp ? 'Follow my direction' : 'North up'} onClick={() => { northUpRef.current = !northUpRef.current; setNorthUp(northUpRef.current); if (latestPosRef.current) { followingRef.current = true; setFollowing(true); updateCamera(latestPosRef.current); } }}
+          style={{ position: 'absolute', top: 88, right: 12, zIndex: 10, width: 44, height: 44, borderRadius: 999, border: 'none', cursor: 'pointer', background: nightRef.current ? '#0B1220' : 'white', boxShadow: '0 2px 8px rgba(0,0,0,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <svg width="26" height="26" viewBox="-13 -13 26 26" style={{ transform: `rotate(${-bearing}deg)`, transition: 'transform 0.2s' }}>
+            <path d="M0,-11 L5,0 L-5,0 Z" fill="#E5484D" /><path d="M0,11 L5,0 L-5,0 Z" fill={nightRef.current ? '#E5E7EB' : '#6B7280'} /><circle r="1.6" fill={nightRef.current ? '#0B1220' : '#fff'} />
+          </svg>
+        </button>
+      )}
+
       {navigationMode && speedKmh != null && (
-        <div style={{ position: 'absolute', bottom: 64, left: 12, zIndex: 10, background: 'white', borderRadius: 999, width: 56, height: 56, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-          <span style={{ fontWeight: 900, fontSize: 18, color: '#111827', lineHeight: 1 }}>{speedKmh}</span>
+        <div style={{ position: 'absolute', bottom: 64, left: 12, zIndex: 10, background: nightRef.current ? '#0B1220' : 'white', borderRadius: 999, width: 56, height: 56, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ fontWeight: 900, fontSize: 18, color: nightRef.current ? '#F3F4F6' : '#111827', lineHeight: 1 }}>{speedKmh}</span>
           <span style={{ fontSize: 9, color: '#6B7280' }}>km/h</span>
         </div>
       )}
 
       {eta && (
-        <div style={{ position: 'absolute', bottom: 12, left: 12, zIndex: 10, background: 'white', borderRadius: 12, padding: '6px 12px', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
+        <div style={{ position: 'absolute', bottom: 12, left: 12, zIndex: 10, background: nightRef.current ? '#0B1220' : 'white', borderRadius: 12, padding: '6px 12px', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
           <span style={{ fontWeight: 800, color: '#00A082' }}>{eta.duration}</span>
           <span style={{ color: '#9CA3AF' }}>·</span>
-          <span style={{ color: '#6B7280' }}>{eta.distance}</span>
-          {etaClock && <><span style={{ color: '#9CA3AF' }}>·</span><span style={{ color: '#6B7280' }}>{etaClock}</span></>}
+          <span style={{ color: nightRef.current ? '#C9D4EC' : '#6B7280' }}>{eta.distance}</span>
+          {etaClock && <><span style={{ color: '#9CA3AF' }}>·</span><span style={{ color: nightRef.current ? '#C9D4EC' : '#6B7280' }}>{etaClock}</span></>}
         </div>
       )}
     </div>
