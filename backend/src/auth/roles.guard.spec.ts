@@ -126,6 +126,8 @@ describe('RolesGuard staff access matrix', () => {
       ['GET', '/api/v1/admin/retention/overview', []],
       ['GET', '/api/v1/admin/retention/customers', []],
       ['GET', '/api/v1/admin/retention/campaigns', []],
+      ['GET', '/api/v1/admin/referrals', []],
+      ['POST', '/api/v1/admin/referrals/abc/decide', []],
       ['POST', '/api/v1/admin/retention/campaigns', []],
       ['PUT', '/api/v1/admin/performance/rules', []],
       ['GET', '/api/v1/admin/performance/staff/u1', []],

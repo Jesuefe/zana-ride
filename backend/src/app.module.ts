@@ -32,6 +32,7 @@ import { OpsFixesModule } from './ops-fixes/ops-fixes.module';
 import { TeamRequestsModule } from './team-requests/team-requests.module';
 import { StaffPerformanceModule } from './staff-performance/staff-performance.module';
 import { RetentionModule } from './retention/retention.module';
+import { ReferralsModule } from './referrals/referrals.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { CallsModule } from './calls/calls.module';
@@ -84,6 +85,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     TeamRequestsModule,
     StaffPerformanceModule,
     RetentionModule,
+    ReferralsModule,
     AccountDeletionModule,
     WebhooksModule,
     BusinessModule,

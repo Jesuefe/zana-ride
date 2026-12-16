@@ -3,12 +3,18 @@ import { JwtAuthGuard, Roles, RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { SupportCrmService } from './support-crm.service';
+import { GoodwillService } from './goodwill.service';
 
 @Controller('admin/support/crm')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN', 'STAFF')
 export class AdminSupportCrmController {
-  constructor(private s: SupportCrmService) {}
+  constructor(private s: SupportCrmService, private g: GoodwillService) {}
+
+  @Get('goodwill/config') async gwConfig() { return this.g.config(); }
+  @Put('goodwill/config') async setGwConfig(@CurrentUser() u: JwtPayload, @Body() b: any) { return this.g.setConfig(await this.s.agent(u), b); }
+  @Get('customers/:id/card') async card(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.g.card(await this.s.agent(u), id); }
+  @Post(':id/goodwill') async goodwill(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.g.give(await this.s.agent(u), id, b ?? {}); }
 
   @Get('me') async me(@CurrentUser() u: JwtPayload) { return this.s.agent(u); }
   @Get('sla') async sla() { return this.s.slaConfig(); }
