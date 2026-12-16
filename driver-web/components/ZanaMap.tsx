@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { api } from '../lib/api/client';
+import { fetchMyDriverProfile } from '../lib/api/driver';
 import { API_BASE_URL } from '../lib/api/client';
 import { zanaStyle } from '../lib/zanaStyle';
 
@@ -81,6 +82,9 @@ export default function ZanaMap({
   const [diag, setDiag] = useState('starting');
   const loadedRef = useRef(false);
   const lastDiag = useRef('');
+  const speedRef = useRef(0);
+  const vehicleRef = useRef<'moto' | 'car'>('moto');
+  const vehicleElRef = useRef<HTMLImageElement | null>(null);
 
   const setLine = (coords: LatLng[]) => {
     const src = mapRef.current?.getSource('route');
@@ -95,18 +99,42 @@ export default function ZanaMap({
     if (!map || !followingRef.current) return;
     cameraMovedAt.current = Date.now();
     if (navigationMode) {
-      map.easeTo({ center: pointAhead(d, d.heading, 70), bearing: d.heading, pitch: 60, zoom: 18, duration: 900, essential: true });
+      // Camera tuned to the vehicle: a bike sits closer and lower, a car sees further ahead.
+      // Faster driving zooms out and looks further ahead, like a phone navigation app.
+      const kmh = speedRef.current;
+      const car = vehicleRef.current === 'car';
+      const zoom = Math.max(16.4, (car ? 17.8 : 18.2) - kmh / 45);
+      const pitch = car ? 55 : 60;
+      const ahead = (car ? 55 : 40) + Math.min(kmh, 80) * 1.1;
+      // Padding keeps the vehicle in the part of the map not covered by the banner and the bottom panel.
+      const h = containerRef.current?.clientHeight ?? 700;
+      map.easeTo({ center: pointAhead(d, d.heading, ahead), bearing: d.heading, pitch, zoom, duration: 900, essential: true, padding: { top: Math.round(h * 0.16), bottom: Math.round(h * 0.3), left: 0, right: 0 } });
     } else {
       map.easeTo({ center: [d.lng, d.lat], duration: 600 });
     }
   }, [navigationMode]);
 
+  const applyVehicle = () => {
+    const img = vehicleElRef.current;
+    if (!img) return;
+    const car = vehicleRef.current === 'car';
+    img.src = car ? '/vehicles/car.png' : '/vehicles/moto.png';
+    img.style.height = car ? '104px' : '92px';
+    img.style.width = 'auto';
+  };
+
   const updateMarker = useCallback((d: DriverPosition) => {
     const map = mapRef.current, lib = libRef.current;
     if (!map || !lib) return;
     if (!markerRef.current) {
+      // Your own vehicle art, lying flat on the map so it tilts with the camera.
       const el = document.createElement('div');
-      el.innerHTML = '<svg width="44" height="44" viewBox="-14 -16 28 30"><path d="M 0,-12 L 8,10 L 0,5 L -8,10 Z" fill="#00A082" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>';
+      const img = document.createElement('img');
+      img.alt = ''; img.draggable = false;
+      img.style.cssText = 'display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));pointer-events:none';
+      el.appendChild(img);
+      vehicleElRef.current = img;
+      applyVehicle();
       markerRef.current = new lib.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' })
         .setLngLat([d.lng, d.lat]).addTo(map);
     }
@@ -188,7 +216,9 @@ export default function ZanaMap({
   useEffect(() => {
     if (!position) return;
     const raw = position.speed != null && position.speed >= 0 ? position.speed * 3.6 : null;
-    setSpeedKmh(raw == null ? null : raw < 6 ? 0 : Math.round(raw));
+    const shown = raw == null ? null : raw < 6 ? 0 : Math.round(raw);
+    speedRef.current = shown ?? 0;
+    setSpeedKmh(shown);
     if (position.heading != null && !Number.isNaN(position.heading) && (position.speed ?? 0) > 1) {
       headingRef.current = position.heading;
     } else if (prevPosRef.current && haversineM(prevPosRef.current, position) > 2) {
@@ -197,6 +227,18 @@ export default function ZanaMap({
     prevPosRef.current = position;
     onGpsUpdate({ lat: position.lat, lng: position.lng, heading: headingRef.current });
   }, [position?.lat, position?.lng, onGpsUpdate]);
+
+  // Which vehicle does this driver use? Bike drivers get the moto, everyone else the car.
+  useEffect(() => {
+    const set = (v: 'moto' | 'car') => { vehicleRef.current = v; applyVehicle(); if (latestPosRef.current) updateCamera(latestPosRef.current); };
+    try { const c = sessionStorage.getItem('zanaVehicle'); if (c === 'moto' || c === 'car') set(c); } catch { /* ignore */ }
+    fetchMyDriverProfile().then(p => {
+      const text = `${p.vehicle ?? ''}`.toLowerCase();
+      const v = p.serviceType === 'BIKE' || /moto|bike|scooter/.test(text) ? 'moto' : 'car';
+      try { sessionStorage.setItem('zanaVehicle', v); } catch { /* ignore */ }
+      set(v);
+    }).catch(() => {});
+  }, []);
 
   // New destination: clear the old line and marker.
   useEffect(() => {
