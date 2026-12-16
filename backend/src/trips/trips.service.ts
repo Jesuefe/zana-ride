@@ -168,6 +168,7 @@ export class TripsService {
     count: number,
     trustedQuote?: { distanceKm: number; fare: number },
   ) {
+    await this.cancellationService.assertCustomerCanRequest(customerId);
     // Live-testing only: if this customer account has a test location
     // configured (set from the admin Test Locations page), their
     // actual submitted pickup coordinates are replaced with it here —
@@ -820,15 +821,16 @@ export class TripsService {
     }
 
     // Record and check cancellation limit for customer
-    if (by === 'CUSTOMER') {
-      await this.cancellationService.checkAndRecord(trip.customerId, tripId).catch(() => {});
-    }
+    // Log who cancelled, at what stage and why. Rider limits are enforced when
+    // they request their next ride (see createGroup), not by blocking the cancel.
+    await this.cancellationService.record(trip, by, callerId, reason);
 
     // NOTE: no wallet refund here — wallet is only debited on RIDE_COMPLETED,
     // so a cancelled ride has nothing to refund.
 
     const targetStatus = by === 'CUSTOMER' ? TripStatus.CUSTOMER_CANCELLED : TripStatus.DRIVER_CANCELLED;
     const updated = await this.updateStatus(tripId, targetStatus);
+    if (by === 'DRIVER' && trip.driverId) void this.cancellationService.afterDriverCancel(trip.driverId);
     if ((trip as any).promoCode) await this.promoCodes.cancelReservation(tripId).catch(() => {});
 
     // Any driver still holding a live offer for this ride needs to know
@@ -856,7 +858,7 @@ export class TripsService {
     // duplicate/losing request but still returns the trip's current
     // state, so without this check a losing request could overwrite the
     // real cancellation's reason text with its own.
-    if (by === 'DRIVER' && reason?.trim() && (updated as any)?.status === targetStatus) {
+    if (reason?.trim() && (updated as any)?.status === targetStatus) {
       await this.prisma.trip.update({ where: { id: tripId }, data: { cancelReason: reason.trim() } });
     }
 

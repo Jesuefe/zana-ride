@@ -33,6 +33,8 @@ import { TeamRequestsModule } from './team-requests/team-requests.module';
 import { StaffPerformanceModule } from './staff-performance/staff-performance.module';
 import { RetentionModule } from './retention/retention.module';
 import { ReferralsModule } from './referrals/referrals.module';
+import { NavigationModule } from './navigation/navigation.module';
+import { CancellationsModule } from './cancellations/cancellations.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { CallsModule } from './calls/calls.module';
@@ -87,6 +89,8 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     RetentionModule,
     ReferralsModule,
     AccountDeletionModule,
+    CancellationsModule,
+    NavigationModule,
     WebhooksModule,
     BusinessModule,
     CallsModule,

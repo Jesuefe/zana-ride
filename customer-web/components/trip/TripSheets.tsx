@@ -302,3 +302,36 @@ export function AirportReturnCard({ onSchedule, onDismiss }: { onSchedule: () =>
     </div>
   );
 }
+
+const CANCEL_REASONS = [
+  'Driver is too far or taking too long',
+  'Driver asked me to cancel',
+  'Changed my plans',
+  'Booked by mistake',
+  'Found another ride',
+  'Other',
+];
+
+// Asks why before cancelling. The reason is kept so Zana can fix recurring problems; it can be skipped.
+export function CancelReasonSheet({ onClose, onConfirm, late }: { onClose: () => void; onConfirm: (reason?: string) => Promise<void> | void; late: boolean }) {
+  const { t } = useLang();
+  const [reason, setReason] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const go = async (r?: string) => { setBusy(true); try { await onConfirm(r); } finally { setBusy(false); } };
+  return (
+    <Sheet title={t('Why are you cancelling?')} onClose={onClose}>
+      {late && <p className="mb-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{t('Your driver is already on the way. Cancelling again and again after a driver is on the way can stop you from requesting rides for a day.')}</p>}
+      <div className="flex flex-wrap gap-2">
+        {CANCEL_REASONS.map(r => (
+          <button key={r} type="button" onClick={() => setReason(r)} className={`rounded-full px-4 py-2 text-sm font-semibold ${reason === r ? 'bg-zana-primary text-white' : 'bg-gray-100 text-gray-800'}`}>{t(r)}</button>
+        ))}
+      </div>
+      <div className="mt-5 flex gap-3">
+        <button type="button" onClick={onClose} className="flex-1 rounded-full bg-gray-100 py-3.5 text-base font-bold text-gray-900">{t('Keep my ride')}</button>
+        <button type="button" disabled={busy} onClick={() => go(reason ?? undefined)} className="flex-1 rounded-full bg-red-600 py-3.5 text-base font-bold text-white disabled:opacity-50">
+          {busy ? <Loader2 size={18} className="mx-auto animate-spin" /> : t('Cancel ride')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}

@@ -92,6 +92,8 @@ model Driver {
   testOverrideLat  Float?
   testOverrideLng  Float?
   cashExposureLimit  Int?
+  holdUntil          DateTime?
+  holdReason         String?
   cashRestricted     Boolean            @default(false)
   cashRestrictedReason String?
   createdAt        DateTime             @default(now())
@@ -2365,5 +2367,23 @@ model GoodwillCredit {
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// One row per cancelled ride: who cancelled, at what stage and why.
+// Stages: BEFORE_ASSIGN, BEFORE_PICKUP, AFTER_ARRIVED, IN_PROGRESS.
+model TripCancellation {
+  id          String   @id @default(uuid())
+  tripId      String   @unique
+  cancelledBy String
+  userId      String?
+  customerId  String
+  driverId    String?
+  stage       String
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId, createdAt])
+  @@index([driverId, createdAt])
   @@index([createdAt])
 }

@@ -6,6 +6,7 @@ import { Phone, ChevronUp, ChevronDown, MapPin, Navigation, MessageCircle, X } f
 import ChatPanel from '../../components/ChatPanel';
 import VoiceCall, { VoiceCallHandle } from '../../components/VoiceCall';
 import { io, Socket } from 'socket.io-client';
+import TurnByTurn from '../../components/TurnByTurn';
 import { api, getToken } from '../../lib/api/client';
 import RatingModal from '../../components/RatingModal';
 import { getStoredLang, dt, tt } from '../../lib/lang';
@@ -356,6 +357,7 @@ function TripContent() {
     // with the nav UI floating over it — like a real navigation app.
     <div className="fixed inset-0 z-40 bg-black">
       <DriverMap position={coords} target={navigationTarget} navigationMode height="100%" lang={lang} />
+      <TurnByTurn position={coords} target={navigationTarget} />
 
       {/* Shown once, only when this screen was reached via crash recovery
           rather than a normal accept — a driver whose app just crashed

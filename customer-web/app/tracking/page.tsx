@@ -18,7 +18,7 @@ import { useLang } from '../../lib/LangContext';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
 import TripSafety from '../../components/TripSafety';
-import { AddStopSheet, AirportReturnCard, ContactDriverSheet, InviteFriendButton, RouteAndPaymentCards, WaitingBanner, WaitingInfoSheet, dropoffClock, isAirport } from '../../components/trip/TripSheets';
+import { AddStopSheet, AirportReturnCard, CancelReasonSheet, ContactDriverSheet, InviteFriendButton, RouteAndPaymentCards, WaitingBanner, WaitingInfoSheet, dropoffClock, isAirport } from '../../components/trip/TripSheets';
 import { useDocLock } from '../../lib/useDocLock';
 
 const STATUS_COPY: Record<string, string> = {
@@ -146,6 +146,7 @@ function TrackingContent() {
   const [waitingSeconds, setWaitingSeconds] = useState(0);
   const [showContact, setShowContact] = useState(false);
   const [showAddStop, setShowAddStop] = useState(false);
+  const [showCancelReason, setShowCancelReason] = useState(false);
   const [showWaitInfo, setShowWaitInfo] = useState(false);
   const [airportDismissed, setAirportDismissed] = useState(false);
   const [searchSeconds, setSearchSeconds] = useState(0);
@@ -406,13 +407,17 @@ function TrackingContent() {
     // Once a ride is actually under way it can't just be undone — the
     // button routes to reporting a problem instead (see the render below).
     if (rideInProgress) { setShowReport(true); return; }
+    setShowCancelReason(true);
+  };
 
+  const doCancel = async (reason?: string) => {
+    setShowCancelReason(false);
     setCancelError('');
     try {
       if (groupId) {
-        await Promise.all(groupTrips.map((t) => cancelRide(t.id)));
+        await Promise.all(groupTrips.map((t) => cancelRide(t.id, reason)));
       } else if (tripId) {
-        await cancelRide(tripId);
+        await cancelRide(tripId, reason);
       }
       router.push('/');
     } catch (e: any) {
@@ -712,6 +717,7 @@ function TrackingContent() {
         </div>
       )}
 
+      {showCancelReason && <CancelReasonSheet late={['DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER_ARRIVED'].includes(status)} onClose={() => setShowCancelReason(false)} onConfirm={doCancel} />}
       {showAddStop && primaryTrip && <AddStopSheet trip={primaryTrip} onClose={() => setShowAddStop(false)} onRequested={() => setRefreshTick(n => n + 1)} />}
       {showContact && <ContactDriverSheet onClose={() => setShowContact(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={startCall} />}
       {showWaitInfo && <WaitingInfoSheet onClose={() => setShowWaitInfo(false)} freeMinutes={primaryTrip?.waitingPolicy?.freeWaitingMinutes ?? 10} perMinute={primaryTrip?.waitingPolicy?.waitingPerMinute ?? 100} />}

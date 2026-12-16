@@ -72,6 +72,8 @@ export class RolesGuard implements CanActivate {
     if (/^\/admin\/performance\/(heartbeat|session-end|notice|my|my\/disputes)$/.test(path)) return true;
     // Deletion requests: support files and watches, operations works them. The service enforces who may do what.
     if (matches(['/admin/deletion-requests'])) return true;
+    // Cancellation tracking and driver holds: the service lets support view and only operations or admins act.
+    if (matches(['/admin/cancellations'])) return true;
 
     if (accessRole === 'OPERATIONS') {
       return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads) || dispatchRoutes.some(r => r.test(path)))) ||

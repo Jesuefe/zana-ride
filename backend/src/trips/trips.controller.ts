@@ -134,8 +134,8 @@ export class TripsController {
   }
 
   @Post(':id/cancel')
-  cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.tripsService.cancel(id, 'CUSTOMER', user.sub);
+  cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body?: { reason?: string }) {
+    return this.tripsService.cancel(id, 'CUSTOMER', user.sub, body?.reason);
   }
 
   @Post(':id/report')

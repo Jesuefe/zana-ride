@@ -9,7 +9,7 @@ import {
   LogOut, Truck, ShieldCheck, DollarSign, ShoppingBag, Menu, X, Search, Send,
   Sun, Moon, Smartphone, Settings, Image as ImageIcon, ClipboardList, MessageCircle,
   ChevronRight, Bell, Command, Activity, HeartHandshake, CreditCard,
-  Star, Zap, Building2, Inbox, Trophy, UserX } from 'lucide-react';
+  Star, Zap, Building2, Inbox, Trophy, UserX, Ban } from 'lucide-react';
 import { getToken, clearToken, api } from '../lib/api/client';
 import { getActionCentre } from '../lib/api/admin';
 import { useTheme } from '../lib/ThemeContext';
@@ -41,6 +41,7 @@ const SENIOR_NAV = [
   { label: 'Retention campaigns', href: '/dashboard/campaigns', icon: HeartHandshake, group: 'Operations' },
   { label: 'Invite-a-friend', href: '/dashboard/referrals', icon: HeartHandshake, group: 'Operations' },
   { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
+  { label: 'Cancellations', href: '/dashboard/cancellations', icon: Ban, group: 'Operations' },
   { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
   { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },
@@ -81,6 +82,7 @@ const ALL_WORKER_NAV = [
   { label: 'Team requests', href: '/dashboard/requests', icon: Inbox, group: 'Operations' },
   { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' },
   { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
+  { label: 'Cancellations', href: '/dashboard/cancellations', icon: Ban, group: 'Operations' },
   { label: 'Ride Dispatch', href: '/dashboard/ride-dispatch', icon: Send, group: 'Operations' },
   { label: 'Dispatch', href: '/dashboard/dispatch', icon: Send, group: 'Operations' },
   { label: 'Tracking', href: '/dashboard/tracking', icon: Search, group: 'Operations' },
@@ -89,11 +91,11 @@ const ALL_WORKER_NAV = [
 
 // Each staff type sees only the pages its job needs, and those match what the API lets it call.
 const STAFF_PAGES: Record<string, string[]> = {
-  OPERATIONS: ['Team requests', 'My performance', 'Account deletions', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
+  OPERATIONS: ['Team requests', 'My performance', 'Account deletions', 'Cancellations', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
   DRIVER_OPERATIONS: ['Team requests', 'My performance', 'Assisted Onboarding', 'Pending Drivers', 'Driver Operations', 'Tracking', 'Active Deliveries'],
   MARKET_OPERATIONS: ['Team requests', 'My performance', 'Orders', 'Merchants', 'Tracking', 'Active Deliveries'],
   MERCHANT_OPERATIONS: ['Team requests', 'My performance', 'Assisted Onboarding', 'Pending Products', 'Orders', 'Merchants', 'Packaging'],
-  CUSTOMER_SUPPORT: ['Team requests', 'My performance', 'Account deletions', 'Support', 'Orders', 'Merchants'],
+  CUSTOMER_SUPPORT: ['Team requests', 'My performance', 'Account deletions', 'Cancellations', 'Support', 'Orders', 'Merchants'],
 };
 const staffNav = (accessRole: string, safety: boolean) => {
   const pages = STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS;
