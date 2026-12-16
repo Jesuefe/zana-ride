@@ -84,20 +84,20 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     const key = `${idx}:${stage}`;
     if (spoken.current === key) return;
     spoken.current = key;
-    const text = stage === 'soon' && step.type !== 'arrive' ? `In ${say(toTurn)}, ${step.instruction}` : step.instruction;
+    const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : `Your destination is ${say(toTurn)} ahead`) : stage === 'soon' ? `In ${say(toTurn)}, ${step.instruction}` : step.instruction;
     try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch { /* voice is a bonus */ }
   }, [toTurn != null ? Math.floor(toTurn / 20) : null, idx, voice]);
 
   if (!target) return null;
   return (
-    <div className="pointer-events-none absolute left-3 right-3 top-3 z-40 flex justify-center">
+    <div className="pointer-events-none absolute left-3 right-20 top-3 z-40 flex justify-center">
       <div className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-zana-primary px-4 py-3 text-white shadow-xl">
         {step ? (
           <>
             <span className="shrink-0"><Icon step={step} /></span>
             <div className="min-w-0 flex-1">
               <p className="text-lg font-black leading-tight">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
-              <p className="truncate text-sm font-semibold opacity-95">{step.instruction}</p>
+              <p className="truncate text-sm font-semibold opacity-95">{step.type === 'arrive' && toTurn != null && toTurn > 40 ? 'Your destination is ahead' : step.instruction}</p>
             </div>
           </>
         ) : (
