@@ -115,6 +115,8 @@ describe('RolesGuard staff access matrix', () => {
       ['PATCH', '/api/v1/admin/merchants/m1/approve', ['MERCHANT_OPERATIONS']],
       ['PATCH', '/api/v1/admin/agents/a1', ['MARKET_OPERATIONS']],
       ['GET', '/api/v1/admin/financial', ['FINANCE']],
+      ['GET', '/api/v1/admin/team-requests/counts', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE']],
+      ['POST', '/api/v1/admin/team-requests/chat/c1', ['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE']],
       ['DELETE', '/api/v1/admin/users/u1', []],
       ['PUT', '/api/v1/admin/support/crm/sla', ['CUSTOMER_SUPPORT']],
     ];

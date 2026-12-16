@@ -66,6 +66,9 @@ export class RolesGuard implements CanActivate {
     const matches = (prefixes: string[]) =>
       prefixes.some(p => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`));
 
+    // Team requests are open to every staff type; the service decides who sees and does what.
+    if (matches(['/admin/team-requests'])) return true;
+
     if (accessRole === 'OPERATIONS') {
       return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads) || dispatchRoutes.some(r => r.test(path)))) ||
         (method === 'POST' && dispatchWrites.some(r => r.test(path))) ||

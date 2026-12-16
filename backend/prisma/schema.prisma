@@ -2138,3 +2138,46 @@ model SupportConfig {
   updatedBy String?
   updatedAt DateTime @updatedAt
 }
+
+// Team requests (additive): support asks another team to look into a case and answers come back to support.
+model SupportRequest {
+  id                String                  @id @default(uuid())
+  chatId            String
+  team              String // OPERATIONS | DRIVER_OPERATIONS | MERCHANT_OPERATIONS | FINANCE | SAFETY
+  status            String                  @default("OPEN") // OPEN | CLAIMED | ANSWERED | CLOSED
+  priority          String                  @default("NORMAL")
+  subject           String
+  details           String
+  linkType          String? // ORDER | DELIVERY | TRIP
+  linkId            String?
+  createdById       String
+  claimedById       String?
+  claimedAt         DateTime?
+  resultType        String?
+  resultNote        String?
+  answeredById      String?
+  answeredAt        DateTime?
+  closedById        String?
+  closedAt          DateTime?
+  dueAt             DateTime
+  overdueNotifiedAt DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  messages          SupportRequestMessage[]
+
+  @@index([team, status, createdAt])
+  @@index([chatId])
+  @@index([createdById, status])
+}
+
+model SupportRequestMessage {
+  id        String         @id @default(uuid())
+  requestId String
+  authorId  String
+  side      String // SUPPORT | TEAM
+  body      String
+  createdAt DateTime       @default(now())
+  request   SupportRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+}
