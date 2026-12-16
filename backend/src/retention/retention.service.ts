@@ -6,7 +6,7 @@ import { DAY, Ev, Product, Risk, Segment, Signals, churnRisk, cohortTable, profi
 
 export type CustomerRow = {
   userId: string; name: string; phone: string; marketingConsent: boolean; signedUpAt: Date; segment: Segment; risk: Risk; riskScore: number; reasons: string[];
-  orders: number; lastAt: Date | null; recencyDays: number | null; usualGapDays: number | null; products: Product[];
+  flags: { bad: boolean; lowCsat: boolean }; orders: number; lastAt: Date | null; recencyDays: number | null; usualGapDays: number | null; products: Product[];
 };
 type Loaded = { rows: CustomerRow[]; eventsBy: Map<string, Ev[]>; users: { id: string; createdAt: Date }[]; at: number };
 
@@ -41,7 +41,7 @@ export class RetentionService {
       const seg = segmentOf(p, u.createdAt, now);
       const sig: Signals = { badExperience14d: bad.has(u.id), lowCsat30d: low.has(u.id) };
       const r = churnRisk(p, seg, sig);
-      return { userId: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Customer', phone: u.phone, marketingConsent: u.marketingConsent, signedUpAt: u.createdAt, segment: seg, risk: r.level, riskScore: r.score, reasons: r.reasons, orders: p.count, lastAt: p.lastAt, recencyDays: p.recencyDays, usualGapDays: p.usualGapDays ? Math.round(p.usualGapDays) : null, products: p.products };
+      return { userId: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Customer', phone: u.phone, marketingConsent: u.marketingConsent, signedUpAt: u.createdAt, segment: seg, risk: r.level, riskScore: r.score, reasons: r.reasons, flags: { bad: sig.badExperience14d, lowCsat: sig.lowCsat30d }, orders: p.count, lastAt: p.lastAt, recencyDays: p.recencyDays, usualGapDays: p.usualGapDays ? Math.round(p.usualGapDays) : null, products: p.products };
     });
     this.cache = { rows, eventsBy, users: users.map(u => ({ id: u.id, createdAt: u.createdAt })), at: Date.now() };
     return this.cache;

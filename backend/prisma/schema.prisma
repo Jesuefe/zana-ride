@@ -2286,3 +2286,36 @@ model RetentionSnapshot {
   countsJson String
   createdAt  DateTime @default(now())
 }
+
+// A lifecycle message to customers (welcome, second order, win-back ...). Some customers are held back on purpose to prove it works.
+model RetentionCampaign {
+  id          String          @id @default(uuid())
+  name        String
+  trigger     String // WELCOME | SECOND_ORDER | HABIT | WINBACK_14 | WINBACK_30 | WINBACK_60 | RECOVERY | SEGMENT
+  segment     String?
+  channel     String // PUSH | SMS
+  title       String
+  body        String
+  promoCode   String?
+  status      String          @default("DRAFT") // DRAFT | ACTIVE | PAUSED
+  controlPct  Int             @default(10)
+  createdById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  sends       RetentionSend[]
+}
+
+model RetentionSend {
+  id         String            @id @default(uuid())
+  campaignId String
+  userId     String
+  variant    String // TEST | CONTROL
+  channel    String
+  status     String // SENT | UNREACHABLE | HELD_BACK
+  createdAt  DateTime          @default(now())
+  campaign   RetentionCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([userId, createdAt])
+  @@index([channel, status, createdAt])
+}
