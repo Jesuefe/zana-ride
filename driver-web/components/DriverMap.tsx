@@ -143,6 +143,8 @@ export default function DriverMap({
           const bounds = new G.LatLngBounds();
           path.forEach(p => bounds.extend(p));
           map.fitBounds(bounds, { top: 60, bottom: 80, left: 30, right: 30 });
+          // A very short route would otherwise zoom in until the map is just one building.
+          G.event.addListenerOnce(map, 'idle', () => { if ((map.getZoom() ?? 0) > 17) map.setZoom(17); });
         }
       }
     );
