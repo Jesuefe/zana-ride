@@ -194,7 +194,7 @@ export class AdminSupportChatsController {
       if (sender === 'staff' && chat.assignedStaffId !== user.sub) await tx.supportMessage.create({ data: { chatId: id, sender: 'system', text: 'ASSIGNED', authorId: user.sub, authorName } });
       await tx.supportChat.update({ where: { id }, data: {
         ...(sender === 'staff' && chat.status === 'completed' ? { status: 'assigned', closedAt: null, resolvedAt: null } : {}),
-        ...(sender === 'staff' ? { assignedStaffId: user.sub, status: 'assigned', lastStaffMessageAt: new Date(), ...(chat.firstResponseAt ? {} : { firstResponseAt: new Date() }) } : {}),
+        ...(sender === 'staff' ? { assignedStaffId: user.sub, status: 'assigned', lastStaffMessageAt: new Date(), ...(chat.firstResponseAt ? {} : { firstResponseById: user.sub, firstResponseAt: new Date() }) } : {}),
       } });
       return tx.supportMessage.create({ data: { chatId: id, sender, text, authorId: user.sub, authorName } });
     });
@@ -262,10 +262,10 @@ export class AdminSupportChatsController {
   }
 
   @Patch(':id/complete')
-  async complete(@Param('id') id: string) {
+  async complete(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true } });
     if (!chat) throw new NotFoundException('Support chat not found');
-    return this.prisma.supportChat.update({ where: { id }, data: { status: 'completed', closedAt: new Date(), resolvedAt: new Date() }, include: chatInclude });
+    return this.prisma.supportChat.update({ where: { id }, data: { status: 'completed', closedAt: new Date(), resolvedAt: new Date(), resolvedById: user.sub }, include: chatInclude });
   }
 }
 
