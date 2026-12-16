@@ -72,6 +72,8 @@ export default function ZanaMap({
   const [etaClock, setEtaClock] = useState('');
   const [following, setFollowing] = useState(true);
   const [ready, setReady] = useState(false);
+  const [diag, setDiag] = useState('starting');
+  const loadedRef = useRef(false);
 
   const setLine = (coords: LatLng[]) => {
     const src = mapRef.current?.getSource('route');
@@ -136,7 +138,16 @@ export default function ZanaMap({
         if (cancelled || !containerRef.current || mapRef.current) return;
         const lib: any = (ml as any).default ?? ml;
         libRef.current = lib;
-        try { lib.addProtocol('pmtiles', new pm.Protocol().tile); } catch { /* already registered */ }
+        const proto = new pm.Protocol();
+        try {
+          lib.addProtocol('pmtiles', async (params: any, abort: any) => {
+            try { return await proto.tile(params, abort); }
+            catch (e: any) { setDiag(`tile error: ${String(e?.message ?? e).slice(0, 90)}`); throw e; }
+          });
+        } catch { /* already registered */ }
+        setDiag('map created');
+        // Never leave a driver with a blank map: if it hasn't loaded in 10 s, hand over to Google.
+        setTimeout(() => { if (!cancelled && !loadedRef.current) { setDiag('timeout, switching to Google'); onUnavailable?.(); } }, 10000);
 
         const init = latestPosRef.current ?? (position ? { ...position, heading: 0 } : { lat: -1.9536, lng: 30.0605, heading: 0 });
         const map = new lib.Map({
@@ -148,7 +159,7 @@ export default function ZanaMap({
           attributionControl: { compact: true },
           maxPitch: 70,
         });
-        map.on('error', (e: any) => { if (!map.loaded() && !cancelled && /pmtiles|Failed to fetch|50\d/.test(String(e?.error?.message))) onUnavailable?.(); });
+        map.on('error', (e: any) => { setDiag(`error: ${String(e?.error?.message ?? e?.message ?? e).slice(0, 90)}`); if (!map.loaded() && !cancelled && /pmtiles|Failed to fetch|50\d/.test(String(e?.error?.message))) onUnavailable?.(); });
         map.on('dragstart', (e: any) => {
           if (!e.originalEvent) return;
           followingRef.current = false;
@@ -159,6 +170,7 @@ export default function ZanaMap({
           map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0B3D91', 'line-width': navigationMode ? 13 : 9 } });
           map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
           mapRef.current = map;
+          loadedRef.current = true; setDiag('loaded');
           if (latestPosRef.current) { updateMarker(latestPosRef.current); updateCamera(latestPosRef.current); }
           setReady(true);
         });
@@ -228,6 +240,8 @@ export default function ZanaMap({
   return (
     <div style={{ position: 'relative', width: '100%', height }}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+
+      <div style={{ position: 'absolute', top: 4, left: 4, zIndex: 10, fontSize: 9, color: '#6B7280', background: 'rgba(255,255,255,0.85)', borderRadius: 6, padding: '1px 5px', maxWidth: '70%' }}>{diag}</div>
 
       {!following && (
         <button onClick={recenter} style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 10, background: 'white', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', fontSize: 13, fontWeight: 700, color: '#00A082', display: 'flex', alignItems: 'center', gap: 6 }}>
