@@ -35,7 +35,7 @@ describe('cohorts', () => {
     const users = [{ id: 'a', createdAt: ago(60) }, { id: 'b', createdAt: ago(60) }];
     const by = new Map<string, Ev[]>([['a', [{ at: new Date(+ago(60) + 8 * DAY), product: 'RIDE' }]], ['b', []]]);
     const t = cohortTable(users, by, weekOf, now);
-    expect(t[0].size).toBe(2); expect(t[0].w1).toBe(50); expect(t[0].w2).toBe(0);
+    expect(t[0].size).toBe(2); expect((t[0] as any).w1).toBe(50); expect((t[0] as any).w2).toBe(0);
     const fresh = cohortTable([{ id: 'c', createdAt: ago(3) }], new Map(), weekOf, now);
     for (const w of COHORT_WEEKS) expect((fresh[0] as any)[`w${w}`]).toBeNull();
   });
