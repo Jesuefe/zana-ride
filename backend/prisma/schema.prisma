@@ -343,6 +343,18 @@ model Trip {
   arrivedAt          DateTime?
   startedAt          DateTime?
   completedAt        DateTime?
+  // One optional mid-trip stop. Status: REQUESTED, ACCEPTED, ARRIVED, DONE,
+  // DECLINED, CANCELLED, SKIPPED. The extra fare is added to estimatedFare only
+  // when the driver accepts.
+  stopAddress        String?
+  stopLat            Float?
+  stopLng            Float?
+  stopStatus         String?
+  stopExtraFare      Int           @default(0)
+  stopRequestedAt    DateTime?
+  stopArrivedAt      DateTime?
+  stopDepartedAt     DateTime?
+  stopWaitFee        Int           @default(0)
   calls              Call[]
   messages           ChatMessage[]
   ratings            Rating[]

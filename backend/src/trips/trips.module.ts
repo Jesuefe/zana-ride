@@ -6,6 +6,7 @@ import { AdminRideDispatchController } from './ride-dispatch-admin.controller';
 import { RideDispatchAdminService } from './ride-dispatch-admin.service';
 import { TripSafetyService } from './trip-safety.service';
 import { TripsService } from './trips.service';
+import { TripStopService } from './trip-stop.service';
 import { RatingsService } from './ratings.service';
 import { CommissionDebtService } from './commission-debt.service';
 import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
@@ -36,7 +37,7 @@ import { BusinessModule } from '../business/business.module';
     TripShareController,
     AdminRideDispatchController,
   ],
-  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, EversendPaymentAdapter, EversendService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService, TripSafetyService, RideDispatchAdminService],
-  exports: [TripsService, PointsService, FareService, SurgeService, CommissionDebtService, TripSafetyService],
+  providers: [PromoCodesService, TripsService, RatingsService, CommissionDebtService, EversendPaymentAdapter, EversendService, PointsService, ScheduledRideService, CancellationService, FareService, SurgeService, TripSafetyService, RideDispatchAdminService, TripStopService],
+  exports: [TripStopService, TripsService, PointsService, FareService, SurgeService, CommissionDebtService, TripSafetyService],
 })
 export class TripsModule {}

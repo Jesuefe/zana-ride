@@ -10,6 +10,7 @@ import { RatingsService } from './ratings.service';
 import { FareService } from './fare.service';
 import { SurgeService } from './surge.service';
 import { TripSafetyService } from './trip-safety.service';
+import { TripStopService } from './trip-stop.service';
 import { Delete } from '@nestjs/common';
 import { PromoCodesService } from '../promotions/promo-codes.service';
 import { DriversService } from '../drivers/drivers.service';
@@ -23,6 +24,7 @@ export class TripsController {
     private driversService: DriversService,
     private promoCodes: PromoCodesService,
     private safety: TripSafetyService,
+    private stops: TripStopService,
   ) {}
 
   // Pickup PIN to read to the driver + live share link for this ride.
@@ -112,6 +114,25 @@ export class TripsController {
     return trip;
   }
 
+  @Post(':id/stop/quote')
+  quoteStop(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { lat: number; lng: number; address?: string }) {
+    return this.stops.quote(id, user.sub, { lat: Number(body.lat), lng: Number(body.lng), address: body.address });
+  }
+
+  @Post(':id/stop')
+  requestStop(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: { lat: number; lng: number; address?: string; expectedExtra?: number },
+  ) {
+    return this.stops.request(id, user.sub, { lat: Number(body.lat), lng: Number(body.lng), address: body.address, expectedExtra: body.expectedExtra });
+  }
+
+  @Delete(':id/stop')
+  cancelStop(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.stops.cancelRequest(id, user.sub);
+  }
+
   @Post(':id/cancel')
   cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.tripsService.cancel(id, 'CUSTOMER', user.sub);
@@ -135,7 +156,32 @@ export class DriverTripsController {
     private tripsService: TripsService,
     private driversService: DriversService,
     private safety: TripSafetyService,
+    private stops: TripStopService,
   ) {}
+
+  @Post(':id/stop/accept')
+  async acceptStop(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    const driver = await this.driversService.findByUserId(user.sub);
+    return this.stops.accept(id, driver.id);
+  }
+
+  @Post(':id/stop/decline')
+  async declineStop(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    const driver = await this.driversService.findByUserId(user.sub);
+    return this.stops.decline(id, driver.id);
+  }
+
+  @Post(':id/stop/arrive')
+  async arriveStop(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    const driver = await this.driversService.findByUserId(user.sub);
+    return this.stops.arrive(id, driver.id);
+  }
+
+  @Post(':id/stop/depart')
+  async departStop(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    const driver = await this.driversService.findByUserId(user.sub);
+    return this.stops.depart(id, driver.id);
+  }
 
   @Get('searching')
   async searching(@CurrentUser() user: JwtPayload) {

@@ -35,6 +35,14 @@ export type ApiTrip = {
   destinationLng: number;
   requestedAt: string;
   arrivedAt?: string | null;
+  stopAddress?: string | null;
+  stopLat?: number | null;
+  stopLng?: number | null;
+  // REQUESTED, ACCEPTED, ARRIVED, DONE, DECLINED, CANCELLED, SKIPPED
+  stopStatus?: string | null;
+  stopExtraFare?: number;
+  stopArrivedAt?: string | null;
+  stopWaitFee?: number;
   startedAt?: string | null;
   completedAt?: string | null;
   serverNow?: string;
@@ -236,4 +244,18 @@ export async function resolveUnavailableItem(
     action,
     replacementProductId,
   });
+}
+
+export type StopQuote = { extraFare: number; newFare: number; detourKm: number; freeMinutes: number; perMinute: number };
+
+export function quoteStop(tripId: string, stop: { lat: number; lng: number; address?: string }) {
+  return api.post<StopQuote>(`/rides/${tripId}/stop/quote`, stop);
+}
+
+export function requestStop(tripId: string, stop: { lat: number; lng: number; address?: string; expectedExtra: number }) {
+  return api.post<StopQuote & { status: string }>(`/rides/${tripId}/stop`, stop);
+}
+
+export function cancelStopRequest(tripId: string) {
+  return api.delete<{ ok: boolean }>(`/rides/${tripId}/stop`);
 }

@@ -9,7 +9,7 @@ import { io, Socket } from 'socket.io-client';
 import { api, getToken } from '../../lib/api/client';
 import RatingModal from '../../components/RatingModal';
 import { getStoredLang, dt, tt } from '../../lib/lang';
-import { fetchMyActiveTrip, arriveAtPickup, startTrip, completeTrip, updateDriverLocation, declineTrip, logRecoveryEvent, DriverTrip } from '../../lib/api/driver';
+import { fetchMyActiveTrip, arriveAtPickup, answerStop, startTrip, completeTrip, updateDriverLocation, declineTrip, logRecoveryEvent, DriverTrip } from '../../lib/api/driver';
 import { getCurrentPosition, watchPosition, Coords } from '../../lib/location';
 import DriverMap from '../../components/DriverMap';
 import { Browser } from '@capacitor/browser';
@@ -234,6 +234,10 @@ function TripContent() {
           if (String(e?.message).includes('PIN_REQUIRED')) { setPin(''); setPinError(''); setPinOpen(true); }
           else throw e;
         }
+      } else if (trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ACCEPTED') {
+        setTrip(await answerStop(trip.id, 'arrive'));
+      } else if (trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ARRIVED') {
+        setTrip(await answerStop(trip.id, 'depart'));
       } else if (trip.status === 'RIDE_IN_PROGRESS') {
         await completeTrip(trip.id);
         const pm = (trip as any).paymentMethod ?? 'CASH';
@@ -328,17 +332,24 @@ function TripContent() {
       ? dt("I've Arrived", lang)
       : trip.status === 'DRIVER_ARRIVED'
         ? dt('Start Trip', lang)
-        : dt('Complete Trip', lang);
+        : trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ACCEPTED'
+          ? "I've arrived at the stop"
+          : trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ARRIVED'
+            ? 'Continue to destination'
+            : dt('Complete Trip', lang);
 
   // Navigate toward pickup until trip starts, then toward destination.
   // Keep showing the pickup during DRIVER_ARRIVED so the map stays active.
-  const navigationTarget =
-    trip.status === 'RIDE_IN_PROGRESS'
+  const headingToStop = trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ACCEPTED' && trip.stopLat != null && trip.stopLng != null;
+  const navigationTarget = headingToStop
+    ? { lat: trip.stopLat as number, lng: trip.stopLng as number }
+    : trip.status === 'RIDE_IN_PROGRESS'
       ? { lat: trip.destinationLat, lng: trip.destinationLng }
       : { lat: trip.pickupLat, lng: trip.pickupLng };
 
-  const targetLabel =
-    trip.status === 'RIDE_IN_PROGRESS' ? trip.destinationAddress : trip.pickupAddress;
+  const targetLabel = headingToStop
+    ? `${trip.stopAddress ?? 'Stop'} (stop)`
+    : trip.status === 'RIDE_IN_PROGRESS' ? trip.destinationAddress : trip.pickupAddress;
 
   return (
     // Fixed full-viewport shell so the map genuinely fills the screen,
@@ -507,6 +518,26 @@ function TripContent() {
               <div className="flex items-center justify-between bg-zana-primary-light rounded-lg px-3 py-2">
                 <span className="text-[11px] text-zana-muted">{dt('Fare', lang)}</span>
                 <span className="text-sm font-bold text-gray-900">{trip.estimatedFare.toLocaleString()} RWF</span>
+              </div>
+            </div>
+          )}
+
+          {trip.stopStatus === 'REQUESTED' && (
+            <div className="mt-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200">
+              <p className="text-sm font-bold text-gray-900">Rider wants to add a stop</p>
+              <p className="mt-0.5 text-sm text-gray-700">{trip.stopAddress}</p>
+              <p className="mt-0.5 text-xs text-gray-600">Adds +{(trip.stopExtraFare ?? 0).toLocaleString()} RWF to the fare. 5 free waiting minutes at the stop, then it is billed.</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  disabled={acting}
+                  onClick={async () => { setActing(true); try { setTrip(await answerStop(trip.id, 'decline')); } finally { setActing(false); } }}
+                  className="flex-1 rounded-xl bg-white py-2.5 text-sm font-semibold text-gray-800 ring-1 ring-gray-200"
+                >Decline</button>
+                <button
+                  disabled={acting}
+                  onClick={async () => { setActing(true); try { setTrip(await answerStop(trip.id, 'accept')); } finally { setActing(false); } }}
+                  className="flex-1 rounded-xl bg-zana-primary py-2.5 text-sm font-semibold text-white"
+                >Accept</button>
               </div>
             </div>
           )}

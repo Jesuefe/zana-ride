@@ -1,0 +1,10 @@
+-- Optional mid-trip stop (additive)
+ALTER TABLE "Trip" ADD COLUMN "stopAddress" TEXT,
+ADD COLUMN "stopLat" DOUBLE PRECISION,
+ADD COLUMN "stopLng" DOUBLE PRECISION,
+ADD COLUMN "stopStatus" TEXT,
+ADD COLUMN "stopExtraFare" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "stopRequestedAt" TIMESTAMP(3),
+ADD COLUMN "stopArrivedAt" TIMESTAMP(3),
+ADD COLUMN "stopDepartedAt" TIMESTAMP(3),
+ADD COLUMN "stopWaitFee" INTEGER NOT NULL DEFAULT 0;

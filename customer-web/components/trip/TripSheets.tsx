@@ -1,7 +1,9 @@
 'use client';
 
-import { ReactNode } from 'react';
-import { CalendarClock, Heart, MessageCircle, PhoneCall, X } from 'lucide-react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { CalendarClock, Heart, Loader2, MapPin, MessageCircle, PhoneCall, Plus, Search, X } from 'lucide-react';
+import { ApiTrip, StopQuote, cancelStopRequest, quoteStop, requestStop } from '../../lib/api/trips';
+import { PlaceSuggestion, getPlaceCoordinates, searchPlaces } from '../../lib/places-api';
 import { useLang } from '../../lib/LangContext';
 
 // "1 hour 5 mins" / "13 mins" (Google's duration text) -> minutes.
@@ -85,8 +87,57 @@ export function WaitingBanner({ seconds, freeSeconds, onOpen }: { seconds: numbe
 const METHOD: Record<string, string> = { CASH: 'Cash', WALLET: 'Zana wallet', MOMO: 'Mobile money', MOBILE_MONEY: 'Mobile money', CARD: 'Card' };
 const CATEGORY: Record<string, string> = { BIKE: 'Moto', ECONOMY: 'Economy', COMFORT: 'Comfort' };
 
-export function RouteAndPaymentCards({ pickup, destination, method, category, fare }: { pickup: string; destination: string; method?: string; category?: string; fare: number }) {
+const STOP_OPEN = ['REQUESTED', 'ACCEPTED', 'ARRIVED'];
+export const canAddStop = (trip: Pick<ApiTrip, 'status' | 'stopStatus'>) =>
+  ['DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER_ARRIVED', 'RIDE_IN_PROGRESS'].includes(trip.status) &&
+  !(trip.stopStatus && (STOP_OPEN.includes(trip.stopStatus) || trip.stopStatus === 'DONE'));
+
+function StopRow({ trip, freeMinutes, onChanged }: { trip: ApiTrip; freeMinutes: number; onChanged: () => void }) {
   const { t } = useLang();
+  const [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (trip.stopStatus !== 'ARRIVED') return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [trip.stopStatus]);
+
+  const st = trip.stopStatus;
+  if (!st || st === 'CANCELLED' || st === 'SKIPPED') return null;
+  let note = '';
+  if (st === 'REQUESTED') note = t('Waiting for your driver to accept');
+  else if (st === 'ACCEPTED') note = `${t('Stop added')} · +${(trip.stopExtraFare ?? 0).toLocaleString()} RWF`;
+  else if (st === 'DECLINED') note = t('Your driver could not add this stop');
+  else if (st === 'DONE') note = (trip.stopWaitFee ?? 0) > 0 ? `${t('Waiting at stop')}: +${(trip.stopWaitFee ?? 0).toLocaleString()} RWF` : t('Stop completed');
+  else if (st === 'ARRIVED') {
+    const elapsed = trip.stopArrivedAt ? Math.max(0, Math.floor((now - new Date(trip.stopArrivedAt).getTime()) / 1000)) : 0;
+    const free = freeMinutes * 60;
+    const fmt = (x: number) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
+    note = elapsed < free ? `${t('Free waiting time')}: ${fmt(free - elapsed)}` : `${t('Paid waiting')}: ${fmt(elapsed - free)}`;
+  }
+  return (
+    <div>
+      <p className="text-sm font-semibold leading-snug text-gray-900">{trip.stopAddress}</p>
+      <p className={`mt-0.5 text-xs font-semibold ${st === 'DECLINED' ? 'text-red-600' : 'text-zana-primary'}`}>{note}</p>
+      {st === 'REQUESTED' && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => { setBusy(true); try { await cancelStopRequest(trip.id); onChanged(); } finally { setBusy(false); } }}
+          className="mt-1 text-xs font-bold text-gray-600 underline"
+        >
+          {t('Cancel stop request')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function RouteAndPaymentCards({ trip, onAddStop, onChanged, freeStopMinutes = 5 }: { trip: ApiTrip; onAddStop: () => void; onChanged: () => void; freeStopMinutes?: number }) {
+  const { t } = useLang();
+  const method = (trip as any).paymentMethod as string | undefined;
+  const fare = (trip as any).customerPayableFare ?? trip.estimatedFare;
+  const showStopRow = !!trip.stopStatus && !['CANCELLED', 'SKIPPED'].includes(trip.stopStatus);
   return (
     <>
       <section className="mt-3 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">
@@ -95,23 +146,128 @@ export function RouteAndPaymentCards({ pickup, destination, method, category, fa
           <div className="flex flex-col items-center py-1" aria-hidden>
             <span className="h-4 w-4 rounded-full border-4 border-zana-primary bg-white" />
             <span className="my-1 w-0.5 flex-1 bg-zana-primary/40" />
+            {showStopRow && (<><span className="h-3 w-3 rounded-sm bg-zana-primary" /><span className="my-1 w-0.5 flex-1 bg-zana-primary/40" /></>)}
             <span className="h-4 w-4 rounded-full bg-gray-900" />
           </div>
           <div className="flex-1 space-y-5">
-            <p className="text-sm font-semibold leading-snug text-gray-900">{pickup}</p>
-            <p className="text-sm font-semibold leading-snug text-gray-900">{destination}</p>
+            <p className="text-sm font-semibold leading-snug text-gray-900">{trip.pickupAddress}</p>
+            {showStopRow && <StopRow trip={trip} freeMinutes={freeStopMinutes} onChanged={onChanged} />}
+            <p className="text-sm font-semibold leading-snug text-gray-900">{trip.destinationAddress}</p>
           </div>
         </div>
+        {canAddStop(trip) && (
+          <button type="button" onClick={onAddStop} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gray-100 px-4 py-3 text-sm font-bold text-gray-900 active:scale-[0.98]">
+            <Plus size={16} /> {t('Add stop')}
+          </button>
+        )}
       </section>
       <section className="mt-3 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">
         <h3 className="text-xl font-black text-gray-900">{t('Payment method')}</h3>
-        {category && <p className="mt-2 text-sm text-gray-500">{t('Category')}: {t(CATEGORY[category] ?? category)}</p>}
+        <p className="mt-2 text-sm text-gray-500">{t('Category')}: {t(CATEGORY[trip.serviceType] ?? trip.serviceType)}</p>
         <div className="mt-3 flex items-center justify-between">
           <span className="text-base font-semibold text-gray-900">{t(METHOD[(method ?? 'CASH').toUpperCase()] ?? 'Cash')}</span>
           <span className="text-lg font-black text-gray-900">{fare.toLocaleString()} RWF</span>
         </div>
       </section>
     </>
+  );
+}
+
+// Search for the stop, see the extra price, then send it to the driver.
+export function AddStopSheet({ trip, onClose, onRequested }: { trip: ApiTrip; onClose: () => void; onRequested: () => void }) {
+  const { t } = useLang();
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<PlaceSuggestion[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [picked, setPicked] = useState<{ lat: number; lng: number; address: string } | null>(null);
+  const [quote, setQuote] = useState<StopQuote | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (picked) return;
+    if (debounce.current) clearTimeout(debounce.current);
+    const q = query.trim();
+    if (q.length < 2) { setResults([]); setSearching(false); return; }
+    setSearching(true);
+    debounce.current = setTimeout(async () => {
+      try { setResults(await searchPlaces(q, { lat: trip.pickupLat, lng: trip.pickupLng })); } catch { setResults([]); } finally { setSearching(false); }
+    }, 300);
+    return () => { if (debounce.current) clearTimeout(debounce.current); };
+  }, [query, picked, trip.pickupLat, trip.pickupLng]);
+
+  const choose = async (s: PlaceSuggestion) => {
+    setError(''); setBusy(true);
+    try {
+      const p = await getPlaceCoordinates(s.placeId);
+      if (!p) { setError(t("Couldn't load that location. Try another result.")); return; }
+      const stop = { lat: p.lat, lng: p.lng, address: p.address || s.primaryText };
+      setPicked(stop);
+      setQuote(await quoteStop(trip.id, stop));
+    } catch (e: any) {
+      setPicked(null); setQuote(null);
+      setError(e?.message || t('Could not price this stop. Try again.'));
+    } finally { setBusy(false); }
+  };
+
+  const send = async () => {
+    if (!picked || !quote) return;
+    setBusy(true); setError('');
+    try {
+      await requestStop(trip.id, { ...picked, expectedExtra: quote.extraFare });
+      onRequested(); onClose();
+    } catch (e: any) {
+      // The price moved while the rider was deciding: show the new one and let them confirm again.
+      if (/price for this stop changed/i.test(String(e?.message))) {
+        try { setQuote(await quoteStop(trip.id, picked)); } catch { /* keep the old figure; the error below tells them */ }
+        setError(t('The price changed. Please check it and confirm again.'));
+      } else setError(e?.message || t('Could not send your stop. Try again.'));
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Sheet title={t('Add a stop')} onClose={onClose}>
+      {!picked ? (
+        <>
+          <div className="flex items-center gap-2 rounded-2xl bg-gray-100 px-4 py-3">
+            <Search size={16} className="text-gray-500" />
+            <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Search a place')} className="flex-1 bg-transparent text-base outline-none" aria-label={t('Search a place')} />
+            {(searching || busy) && <Loader2 size={16} className="animate-spin text-zana-primary" />}
+          </div>
+          <ul className="mt-2 max-h-64 overflow-y-auto">
+            {results.map(r => (
+              <li key={r.placeId}>
+                <button type="button" onClick={() => choose(r)} className="flex w-full items-start gap-3 rounded-xl p-3 text-left active:bg-gray-50">
+                  <MapPin size={18} className="mt-0.5 shrink-0 text-gray-500" />
+                  <span><span className="block text-sm font-semibold text-gray-900">{r.primaryText}</span><span className="block text-xs text-gray-500">{r.secondaryText}</span></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <p className="text-sm font-semibold text-gray-900">{picked.address}</p>
+          {quote ? (
+            <div className="mt-3 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700">
+              <div className="flex justify-between"><span>{t('Extra fare for this stop')}</span><b className="text-gray-900">+{quote.extraFare.toLocaleString()} RWF</b></div>
+              <div className="mt-1 flex justify-between"><span>{t('New total fare')}</span><b className="text-gray-900">{quote.newFare.toLocaleString()} RWF</b></div>
+              <p className="mt-3 text-xs text-gray-500">
+                {quote.freeMinutes} {t('minutes of waiting at the stop are free. After that,')} {quote.perMinute.toLocaleString()} RWF {t('per minute is added.')} {t('Your driver must accept the stop first.')}
+              </p>
+            </div>
+          ) : null}
+          <div className="mt-4 flex gap-3">
+            <button type="button" onClick={() => { setPicked(null); setQuote(null); setError(''); }} className="flex-1 rounded-full bg-gray-100 py-3.5 text-base font-bold text-gray-900">{t('Change')}</button>
+            <button type="button" disabled={busy || !quote} onClick={send} className="flex-1 rounded-full bg-zana-primary py-3.5 text-base font-bold text-white disabled:opacity-50">
+              {busy ? <Loader2 size={18} className="mx-auto animate-spin" /> : t('Send to driver')}
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p className="mt-3 text-sm font-semibold text-red-600">{error}</p>}
+    </Sheet>
   );
 }
 
