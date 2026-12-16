@@ -140,6 +140,27 @@ export class FareService implements OnModuleInit {
     return Math.round(chargeableMinutes * rates.waitingPerMinute);
   }
 
+  /** Free minutes at a rider-requested stop. */
+  get stopFreeMinutes() {
+    const n = Number(process.env.ZANA_STOP_FREE_MINUTES ?? 5);
+    return Number.isFinite(n) && n >= 0 ? n : 5;
+  }
+
+  /** Waiting charge at a mid-trip stop: free minutes, then the normal per-minute waiting rate. */
+  calculateStopWaitFee(
+    serviceType: ServiceType,
+    arrivedAt: Date | null | undefined,
+    endedAt: Date | null | undefined = new Date(),
+  ) {
+    if (!arrivedAt) return 0;
+    const startMs = new Date(arrivedAt).getTime();
+    const endMs = new Date(endedAt ?? new Date()).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return 0;
+    const minutes = Math.ceil((endMs - startMs) / 60000);
+    const chargeable = Math.max(0, minutes - this.stopFreeMinutes);
+    return Math.round(chargeable * this.getRates(serviceType).waitingPerMinute);
+  }
+
   async findAll() {
     return this.prisma.fareConfig.findMany({ orderBy: { serviceType: 'asc' } });
   }

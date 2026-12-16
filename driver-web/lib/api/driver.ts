@@ -23,6 +23,13 @@ export type DriverTrip = {
   destinationAddress: string;
   destinationLat: number;
   destinationLng: number;
+  stopAddress?: string | null;
+  stopLat?: number | null;
+  stopLng?: number | null;
+  // REQUESTED, ACCEPTED, ARRIVED, DONE, DECLINED, CANCELLED, SKIPPED
+  stopStatus?: string | null;
+  stopExtraFare?: number;
+  stopArrivedAt?: string | null;
   customer: { firstName: string | null; lastName: string | null; phone: string; role?: string };
 };
 
@@ -202,4 +209,8 @@ export async function fetchPendingDeliveries(lat: number, lng: number) {
 
 export async function acceptDelivery(id: string) {
   return api.post(`/driver/deliveries/${id}/accept`);
+}
+
+export async function answerStop(tripId: string, action: 'accept' | 'decline' | 'arrive' | 'depart') {
+  return api.post<DriverTrip>(`/driver/rides/${tripId}/stop/${action}`);
 }

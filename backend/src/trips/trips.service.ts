@@ -7,6 +7,7 @@ import { CommissionDebtService } from './commission-debt.service';
 import { PointsService } from './points.service';
 import { CancellationService } from './cancellation.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
+import { TripStopService } from './trip-stop.service';
 import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
 import { DriversService } from '../drivers/drivers.service';
 import { ServiceType, TripStatus, DriverOnlineStatus } from '@prisma/client';
@@ -42,6 +43,7 @@ export class TripsService {
     private redis: RedisService,
     private receipts: ReceiptsService,
     private business: BusinessService,
+    private tripStops: TripStopService,
   ) {}
 
   private async roadRoute(pickup: LatLng, destination: LatLng) {
@@ -709,8 +711,16 @@ export class TripsService {
         trip.arrivedAt,
         trip.startedAt,
       );
-      data.finalFare = trip.estimatedFare + waitingFee;
-      data.customerPayableFare = Math.max(0, trip.estimatedFare + waitingFee - ((trip as any).promoDiscount ?? 0));
+      // An accepted stop adds its detour fare to estimatedFare when accepted.
+      // Waiting at the stop (after the free minutes) is added here; a stop
+      // that was accepted but never reached is taken back off.
+      const stop = this.tripStops.settleAtCompletion(trip as any);
+      const baseFare = trip.estimatedFare - stop.refund;
+      const total = baseFare + waitingFee + stop.stopWaitFee;
+      data.finalFare = total;
+      data.customerPayableFare = Math.max(0, total - ((trip as any).promoDiscount ?? 0));
+      if (stop.newStatus) data.stopStatus = stop.newStatus;
+      if (stop.stopWaitFee !== (trip as any).stopWaitFee) data.stopWaitFee = stop.stopWaitFee;
     }
 
     // Atomic guard against the same transition being applied twice — a

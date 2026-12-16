@@ -56,8 +56,10 @@ export default function Terms() {
       <h2>3. Rides</h2>
       <p>
         The fare shown before you book is what you will be charged for that journey, based on the
-        distance between the points you selected. A waiting charge applies after the free
-        waiting time shown in the app has ended. At busy times a surge may apply. Any surge is shown before you confirm
+        distance between the points you selected. You can ask your driver to add one stop to
+        a ride. The extra fare is shown before you send the request and applies only if the driver accepts. You get 5 free
+        minutes at the stop; after that a waiting charge applies. A waiting charge also applies after the free waiting
+        time at pickup shown in the app has ended. At busy times a surge may apply. Any surge is shown before you confirm
         and does not exceed 1.5 times the normal fare.
       </p>
       <p>

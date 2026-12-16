@@ -18,7 +18,7 @@ import { useLang } from '../../lib/LangContext';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
 import TripSafety from '../../components/TripSafety';
-import { AirportReturnCard, ContactDriverSheet, InviteFriendButton, RouteAndPaymentCards, WaitingBanner, WaitingInfoSheet, dropoffClock, isAirport } from '../../components/trip/TripSheets';
+import { AddStopSheet, AirportReturnCard, ContactDriverSheet, InviteFriendButton, RouteAndPaymentCards, WaitingBanner, WaitingInfoSheet, dropoffClock, isAirport } from '../../components/trip/TripSheets';
 import { useDocLock } from '../../lib/useDocLock';
 
 const STATUS_COPY: Record<string, string> = {
@@ -110,6 +110,7 @@ function DriverCard({ trip, seatLabel, onChat, onCall, hasUnreadMessage }: { tri
 }
 
 function TrackingContent() {
+  const [refreshTick, setRefreshTick] = useState(0);
   const router = useRouter();
   const { t } = useLang();
   const params = useSearchParams();
@@ -144,6 +145,7 @@ function TrackingContent() {
   const [driverEta, setDriverEta] = useState<{ durationText: string; distanceText: string } | null>(null);
   const [waitingSeconds, setWaitingSeconds] = useState(0);
   const [showContact, setShowContact] = useState(false);
+  const [showAddStop, setShowAddStop] = useState(false);
   const [showWaitInfo, setShowWaitInfo] = useState(false);
   const [airportDismissed, setAirportDismissed] = useState(false);
   const [searchSeconds, setSearchSeconds] = useState(0);
@@ -203,7 +205,7 @@ function TrackingContent() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [tripId, groupId]);
+  }, [tripId, groupId, refreshTick]);
 
   const isGroup = Boolean(groupId);
   // For a group, show the "primary" status as whichever moto is furthest
@@ -641,13 +643,7 @@ function TrackingContent() {
 
         {!isGroup && primaryTrip && rideIsActive && (
           <>
-            <RouteAndPaymentCards
-              pickup={primaryTrip.pickupAddress}
-              destination={primaryTrip.destinationAddress}
-              method={(primaryTrip as any).paymentMethod}
-              category={primaryTrip.serviceType}
-              fare={(primaryTrip as any).customerPayableFare ?? primaryTrip.estimatedFare}
-            />
+            <RouteAndPaymentCards trip={primaryTrip} onAddStop={() => setShowAddStop(true)} onChanged={() => setRefreshTick(n => n + 1)} />
             {isAirport(primaryTrip.destinationAddress) && !airportDismissed && (
               <AirportReturnCard onSchedule={() => router.push('/schedule')} onDismiss={() => setAirportDismissed(true)} />
             )}
@@ -716,6 +712,7 @@ function TrackingContent() {
         </div>
       )}
 
+      {showAddStop && primaryTrip && <AddStopSheet trip={primaryTrip} onClose={() => setShowAddStop(false)} onRequested={() => setRefreshTick(n => n + 1)} />}
       {showContact && <ContactDriverSheet onClose={() => setShowContact(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={startCall} />}
       {showWaitInfo && <WaitingInfoSheet onClose={() => setShowWaitInfo(false)} freeMinutes={primaryTrip?.waitingPolicy?.freeWaitingMinutes ?? 10} perMinute={primaryTrip?.waitingPolicy?.waitingPerMinute ?? 100} />}
 
