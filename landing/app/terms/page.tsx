@@ -56,8 +56,8 @@ export default function Terms() {
       <h2>3. Rides</h2>
       <p>
         The fare shown before you book is what you will be charged for that journey, based on the
-        distance between the points you selected. If you change the destination during the trip, the
-        fare changes to match. At busy times a surge may apply. Any surge is shown before you confirm
+        distance between the points you selected. A waiting charge applies after the free
+        waiting time shown in the app has ended. At busy times a surge may apply. Any surge is shown before you confirm
         and does not exceed 1.5 times the normal fare.
       </p>
       <p>

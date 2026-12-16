@@ -18,6 +18,7 @@ import { useLang } from '../../lib/LangContext';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
 import TripSafety from '../../components/TripSafety';
+import { AirportReturnCard, ContactDriverSheet, InviteFriendButton, RouteAndPaymentCards, WaitingBanner, WaitingInfoSheet, dropoffClock, isAirport } from '../../components/trip/TripSheets';
 import { useDocLock } from '../../lib/useDocLock';
 
 const STATUS_COPY: Record<string, string> = {
@@ -142,6 +143,9 @@ function TrackingContent() {
   const [routeDeviation, setRouteDeviation] = useState<{ offRoute: boolean; distanceMeters: number } | null>(null);
   const [driverEta, setDriverEta] = useState<{ durationText: string; distanceText: string } | null>(null);
   const [waitingSeconds, setWaitingSeconds] = useState(0);
+  const [showContact, setShowContact] = useState(false);
+  const [showWaitInfo, setShowWaitInfo] = useState(false);
+  const [airportDismissed, setAirportDismissed] = useState(false);
   const [searchSeconds, setSearchSeconds] = useState(0);
   const [searchSoundOn, setSearchSoundOn] = useState(false);
   const searchSoundRef = useRef<HTMLAudioElement | null>(null);
@@ -430,6 +434,20 @@ function TrackingContent() {
     }
   }, [status, allCompleted, receiptShown, primaryTrip?.id]);
 
+  // Starts an in-app voice call with the driver (the number is never shown).
+  const startCall = async () => {
+    haptic('tap');
+    const tripId = primaryTrip?.id;
+    if (!tripId) return;
+    try {
+      const res = await api.post<{callId:string;roomName:string;wsUrl:string;token:string}>('/calls', { rideId: tripId });
+      setCallData({ callId: res.callId, roomName: res.roomName, wsUrl: res.wsUrl, token: res.token });
+      setShowCall(true);
+    } catch (e: any) {
+      console.error('[CALL] Failed to start call:', e?.message);
+    }
+  };
+
   return (
     <div className={status === 'SEARCHING_DRIVER' ? 'zana-tracking-page' : 'zana-page-enter zana-tracking-page'}>
       <TripCompleteBurst show={status === 'RIDE_COMPLETED' || allCompleted} title={t('Trip completed')} />
@@ -584,7 +602,7 @@ function TrackingContent() {
         {rideIsActive && routeInfo && !driverEta && (
           <div className="flex items-center gap-2 mt-2">
             <span className="text-lg font-bold text-zana-primary">{routeInfo.durationText}</span>
-            <span className="text-xs text-zana-muted">· {routeInfo.distanceText} {t('remaining')}</span>
+            <span className="text-xs text-zana-muted">· {routeInfo.distanceText} {t('remaining')}{rideInProgress && dropoffClock(routeInfo.durationText) ? ` · ${t('Drop-off at')} ${dropoffClock(routeInfo.durationText)}` : ''}</span>
           </div>
         )}
         {rideIsActive && !routeInfo && primaryTrip?.driver && (
@@ -594,34 +612,13 @@ function TrackingContent() {
           <p className="text-xs text-zana-muted mt-1">{t('Shake your phone anytime to report a safety concern.')}</p>
         )}
 
-        {status === 'DRIVER_ARRIVED' && primaryTrip?.arrivedAt && (() => {
-          const freeSeconds = Math.max(0, (primaryTrip.waitingPolicy?.freeWaitingMinutes ?? 10) * 60);
-          const paidSeconds = Math.max(0, waitingSeconds - freeSeconds);
-          const paidMinutes = Math.ceil(paidSeconds / 60);
-          return (
-            <div className="zana-glass-info zm-arrive-banner mt-3 rounded-2xl border border-zana-primary/20 bg-zana-primary-light p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-zana-muted">{t('Waiting time')}</p>
-                  <p className="text-3xl font-black text-zana-primary tabular-nums">{formatElapsed(waitingSeconds)}</p>
-                </div>
-                <div className="text-right">
-                  {waitingSeconds < freeSeconds ? (
-                    <>
-                      <p className="text-xs font-semibold text-zana-primary">{t('Free waiting')}</p>
-                      <p className="text-sm font-bold text-gray-900">{formatElapsed(freeSeconds - waitingSeconds)} {t('remaining')}</p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-xs font-semibold text-zana-error">{t('Paid waiting')}</p>
-                      <p className="text-sm font-bold text-gray-900">{paidMinutes} {paidMinutes === 1 ? t('min') : t('mins')}</p>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+        {status === 'DRIVER_ARRIVED' && primaryTrip?.arrivedAt && (
+          <WaitingBanner
+            seconds={waitingSeconds}
+            freeSeconds={Math.max(0, (primaryTrip.waitingPolicy?.freeWaitingMinutes ?? 10) * 60)}
+            onOpen={() => setShowWaitInfo(true)}
+          />
+        )}
 
         {isGroup
           ? groupTrips.map((t) => (
@@ -640,20 +637,23 @@ function TrackingContent() {
                 }
               }} />
             ))
-          : trip && <DriverCard trip={trip} hasUnreadMessage={hasUnreadMessage} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={async () => {
-                haptic('tap');
-                const tripId = primaryTrip?.id;
-                if (!tripId) return;
-                try {
-                  const res = await api.post<{callId:string;roomName:string;wsUrl:string;token:string}>(
-                    '/calls', { rideId: tripId }
-                  );
-                  setCallData({ callId: res.callId, roomName: res.roomName, wsUrl: res.wsUrl, token: res.token });
-                  setShowCall(true);
-                } catch (e: any) {
-                  console.error('[CALL] Failed to start call:', e?.message);
-                }
-              }} />}
+          : trip && <DriverCard trip={trip} hasUnreadMessage={hasUnreadMessage} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => setShowContact(true)} />}
+
+        {!isGroup && primaryTrip && rideIsActive && (
+          <>
+            <RouteAndPaymentCards
+              pickup={primaryTrip.pickupAddress}
+              destination={primaryTrip.destinationAddress}
+              method={(primaryTrip as any).paymentMethod}
+              category={primaryTrip.serviceType}
+              fare={(primaryTrip as any).customerPayableFare ?? primaryTrip.estimatedFare}
+            />
+            {isAirport(primaryTrip.destinationAddress) && !airportDismissed && (
+              <AirportReturnCard onSchedule={() => router.push('/schedule')} onDismiss={() => setAirportDismissed(true)} />
+            )}
+            <div className="mt-3"><InviteFriendButton /></div>
+          </>
+        )}
 
         {cancelError && <p className="text-xs text-zana-error text-center mt-4">{cancelError}</p>}
 
@@ -715,6 +715,9 @@ function TrackingContent() {
           </button>
         </div>
       )}
+
+      {showContact && <ContactDriverSheet onClose={() => setShowContact(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={startCall} />}
+      {showWaitInfo && <WaitingInfoSheet onClose={() => setShowWaitInfo(false)} freeMinutes={primaryTrip?.waitingPolicy?.freeWaitingMinutes ?? 10} perMinute={primaryTrip?.waitingPolicy?.waitingPerMinute ?? 100} />}
 
       {showChat && primaryTrip && (
         <ChatPanel context="trip" contextId={primaryTrip.id} onClose={() => setShowChat(false)} />
