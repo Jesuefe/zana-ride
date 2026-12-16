@@ -142,7 +142,7 @@ export default function ZanaMap({
     const map = mapRef.current, lib = libRef.current;
     if (!map || !lib) return;
     if (!markerRef.current) {
-      // Your own vehicle art, lying flat on the map so it tilts with the camera.
+      // Your own vehicle art, kept upright to the screen so the 3D tilt does not squash it; rotation still follows the map heading.
       const el = document.createElement('div');
       const img = document.createElement('img');
       img.alt = ''; img.draggable = false;
@@ -150,7 +150,7 @@ export default function ZanaMap({
       el.appendChild(img);
       vehicleElRef.current = img;
       applyVehicle();
-      markerRef.current = new lib.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' })
+      markerRef.current = new lib.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'viewport' })
         .setLngLat([d.lng, d.lat]).addTo(map);
     }
     markerRef.current.setLngLat([d.lng, d.lat]).setRotation(d.heading);
