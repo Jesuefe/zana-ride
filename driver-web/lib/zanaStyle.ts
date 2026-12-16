@@ -5,7 +5,33 @@ import type { StyleSpecification } from 'maplibre-gl';
  * Roads with casing, water, parks, 3D buildings, and labels (streets, neighbourhoods, places, shops)
  * using our own font files. No external services.
  */
-export function zanaStyle(tilesUrl: string, glyphsUrl: string): StyleSpecification {
+/** True from 18:00 to 05:59 Kigali time. */
+export function isNightInKigali(now = new Date()): boolean {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Kigali' }).format(now));
+  return h >= 18 || h < 6;
+}
+
+const DAY = {
+  bg: '#F2EFE9', wood: '#C8DFB4', grass: '#D8E8C8', farm: '#EDEBD3', wet: '#CFE3D6', lc: '#DCE8CC', park: '#C8E3B4',
+  res: '#EBE7DF', com: '#F0DCD8', ret: '#F2D9C8', ind: '#E4DDE8', cem: '#CFE3C0', hosp: '#F6D6D6', sch: '#F1E8C9', pitch: '#BFE0B0', rail: '#E1DDD6',
+  water: '#AAD3F0', air: '#D8D4CC',
+  path: ['#E8E2D6', '#D5CEBF'], service: ['#FFFFFF', '#D9D4CA'], minor: ['#FFFFFF', '#D3CEC3'], tert: ['#FFFFFF', '#CFC9BD'],
+  sec: ['#FDF0A8', '#DCC863'], pri: ['#FCD772', '#D6A63A'], mot: ['#F6AE62', '#D18A3C'],
+  b1: '#E3DFD7', b2: '#DAD5CC',
+  text: '#5F5B53', halo: '#FFFFFF', placeTxt: '#7A7366', cityTxt: '#3C3A35', waterTxt: '#4F86B7', poiTxt: '#8A5A1E', houseTxt: '#8C877D',
+};
+const NIGHT = {
+  bg: '#1E2B45', wood: '#1F3A3C', grass: '#21363F', farm: '#24354A', wet: '#1F3A4A', lc: '#22363F', park: '#1F3C42',
+  res: '#223252', com: '#2A3050', ret: '#2C3150', ind: '#282F4E', cem: '#1F3A3F', hosp: '#3A2F4A', sch: '#2B3350', pitch: '#1F3C42', rail: '#222E48',
+  water: '#14202F', air: '#2A3652',
+  path: ['#33456C', '#27375A'], service: ['#3A4F7C', '#27375A'], minor: ['#41578A', '#27375A'], tert: ['#4A619A', '#27375A'],
+  sec: ['#5B72AA', '#2A3A62'], pri: ['#6E86BF', '#2D3E68'], mot: ['#8199D0', '#2F416C'],
+  b1: '#2C3F66', b2: '#344A74',
+  text: '#C9D4EC', halo: '#1B2740', placeTxt: '#A8B6D6', cityTxt: '#E3E9F7', waterTxt: '#6F95C4', poiTxt: '#E9B57A', houseTxt: '#8392B3',
+};
+
+export function zanaStyle(tilesUrl: string, glyphsUrl: string, night = false): StyleSpecification {
+  const C = night ? NIGHT : DAY;
   const W = (a: number, b: number): any => ['interpolate', ['exponential', 1.5], ['zoom'], 10, a, 18, b];
   const road = (id: string, classes: string[], color: string, w: [number, number], casing: string, minzoom = 0): any[] => {
     const filter = ['all', ['in', 'class', ...classes], ['!=', 'brunnel', 'tunnel'], ['!=', 'brunnel', 'bridge']];
@@ -24,7 +50,7 @@ export function zanaStyle(tilesUrl: string, glyphsUrl: string): StyleSpecificati
   const label = (id: string, extra: any): any => ({
     id, type: 'symbol', source: 'zana',
     layout: { 'text-font': font, 'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']], ...extra.layout },
-    paint: { 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.6, 'text-color': '#5F5B53', ...extra.paint },
+    paint: { 'text-halo-color': C.halo, 'text-halo-width': 1.6, 'text-color': C.text, ...extra.paint },
     ...extra.top,
   });
 
@@ -33,51 +59,51 @@ export function zanaStyle(tilesUrl: string, glyphsUrl: string): StyleSpecificati
     glyphs: `${glyphsUrl}/{fontstack}/{range}.pbf`,
     sources: { zana: { type: 'vector', tiles: [`${tilesUrl}/{z}/{x}/{y}.mvt`], minzoom: 0, maxzoom: 14, attribution: '© OpenStreetMap contributors · Zana Maps' } },
     layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': '#F2EFE9' } },
+      { id: 'bg', type: 'background', paint: { 'background-color': C.bg } },
       { id: 'landcover', type: 'fill', source: 'zana', 'source-layer': 'landcover',
-        paint: { 'fill-color': ['match', ['get', 'class'], 'wood', '#C8DFB4', 'grass', '#D8E8C8', 'farmland', '#EDEBD3', 'wetland', '#CFE3D6', '#DCE8CC'], 'fill-opacity': 0.8 } },
-      { id: 'park', type: 'fill', source: 'zana', 'source-layer': 'park', paint: { 'fill-color': '#C8E3B4', 'fill-opacity': 0.85 } },
+        paint: { 'fill-color': ['match', ['get', 'class'], 'wood', C.wood, 'grass', C.grass, 'farmland', C.farm, 'wetland', C.wet, C.lc], 'fill-opacity': 0.8 } },
+      { id: 'park', type: 'fill', source: 'zana', 'source-layer': 'park', paint: { 'fill-color': C.park, 'fill-opacity': 0.85 } },
       { id: 'landuse', type: 'fill', source: 'zana', 'source-layer': 'landuse',
         paint: { 'fill-color': ['match', ['get', 'class'],
-          'residential', '#EBE7DF', 'commercial', '#F0DCD8', 'retail', '#F2D9C8', 'industrial', '#E4DDE8',
-          'cemetery', '#CFE3C0', 'hospital', '#F6D6D6', 'school', '#F1E8C9', 'pitch', '#BFE0B0', 'playground', '#BFE0B0',
-          'stadium', '#BFE0B0', 'railway', '#E1DDD6', '#EBE7DF'], 'fill-opacity': 0.9 } },
-      { id: 'water', type: 'fill', source: 'zana', 'source-layer': 'water', paint: { 'fill-color': '#AAD3F0' } },
-      { id: 'waterway', type: 'line', source: 'zana', 'source-layer': 'waterway', paint: { 'line-color': '#AAD3F0', 'line-width': W(1, 4) } },
-      { id: 'aeroway', type: 'line', source: 'zana', 'source-layer': 'aeroway', paint: { 'line-color': '#D8D4CC', 'line-width': W(2, 14) } },
-      ...road('r-path', ['path', 'pedestrian', 'track'], '#E8E2D6', [0.5, 2], '#D5CEBF', 15),
-      ...road('r-service', ['service'], '#FFFFFF', [0.6, 5], '#D9D4CA', 14),
-      ...road('r-minor', ['minor'], '#FFFFFF', [1, 9], '#D3CEC3', 12),
-      ...road('r-tertiary', ['tertiary'], '#FFFFFF', [2, 13], '#CFC9BD', 11),
-      ...road('r-secondary', ['secondary'], '#FDF0A8', [2.5, 15], '#DCC863', 9),
-      ...road('r-primary', ['primary', 'trunk'], '#FCD772', [3, 17], '#D6A63A', 7),
-      ...road('r-motorway', ['motorway'], '#F6AE62', [3, 19], '#D18A3C', 5),
+          'residential', C.res, 'commercial', C.com, 'retail', C.ret, 'industrial', C.ind,
+          'cemetery', C.cem, 'hospital', C.hosp, 'school', C.sch, 'pitch', C.pitch, 'playground', C.pitch,
+          'stadium', C.pitch, 'railway', C.rail, C.res], 'fill-opacity': 0.9 } },
+      { id: 'water', type: 'fill', source: 'zana', 'source-layer': 'water', paint: { 'fill-color': C.water } },
+      { id: 'waterway', type: 'line', source: 'zana', 'source-layer': 'waterway', paint: { 'line-color': C.water, 'line-width': W(1, 4) } },
+      { id: 'aeroway', type: 'line', source: 'zana', 'source-layer': 'aeroway', paint: { 'line-color': C.air, 'line-width': W(2, 14) } },
+      ...road('r-path', ['path', 'pedestrian', 'track'], C.path[0], [0.5, 2], C.path[1], 15),
+      ...road('r-service', ['service'], C.service[0], [0.6, 5], C.service[1], 14),
+      ...road('r-minor', ['minor'], C.minor[0], [1, 9], C.minor[1], 12),
+      ...road('r-tertiary', ['tertiary'], C.tert[0], [2, 13], C.tert[1], 11),
+      ...road('r-secondary', ['secondary'], C.sec[0], [2.5, 15], C.sec[1], 9),
+      ...road('r-primary', ['primary', 'trunk'], C.pri[0], [3, 17], C.pri[1], 7),
+      ...road('r-motorway', ['motorway'], C.mot[0], [3, 19], C.mot[1], 5),
       { id: 'buildings-3d', type: 'fill-extrusion', source: 'zana', 'source-layer': 'building', minzoom: 15,
         paint: {
-          'fill-extrusion-color': ['interpolate', ['linear'], ['zoom'], 15, '#E3DFD7', 18, '#DAD5CC'],
+          'fill-extrusion-color': ['interpolate', ['linear'], ['zoom'], 15, C.b1, 18, C.b2],
           'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6],
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
           'fill-extrusion-opacity': 0.92,
         } },
       // Labels
       label('water-name', { top: { 'source-layer': 'water_name', minzoom: 10 },
-        layout: { 'text-font': ['Noto Sans Italic'], 'text-size': 12 }, paint: { 'text-color': '#4F86B7' } }),
+        layout: { 'text-font': ['Noto Sans Italic'], 'text-size': 12 }, paint: { 'text-color': C.waterTxt } }),
       label('road-name', { top: { 'source-layer': 'transportation_name', minzoom: 13, filter: ['in', 'class', 'motorway', 'trunk', 'primary', 'secondary', 'tertiary'] },
         layout: { 'symbol-placement': 'line', 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 18, 14], 'text-max-angle': 35 } }),
       label('road-name-minor', { top: { 'source-layer': 'transportation_name', minzoom: 15, filter: ['in', 'class', 'minor', 'service', 'track', 'path'] },
         layout: { 'symbol-placement': 'line', 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 10, 18, 13], 'text-max-angle': 35 } }),
       label('place-suburb', { top: { 'source-layer': 'place', minzoom: 11, filter: ['in', 'class', 'suburb', 'neighbourhood', 'quarter', 'hamlet', 'village'] },
         layout: { 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11, 16, 15], 'text-transform': 'uppercase', 'text-letter-spacing': 0.08, 'text-max-width': 8 },
-        paint: { 'text-color': '#7A7366' } }),
+        paint: { 'text-color': C.placeTxt } }),
       label('place-city', { top: { 'source-layer': 'place', minzoom: 4, maxzoom: 14, filter: ['in', 'class', 'city', 'town'] },
-        layout: { 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 12, 12, 20] }, paint: { 'text-color': '#3C3A35' } }),
+        layout: { 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 12, 12, 20] }, paint: { 'text-color': C.cityTxt } }),
       { id: 'poi-dot', type: 'circle', source: 'zana', 'source-layer': 'poi', minzoom: 16,
-        filter: ['has', 'name'], paint: { 'circle-radius': 4, 'circle-color': '#E08A2E', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5 } },
+        filter: ['has', 'name'], paint: { 'circle-radius': 4, 'circle-color': '#E08A2E', 'circle-stroke-color': C.halo, 'circle-stroke-width': 1.5 } },
       label('poi-name', { top: { 'source-layer': 'poi', minzoom: 16, filter: ['has', 'name'] },
         layout: { 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 0.7], 'text-max-width': 8, 'text-optional': true },
-        paint: { 'text-color': '#8A5A1E' } }),
+        paint: { 'text-color': C.poiTxt } }),
       label('housenumber', { top: { 'source-layer': 'housenumber', minzoom: 18 },
-        layout: { 'text-field': ['get', 'housenumber'], 'text-size': 10 }, paint: { 'text-color': '#8C877D', 'text-halo-width': 1 } }),
+        layout: { 'text-field': ['get', 'housenumber'], 'text-size': 10 }, paint: { 'text-color': C.houseTxt, 'text-halo-width': 1 } }),
     ],
   };
 }
