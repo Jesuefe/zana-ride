@@ -1,0 +1,116 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, CornerUpLeft, CornerUpRight, Flag, Navigation, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { api } from '../lib/api/client';
+
+type LatLng = { lat: number; lng: number };
+type Step = { instruction: string; distance: number; name: string; type: string; modifier: string | null; lat: number; lng: number };
+type Route = { distance: number; duration: number; geometry: [number, number][]; steps: Step[] };
+
+const R = 6371000;
+const rad = (d: number) => (d * Math.PI) / 180;
+export function meters(a: LatLng, b: LatLng) {
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const say = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
+const OFF_ROUTE_M = 80;
+const ADVANCE_M = 25;
+
+function Icon({ step }: { step: Step }) {
+  if (step.type === 'arrive') return <Flag size={28} />;
+  const m = step.modifier ?? '';
+  if (m.includes('left')) return <CornerUpLeft size={28} />;
+  if (m.includes('right')) return <CornerUpRight size={28} />;
+  if (m === 'uturn') return <RotateCcw size={28} />;
+  return <ArrowUp size={28} />;
+}
+
+/**
+ * Turn-by-turn banner. Routes come from our own server (OpenStreetMap routing, free),
+ * the next turn is announced by voice, and a new route is fetched if the driver leaves it.
+ */
+export default function TurnByTurn({ position, target }: { position: LatLng | null; target: LatLng | null }) {
+  const [route, setRoute] = useState<Route | null>(null);
+  const [idx, setIdx] = useState(1); // step 0 is "depart"; the first manoeuvre to show is step 1
+  const [error, setError] = useState(false);
+  const [voice, setVoice] = useState(true);
+  const lastFetch = useRef(0);
+  const fetching = useRef(false);
+  const offCount = useRef(0);
+  const spoken = useRef<string>('');
+  const targetKey = target ? `${target.lat.toFixed(5)},${target.lng.toFixed(5)}` : '';
+
+  const load = async (from: LatLng, to: LatLng) => {
+    if (fetching.current) return;
+    fetching.current = true; lastFetch.current = Date.now();
+    try {
+      const r = await api.get<Route>(`/driver/navigation/route?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${to.lat}&toLng=${to.lng}`);
+      setRoute(r); setIdx(Math.min(1, Math.max(0, r.steps.length - 1))); setError(false); spoken.current = '';
+    } catch { setError(true); }
+    finally { fetching.current = false; }
+  };
+
+  // New destination: get a fresh route.
+  useEffect(() => {
+    setRoute(null); setIdx(1); offCount.current = 0;
+    if (position && target) void load(position, target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey, !!position]);
+
+  // Follow the driver: advance steps, notice when they leave the route.
+  useEffect(() => {
+    if (!route || !position || !target) return;
+    const step = route.steps[idx];
+    if (step && meters(position, step) < ADVANCE_M && idx < route.steps.length - 1) { setIdx(i => i + 1); return; }
+
+    let min = Infinity;
+    for (const [lng, lat] of route.geometry) { const d = meters(position, { lat, lng }); if (d < min) min = d; }
+    offCount.current = min > OFF_ROUTE_M ? offCount.current + 1 : 0;
+    if (offCount.current >= 2 && Date.now() - lastFetch.current > 15000) { offCount.current = 0; void load(position, target); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [position?.lat, position?.lng]);
+
+  const step = route?.steps[idx];
+  const toTurn = route && step && position ? meters(position, step) : null;
+
+  // Voice: once when a turn is about 200 m away and once right at it.
+  useEffect(() => {
+    if (!voice || !step || toTurn == null || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const stage = toTurn < 40 ? 'now' : toTurn < 220 ? 'soon' : '';
+    if (!stage) return;
+    const key = `${idx}:${stage}`;
+    if (spoken.current === key) return;
+    spoken.current = key;
+    const text = stage === 'soon' && step.type !== 'arrive' ? `In ${say(toTurn)}, ${step.instruction}` : step.instruction;
+    try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch { /* voice is a bonus */ }
+  }, [toTurn != null ? Math.floor(toTurn / 20) : null, idx, voice]);
+
+  if (!target) return null;
+  return (
+    <div className="pointer-events-none absolute left-3 right-3 top-3 z-40 flex justify-center">
+      <div className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-zana-primary px-4 py-3 text-white shadow-xl">
+        {step ? (
+          <>
+            <span className="shrink-0"><Icon step={step} /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-black leading-tight">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
+              <p className="truncate text-sm font-semibold opacity-95">{step.instruction}</p>
+            </div>
+          </>
+        ) : (
+          <>
+            <Navigation size={26} className="shrink-0" />
+            <p className="flex-1 text-sm font-semibold">{error ? 'Directions unavailable. Use the map line.' : 'Finding the best route…'}</p>
+          </>
+        )}
+        {route && <span className="shrink-0 text-right text-xs font-semibold opacity-90">{say(route.distance)}<br />{Math.max(1, Math.round(route.duration / 60))} min</span>}
+        <button type="button" onClick={() => setVoice(v => !v)} aria-label={voice ? 'Mute voice' : 'Unmute voice'} className="shrink-0 rounded-full bg-white/20 p-2">
+          {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
+        </button>
+      </div>
+    </div>
+  );
+}

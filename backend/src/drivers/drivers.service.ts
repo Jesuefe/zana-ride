@@ -41,6 +41,11 @@ export class DriversService {
   }
 
   async assertCanGoOnline(driverId: string) {
+    const hold = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { holdUntil: true, holdReason: true } });
+    if (hold?.holdUntil && hold.holdUntil.getTime() > Date.now()) {
+      const until = hold.holdUntil.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' });
+      throw new ForbiddenException(`ON_HOLD: You cannot go online until ${until}.${hold.holdReason ? ' Reason: ' + hold.holdReason + '.' : ''} Contact support in the app if you think this is a mistake.`);
+    }
     const [netBalance, vehicleCount, approvedVehicleCount] = await Promise.all([
       this.getNetBalance(driverId),
       this.prisma.driverVehicle.count({ where: { driverId } }),
@@ -92,6 +97,13 @@ export class DriversService {
         where: { id: driverId },
         data: { onlineStatus: DriverOnlineStatus.OFFLINE, activeSessionId: null },
       });
+    }
+
+    // A driver on hold, or no longer approved, can never be put back online by
+    // a side effect such as finishing the ride they were on when ops stepped in.
+    const gate = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { holdUntil: true, approvalStatus: true } });
+    if (gate && ((gate.holdUntil && gate.holdUntil.getTime() > Date.now()) || gate.approvalStatus !== 'APPROVED')) {
+      return this.prisma.driver.update({ where: { id: driverId }, data: { onlineStatus: DriverOnlineStatus.OFFLINE, activeSessionId: null } });
     }
 
     return this.prisma.driver.update({

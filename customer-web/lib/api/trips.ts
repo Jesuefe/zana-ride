@@ -131,8 +131,8 @@ export async function fetchTrip(id: string) {
   return api.get<ApiTrip>(`/rides/${id}`);
 }
 
-export async function cancelRide(id: string) {
-  return api.post<ApiTrip>(`/rides/${id}/cancel`);
+export async function cancelRide(id: string, reason?: string) {
+  return api.post<ApiTrip>(`/rides/${id}/cancel`, reason ? { reason } : {});
 }
 
 export async function reportRide(id: string, reason: string, details?: string) {
