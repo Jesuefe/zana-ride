@@ -46,6 +46,7 @@ export default function SupportPage() {
   const [note, setNote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [sound, setSound] = useState(true);
   const selectedId = useRef('');
   const waiting = useRef<Set<string> | null>(null);
@@ -134,6 +135,7 @@ export default function SupportPage() {
         <button onClick={() => setSound(s => !s)} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">{sound ? <Volume2 size={14} /> : <VolumeX size={14} />} Sound {sound ? 'on' : 'off'}</button>
       </div>
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      {notice && <p className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-sm text-emerald-800">{notice} <button onClick={() => setNotice('')} className="ml-2 font-bold underline">OK</button></p>}
       <div className="flex h-[calc(100dvh-170px)] min-h-[460px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <section className={`${selected ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-slate-200 lg:w-[320px] lg:border-r`}>
           <div className="space-y-2 border-b border-slate-200 p-3">
@@ -177,6 +179,7 @@ export default function SupportPage() {
                 <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0"><h2 className="truncate text-sm font-black text-slate-900">{nameOf(selected.user)}</h2>{selected.topic && <p className="truncate text-xs font-semibold text-slate-700">{selected.topic}{selected.escalatedAt ? ' · Escalated to tech' : ''}</p>}<p className="text-xs text-slate-500">{who(selected.user).label} · {selected.contactPhone || selected.user.phone}{selected.assignedStaff ? ` · Assigned to ${selected.assignedStaff.firstName || 'staff'}` : ' · Not assigned'}</p></div>
                 <a href={`tel:${selected.contactPhone || selected.user.phone}`} aria-label="Call" className="rounded-lg border border-slate-200 p-2 text-slate-600"><Phone size={15} /></a>
                 {!done && <button disabled={busy} onClick={() => run(() => api.patch(`/admin/support/chats/${selected.id}/assign`))} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"><UserPlus size={14} /> Take it</button>}
+                {selected.user?.role === 'CUSTOMER' && <button disabled={busy} onClick={() => { if (window.confirm('File an account deletion request for this customer? Operations will arrange any payout and close the account.')) run(async () => { await api.post('/admin/deletion-requests', { userId: selected.user.id, chatId: selected.id, reason: 'Customer asked support to delete the account' }); setNotice('Deletion request sent to Operations.'); }); }} className="rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700">Delete account request</button>}
                 {!done && !selected.escalatedAt && <button disabled={busy} onClick={escalate} className="rounded-lg border border-orange-300 px-3 py-2 text-xs font-bold text-orange-700">Tech issue</button>}
                 {!done && <button disabled={busy} onClick={resolve} className="flex items-center gap-1 rounded-lg bg-[#00A082] px-3 py-2 text-xs font-bold text-white"><CheckCheck size={14} /> Resolve</button>}
                 <button onClick={() => setDetails(v => !v)} aria-label="Show details" className="rounded-lg border border-slate-200 p-2 text-slate-600 2xl:hidden"><Info size={15} /></button>

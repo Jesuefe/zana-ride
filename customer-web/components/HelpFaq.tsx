@@ -70,8 +70,8 @@ export const FAQ_GROUPS: Group[] = [
     items: [
       { q: 'How do I change my details?', a: 'Go to Profile → Account settings to update your name, email and password. Keep your phone number current because it is how we reach you.' },
       { q: 'What do you do with my data?', a: 'We use your details to run rides, deliveries and payments, and we do not sell your information or share it with advertisers. Read the full Privacy Policy at zanaride.rw/privacy.' },
-      { q: 'How do I delete my account or get a copy of my data?', a: 'Write to hello@zanaride.rw from the email on your account, or chat with Support. We may keep financial records where the law requires it, with your identity removed where possible.' },
-      { q: 'Someone else is using my account.', a: 'Change your password at once under Profile → Account settings, then chat with Support or write to hello@zanaride.rw so we can secure it. Anything done from your account is treated as done by you, so tell us quickly.' },
+      { q: 'How do I delete my account or get a copy of my data?', a: 'Go to Profile → Account settings → Request account deletion. Our operations team then closes your account. If your wallet still has money, open live chat and ask support to pay it out to you first, because we cannot delete an account that holds a balance. To get a copy of your data, ask in live chat. We may keep financial records where the law requires it, with your identity removed where possible.' },
+      { q: 'Someone else is using my account.', a: 'Change your password at once under Profile → Account settings, then open live chat so we can secure it. Anything done from your account is treated as done by you, so tell us quickly.' },
     ],
   },
   {
@@ -80,7 +80,7 @@ export const FAQ_GROUPS: Group[] = [
       { q: 'The app is slow or something is not working.', a: 'Check your connection and update to the latest version. Close and reopen the app. If the problem continues, chat with Support and choose "App not working" so our technical team is alerted.' },
       { q: 'I am not getting notifications or calls.', a: 'Allow notifications for Zana in your phone settings and turn off battery saving for the app. Zana can ring you for driver calls even when the app is closed once notifications are allowed.' },
       { q: 'What is a Zana location code?', a: 'A short code that represents your exact GPS location. Share it when it is hard to explain an address.' },
-      { q: 'How can I reach Zana?', a: 'The fastest way is the Chat with Zana Support button at the top of this page. You can also email support@zanaride.rw or call +250 796 682 924.' },
+      { q: 'How can I reach Zana?', a: 'The fastest way is the live chat at the top of this page. You can also message us on WhatsApp, using the button on this page.' },
     ],
   },
 ];
