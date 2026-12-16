@@ -77,6 +77,7 @@ export default function ZanaMap({
   const fetchedRef = useRef(false);
   const prevPosRef = useRef<LatLng | null>(null);
   const headingRef = useRef(0);
+  const compassRef = useRef<number | null>(null);
   const followingRef = useRef(true);
   const boundsFittedRef = useRef(false);
   const cameraMovedAt = useRef(0);
@@ -271,14 +272,53 @@ export default function ZanaMap({
     const shown = raw == null ? null : raw < 6 ? 0 : Math.round(raw);
     speedRef.current = shown ?? 0;
     setSpeedKmh(shown);
-    if (position.heading != null && !Number.isNaN(position.heading) && (position.speed ?? 0) > 1) {
-      headingRef.current = position.heading;
+    if (position.heading != null && !Number.isNaN(position.heading) && (position.speed ?? 0) > 2.5) {
+      headingRef.current = position.heading; // moving: GPS direction of travel is the truth
+    } else if (compassRef.current != null) {
+      headingRef.current = compassRef.current; // slow or stopped: GPS has no direction, use the phone compass
     } else if (prevPosRef.current && haversineM(prevPosRef.current, position) > 2) {
       headingRef.current = calcBearing(prevPosRef.current, position);
     }
     prevPosRef.current = position;
     onGpsUpdate({ lat: position.lat, lng: position.lng, heading: headingRef.current });
   }, [position?.lat, position?.lng, onGpsUpdate]);
+
+  // Phone compass: when the rider is stopped or slow, GPS heading is stale, so face the way the phone faces.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let last = 0;
+    const apply = (h: number) => {
+      const prev = compassRef.current;
+      // smooth on the circle so the bike does not jitter
+      const next = prev == null ? h : (prev + ((((h - prev) % 360) + 540) % 360 - 180) * 0.35 + 360) % 360;
+      compassRef.current = next;
+      const now = Date.now();
+      const d = latestPosRef.current;
+      if (!d || now - last < 250 || speedRef.current >= 6) return;
+      if (prev != null && Math.abs((((next - prev) % 360) + 540) % 360 - 180) < 2) return;
+      last = now;
+      headingRef.current = next;
+      onGpsUpdate({ lat: d.lat, lng: d.lng, heading: next });
+    };
+    const onOrient = (e: any) => {
+      let h: number | null = null;
+      if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+      else if (e.alpha != null && e.beta != null && e.gamma != null && (e.absolute || e.type === 'deviceorientationabsolute')) {
+        const r = Math.PI / 180, a = e.alpha * r, b = e.beta * r, g = e.gamma * r;
+        const rotA = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
+        const rotB = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
+        h = Math.atan2(rotA, rotB) / r;
+        h = (h + 360) % 360;
+      }
+      if (h != null && !Number.isNaN(h)) apply(h);
+    };
+    window.addEventListener('deviceorientationabsolute', onOrient as EventListener, true);
+    window.addEventListener('deviceorientation', onOrient as EventListener, true);
+    return () => {
+      window.removeEventListener('deviceorientationabsolute', onOrient as EventListener, true);
+      window.removeEventListener('deviceorientation', onOrient as EventListener, true);
+    };
+  }, [onGpsUpdate]);
 
   // Which vehicle does this driver use? Bike drivers get the moto, everyone else the car.
   useEffect(() => {
