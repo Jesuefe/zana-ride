@@ -36,6 +36,12 @@ function calcBearing(a: LatLng, b: LatLng): number {
 
 const fmtDuration = (s: number) => (s < 60 ? '1 min' : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const fmtDistance = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+const report = (stage: string, msg = '') => {
+  try {
+    fetch(`${API_BASE_URL}/maps/log`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage, msg, ua: navigator.userAgent }) }).catch(() => {});
+  } catch { /* diagnostics only */ }
+};
 const EMPTY_LINE = { type: 'FeatureCollection', features: [] } as any;
 
 /** Zana Maps driver map: MapLibre + our own OpenStreetMap tiles + Zana routing. Same props as the Google map. */
@@ -139,9 +145,12 @@ export default function ZanaMap({
         if (cancelled || !containerRef.current || mapRef.current) return;
         const lib: any = (ml as any).default ?? ml;
         libRef.current = lib;
+        // Load the worker from our own site: bundlers can break MapLibre's default worker path.
+        try { lib.setWorkerUrl(`${window.location.origin}/maplibre/maplibre-gl-worker.mjs`); } catch (e: any) { report('worker-url-failed', String(e?.message ?? e)); }
+        report('start', `lib ${lib.getVersion?.() ?? '?'}`);
         setDiag('map created');
         // Never leave a driver with a blank map: if it hasn't loaded in 10 s, hand over to Google.
-        setTimeout(() => { if (!cancelled && !loadedRef.current) { setDiag('timeout, switching to Google'); try { sessionStorage.setItem('zanaMapWhy', lastDiag.current); } catch {} onUnavailable?.(); } }, 10000);
+        setTimeout(() => { if (!cancelled && !loadedRef.current) { report('timeout', lastDiag.current || 'no events'); setDiag('timeout, switching to Google'); try { sessionStorage.setItem('zanaMapWhy', lastDiag.current); } catch {} onUnavailable?.(); } }, 10000);
 
         const init = latestPosRef.current ?? (position ? { ...position, heading: 0 } : { lat: -1.9536, lng: 30.0605, heading: 0 });
         const map = new lib.Map({
@@ -153,7 +162,7 @@ export default function ZanaMap({
           attributionControl: { compact: true },
           maxPitch: 70,
         });
-        map.on('error', (e: any) => { lastDiag.current = `error: ${String(e?.error?.message ?? e?.message ?? e).slice(0, 120)}`; setDiag(lastDiag.current); if (!map.loaded() && !cancelled && /pmtiles|Failed to fetch|50\d/.test(String(e?.error?.message))) onUnavailable?.(); });
+        map.on('error', (e: any) => { lastDiag.current = `error: ${String(e?.error?.message ?? e?.message ?? e).slice(0, 120)}`; setDiag(lastDiag.current); report('error', lastDiag.current); if (!map.loaded() && !cancelled && /pmtiles|Failed to fetch|50\d/.test(String(e?.error?.message))) onUnavailable?.(); });
         map.on('dragstart', (e: any) => {
           if (!e.originalEvent) return;
           followingRef.current = false;
@@ -164,11 +173,12 @@ export default function ZanaMap({
           map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0B3D91', 'line-width': navigationMode ? 13 : 9 } });
           map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
           mapRef.current = map;
-          loadedRef.current = true; setDiag('loaded');
+          loadedRef.current = true; setDiag('loaded'); report('loaded');
           if (latestPosRef.current) { updateMarker(latestPosRef.current); updateCamera(latestPosRef.current); }
           setReady(true);
         });
-      } catch {
+      } catch (e: any) {
+        report('init-failed', String(e?.message ?? e));
         if (!cancelled) onUnavailable?.();
       }
     })();

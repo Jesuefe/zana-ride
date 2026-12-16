@@ -1,5 +1,5 @@
-import { Controller, Get, Param, Res } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { Body, Controller, Get, Logger, Param, Post, Res } from '@nestjs/common';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 
 /**
@@ -11,6 +11,20 @@ import type { Response } from 'express';
 @SkipThrottle()
 export class MapsController {
   private base = (process.env.TILES_URL || 'http://zana-tiles:8080').replace(/\/$/, '');
+
+  private log = new Logger('ZanaMapClient');
+
+  /** The driver app reports how the map is doing, so problems on real phones can be read from the server log. */
+  @Post('log')
+  @SkipThrottle({ default: false })
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  report(@Body() body: any, @Res() res: Response) {
+    try {
+      const line = JSON.stringify({ stage: String(body?.stage ?? '').slice(0, 40), msg: String(body?.msg ?? '').slice(0, 300), ua: String(body?.ua ?? '').slice(0, 160) });
+      this.log.warn(line);
+    } catch { /* never fail the app over a log line */ }
+    return res.status(204).end();
+  }
 
   @Get('health')
   async health(@Res() res: Response) {
