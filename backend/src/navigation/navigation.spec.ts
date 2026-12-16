@@ -15,3 +15,20 @@ describe('navigation instructions', () => {
     expect(instructionFor('continue', 'straight', 'KG 11 Ave')).toBe('Continue on KG 11 Ave');
   });
 });
+
+import { decodePolyline6, mapValhallaType } from './navigation.service';
+
+describe('zana maps (valhalla) helpers', () => {
+  it('decodes polyline6', () => {
+    // two points: (38.5, -120.2) and (40.7, -120.95) at 1e6 precision
+    const pts = decodePolyline6('_izlhA~rlgdF_{geC~ywl@');
+    expect(pts.length).toBe(2);
+    expect(pts[0][1]).toBeCloseTo(38.5, 4);
+    expect(pts[0][0]).toBeCloseTo(-120.2, 4);
+  });
+  it('maps maneuver types', () => {
+    expect(mapValhallaType(15)).toEqual({ type: 'turn', modifier: 'left' });
+    expect(mapValhallaType(5)).toEqual({ type: 'arrive', modifier: 'right' });
+    expect(mapValhallaType(8).type).toBe('continue');
+  });
+});
