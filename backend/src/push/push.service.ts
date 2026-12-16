@@ -182,6 +182,33 @@ export class PushService {
     return { sent };
   }
 
+  /**
+   * Silent data message for the Zana app's own native service (for example the live trip card).
+   * Normal priority keeps frequent small updates from draining the phone; pass high for the ones that matter.
+   */
+  async sendDataToUser(userId: string, data: Record<string, string>, opts: { ttlSeconds?: number; high?: boolean } = {}): Promise<{ sent: number }> {
+    if (!this.isConfigured) return { sent: 0 };
+    const tokens = await this.prisma.pushToken.findMany({ where: { userId } });
+    if (tokens.length === 0) return { sent: 0 };
+    let sent = 0;
+    try {
+      const auth = await this.authenticate();
+      const project = this.config.get<string>('FCM_PROJECT_ID');
+      for (const t of tokens) {
+        const res = await fetch(`https://fcm.googleapis.com/v1/projects/${project}/messages:send`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: { token: t.token, data, android: { priority: opts.high ? 'HIGH' : 'NORMAL', ttl: `${opts.ttlSeconds ?? 120}s` } } }),
+        });
+        if (res.ok) sent++;
+        else if (res.status === 404 || res.status === 400) await this.prisma.pushToken.deleteMany({ where: { token: t.token } });
+      }
+    } catch (e: any) {
+      this.logger.error(`Data push to ${userId} failed: ${e?.message}`);
+    }
+    return { sent };
+  }
+
   /** Fan out to several people, e.g. every agent staffing a market. */
   async sendToUsers(
     userIds: string[],

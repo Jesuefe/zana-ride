@@ -44,6 +44,10 @@ public class ZanaMessagingService extends FirebaseMessagingService {
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm != null) nm.cancel(notificationId(callId));
             }
+        } else if ("trip_live".equals(type)) {
+            ZanaTripLive.show(this, data);
+        } else if ("trip_live_end".equals(type)) {
+            ZanaTripLive.end(this, data.get("tripId"));
         } else {
             super.onMessageReceived(message);
         }
