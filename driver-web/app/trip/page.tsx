@@ -113,6 +113,17 @@ function TripContent() {
   const [cancelError, setCancelError] = useState('');
   const lang = getStoredLang();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [navEta, setNavEta] = useState<{ duration: string; distance: string; clock: string } | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => setNavEta((e as CustomEvent).detail);
+    window.addEventListener('zana-eta', h);
+    return () => window.removeEventListener('zana-eta', h);
+  }, []);
+  useEffect(() => {
+    if (!showRecoveredBanner) return;
+    const t = setTimeout(() => setShowRecoveredBanner(false), 6000);
+    return () => clearTimeout(t);
+  }, [showRecoveredBanner]);
 
   // A driver on an active trip is inherently "on the clock" — keep tracking
   // and reporting live location the whole time so the customer's map updates.
@@ -365,7 +376,7 @@ function TripContent() {
           to quietly notice the app still works and piece it together
           themselves. */}
       {showRecoveredBanner && (
-        <div className="absolute top-[11.5rem] left-4 right-4 z-50 bg-white rounded-2xl shadow-2xl p-4 animate-fade-slide-up">
+        <div className="absolute top-[10.5rem] left-3 right-20 z-30 bg-white/95 rounded-xl shadow-lg px-3 py-2 animate-fade-slide-up">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-sm font-bold text-gray-900">{tt('Active ride restored', lang)}</p>
@@ -421,8 +432,15 @@ function TripContent() {
         <div className="px-4 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex-1 min-w-0">
-              <p className="text-[11px] text-zana-muted">{dt(STATUS_KEYS[trip.status] ?? trip.status, lang)}</p>
-              <p className="text-sm font-semibold text-gray-900 truncate">{targetLabel}</p>
+              {navEta ? (
+                <p className="leading-none">
+                  <span className="text-3xl font-black text-zana-primary">{navEta.duration}</span>
+                  <span className="ml-2 text-sm font-semibold text-gray-600">{navEta.distance} · {navEta.clock}</span>
+                </p>
+              ) : (
+                <p className="text-[11px] text-zana-muted">{dt(STATUS_KEYS[trip.status] ?? trip.status, lang)}</p>
+              )}
+              <p className="mt-1 text-sm font-semibold text-gray-900 truncate">{targetLabel}</p>
             </div>
             {/* Chat */}
             <button
@@ -464,39 +482,6 @@ function TripContent() {
             )}
           </div>
 
-          {/* Open in Google Maps — hands off real turn-by-turn to Google's
-              own app instead of building it ourselves. This is the same
-              pattern apps like Bolt and Uber use: a quick in-app map for
-              context, with an explicit handoff for anyone who wants full
-              navigation. Given its own full-width, labeled button rather
-              than a bare icon crammed alongside Chat and Call, since it's
-              the primary action here, not a secondary one. Uses Google's
-              official, documented cross-platform Maps URL, which opens the
-              native Google Maps app directly if it's installed, or a
-              browser tab if not — no new native plugin or permission
-              needed for this at all. */}
-          <button
-            onClick={async () => {
-              const url = `https://www.google.com/maps/dir/?api=1&destination=${navigationTarget.lat},${navigationTarget.lng}&travelmode=driving`;
-              try {
-                // Stays layered on top of Zana rather than switching to a
-                // separate app — on iOS this is a real small popover; on
-                // Android that option doesn't exist, so it opens as a
-                // full-screen sheet instead, with an instant "back" to
-                // return here. Falls back to a plain external tab if the
-                // native plugin isn't available for some reason (e.g. a
-                // browser tab with no Capacitor bridge at all).
-                await Browser.open({ url, presentationStyle: 'popover', toolbarColor: '#00A082' });
-              } catch {
-                window.open(url, '_system');
-              }
-            }}
-            className="w-full mt-3 bg-blue-50 text-blue-700 font-semibold text-sm py-3 rounded-xl flex items-center justify-center gap-2"
-          >
-            <Navigation size={16} />
-            {tt('Get Directions', lang)}
-          </button>
-
           {detailsOpen && (
             <div className="mt-3 space-y-2 animate-fade-slide-up">
               <div className="flex items-start gap-2">
@@ -521,6 +506,29 @@ function TripContent() {
                 <span className="text-[11px] text-zana-muted">{dt('Fare', lang)}</span>
                 <span className="text-sm font-bold text-gray-900">{trip.estimatedFare.toLocaleString()} RWF</span>
               </div>
+
+              <button
+                onClick={async () => {
+              const url = `https://www.google.com/maps/dir/?api=1&destination=${navigationTarget.lat},${navigationTarget.lng}&travelmode=driving`;
+              try {
+                // Stays layered on top of Zana rather than switching to a
+                // separate app — on iOS this is a real small popover; on
+                // Android that option doesn't exist, so it opens as a
+                // full-screen sheet instead, with an instant "back" to
+                // return here. Falls back to a plain external tab if the
+                // native plugin isn't available for some reason (e.g. a
+                // browser tab with no Capacitor bridge at all).
+                await Browser.open({ url, presentationStyle: 'popover', toolbarColor: '#00A082' });
+              } catch {
+                window.open(url, '_system');
+              }
+            }}
+            className="w-full bg-blue-50 text-blue-700 font-semibold text-sm py-3 rounded-xl flex items-center justify-center gap-2"
+          >
+            <Navigation size={16} />
+            {tt('Get Directions', lang)}
+          </button>
+
             </div>
           )}
 
@@ -552,7 +560,7 @@ function TripContent() {
             {acting ? '…' : buttonLabel}
           </button>
 
-          {trip.status !== 'RIDE_COMPLETED' && (
+          {detailsOpen && trip.status !== 'RIDE_COMPLETED' && (
             <button
               onClick={() => setShowCancel(true)}
               className="w-full mt-2 text-zana-error text-sm font-semibold py-2"
