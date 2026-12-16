@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, MessageCircle, Mail, Send, CheckCircle2, Ticket, X, Headphones } from 'lucide-react';
 import { useLang } from '../../../lib/LangContext';
 import { api, ApiError } from '../../../lib/api/client';
+import HelpFaq from '../../../components/HelpFaq';
+import { lastReply, readSeen } from '../../../components/supportSeen';
 
 type LiveSupportMessage = { id: string; sender: 'customer' | 'staff' | 'note'; text: string; createdAt: string };
 type LiveSupportChat = { id: string; status: string; messages?: LiveSupportMessage[] };
@@ -18,14 +20,6 @@ type SupportTicket = {
   resolution?: string | null;
   createdAt: string;
 };
-
-const faqs = [
-  { q: 'How do I cancel a ride?', a: 'Tap "Cancel Ride" on the tracking screen before your driver arrives.' },
-  { q: 'How do I top up my wallet?', a: 'Go to Wallet → Top Up, enter an amount and your MTN/Airtel number.' },
-  { q: 'What is a Zana location code?', a: 'A short code (e.g. ZANA-8XK29) that represents your exact GPS location. Share it when you can\'t explain your address.' },
-  { q: 'How do I track my delivery?', a: 'Go to Orders → Deliveries to see real-time status of all your packages.' },
-  { q: 'How does the fare work?', a: 'Fares are calculated by distance and time. You see the estimate before booking.' },
-];
 
 const categories = [
   { value: 'GENERAL', label: 'General question' },
@@ -63,6 +57,19 @@ export default function HelpPage() {
   const [liveChatSending, setLiveChatSending] = useState(false);
   const [liveChatError, setLiveChatError] = useState('');
 
+  const [chatUnread, setChatUnread] = useState(false);
+  const [chatActive, setChatActive] = useState(false);
+  useEffect(() => {
+    api.get<{ status: string; contactName?: string | null; messages?: { sender: string; createdAt: string }[] }[]>('/support/chats')
+      .then(chats => {
+        const current = chats.find(c => ['open', 'assigned'].includes(c.status) && c.contactName);
+        setChatActive(Boolean(current));
+        const at = lastReply(current?.messages ?? []);
+        setChatUnread(Boolean(at && at > readSeen()));
+      })
+      .catch(() => { /* signed out or offline: the chat button still works */ });
+  }, []);
+
   const loadTickets = async () => {
     try { setTickets(await api.get<SupportTicket[]>('/support/tickets/mine')); } catch { /* User may be signed out; they can still use email support. */ }
   };
@@ -99,6 +106,17 @@ export default function HelpPage() {
         <h1 className="text-lg font-bold text-gray-900">{t('Help & Support')}</h1>
       </div>
 
+      <section className="mb-6 rounded-2xl bg-zana-primary p-5 text-white shadow-sm">
+        <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-white/80"><Headphones size={14} /> {t('Live support')}</div>
+        <h2 className="text-xl font-extrabold leading-tight">{t('Chat with the Zana team')}</h2>
+        <p className="mt-1 text-sm text-white/90">{t('Talk to a real person about rides, orders, payments or your account. Replies appear right here in the app.')}</p>
+        <button type="button" onClick={() => router.push('/support')} className="relative mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3.5 text-sm font-bold text-zana-primary">
+          <MessageCircle size={17} /> {chatActive ? t('Continue your chat') : t('Start a chat')}
+          {chatUnread && <span aria-label={t('New reply')} className="absolute right-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-red-500" />}
+        </button>
+        <p className="mt-3 text-xs text-white/80">{t('For immediate danger, contact local emergency services first.')}</p>
+      </section>
+
       {submitted && <div role="status" className="mb-5 rounded-2xl border border-green-200 bg-green-50 p-4 text-green-900">
         <div className="flex items-center gap-2 font-semibold"><CheckCircle2 size={20} /> {t('Support request sent')}</div>
         <p className="mt-2 text-sm">{t('Your reference number is')} <strong>{submitted.ticketNumber}</strong>.</p>
@@ -107,8 +125,8 @@ export default function HelpPage() {
       </div>}
 
       <section className="mb-6 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-        <h2 className="mb-1 text-base font-bold text-gray-900">{t('Report a problem')}</h2>
-        <p className="mb-4 text-sm text-gray-500">{t('Tell us what happened and our support team will follow up.')}</p>
+        <h2 className="mb-1 text-base font-bold text-gray-900">{t('Prefer to write it down?')}</h2>
+        <p className="mb-4 text-sm text-gray-500">{t('Send a support request and our team will follow up. For anything urgent, use live chat above.')}</p>
         <form onSubmit={submitTicket} className="space-y-3">
           <label className="block text-sm font-medium text-gray-800">{t('What do you need help with?')}
             <select value={category} onChange={e => setCategory(e.target.value)} className="mt-1.5 w-full rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm" required>
@@ -143,7 +161,7 @@ export default function HelpPage() {
 
       <section className="mb-5">
         <h2 className="mb-3 text-base font-bold text-gray-900">{t('Frequently asked questions')}</h2>
-        <div className="space-y-3">{faqs.map((faq, i) => <div key={i} className="rounded-xl bg-white p-4 shadow-sm"><p className="mb-1 text-sm font-semibold text-gray-900">{t(faq.q)}</p><p className="text-sm text-gray-500">{t(faq.a)}</p></div>)}</div>
+        <HelpFaq />
       </section>
 
       <div className="rounded-2xl bg-zana-primary-light p-5">
@@ -155,6 +173,11 @@ export default function HelpPage() {
         <a href="tel:+250796682924" className="flex items-center gap-2 text-sm font-semibold text-zana-primary"><MessageCircle size={15} /> +250 796 682 924</a>
       </div>
 
+      <p className="mt-5 text-center text-xs text-gray-500">
+        <a href="https://zanaride.rw/terms" target="_blank" rel="noopener noreferrer" className="font-semibold text-zana-primary underline">{t('Terms of Service')}</a>
+        {' · '}
+        <a href="https://zanaride.rw/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-zana-primary underline">{t('Privacy Policy')}</a>
+      </p>
     </div>
   );
 }
