@@ -355,7 +355,9 @@ export default function ZanaMap({
         stepsRef.current = r.steps ?? []; stepIdxRef.current = Math.min(1, Math.max(0, stepsRef.current.length - 1));
         if (latestPosRef.current) updateManeuver(latestPosRef.current);
         setEta({ duration: fmtDuration(r.duration), distance: fmtDistance(r.distance) });
-        setEtaClock(new Date(Date.now() + r.duration * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }));
+        const clock = new Date(Date.now() + r.duration * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' });
+        setEtaClock(clock);
+        try { window.dispatchEvent(new CustomEvent('zana-eta', { detail: { duration: fmtDuration(r.duration), distance: fmtDistance(r.distance), clock } })); } catch { /* optional */ }
         const lib = libRef.current, map = mapRef.current;
         if (!targetMarkerRef.current && lib && map) {
           const el = document.createElement('div');
@@ -384,7 +386,7 @@ export default function ZanaMap({
 
 
       {!following && (
-        <button onClick={recenter} style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 10, background: 'white', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', fontSize: 13, fontWeight: 700, color: '#00A082', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <button onClick={recenter} style={{ position: 'absolute', bottom: navigationMode ? 236 : 12, right: 12, zIndex: 10, background: 'white', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', fontSize: 13, fontWeight: 700, color: '#00A082', display: 'flex', alignItems: 'center', gap: 6 }}>
           📍 Recenter
         </button>
       )}
@@ -399,13 +401,13 @@ export default function ZanaMap({
       )}
 
       {navigationMode && speedKmh != null && (
-        <div style={{ position: 'absolute', bottom: 64, left: 12, zIndex: 10, background: nightRef.current ? '#0B1220' : 'white', borderRadius: 999, width: 56, height: 56, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ position: 'absolute', bottom: 236, left: 12, zIndex: 10, background: nightRef.current ? '#0B1220' : 'white', borderRadius: 999, width: 56, height: 56, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
           <span style={{ fontWeight: 900, fontSize: 18, color: nightRef.current ? '#F3F4F6' : '#111827', lineHeight: 1 }}>{speedKmh}</span>
           <span style={{ fontSize: 9, color: '#6B7280' }}>km/h</span>
         </div>
       )}
 
-      {eta && (
+      {eta && !navigationMode && (
         <div style={{ position: 'absolute', bottom: 12, left: 12, zIndex: 10, background: nightRef.current ? '#0B1220' : 'white', borderRadius: 12, padding: '6px 12px', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
           <span style={{ fontWeight: 800, color: '#00A082' }}>{eta.duration}</span>
           <span style={{ color: '#9CA3AF' }}>·</span>
