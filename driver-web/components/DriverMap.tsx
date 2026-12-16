@@ -191,7 +191,7 @@ export default function DriverMap({
       const map = new G.Map(containerRef.current, {
         center: { lat: initPos.lat, lng: initPos.lng },
         zoom: navigationMode ? 18 : 14,
-        ...(navigationMode ? { mapId: GOOGLE_MAP_ID, tilt: 60 } : {}),
+        ...(navigationMode ? { mapId: GOOGLE_MAP_ID, tilt: 60, renderingType: G.RenderingType?.VECTOR } : {}),
         disableDefaultUI: true,
         gestureHandling: 'greedy',
         clickableIcons: false,
@@ -221,7 +221,9 @@ export default function DriverMap({
   useEffect(() => {
     if (!position) return;
 
-    const kmh = position.speed != null && position.speed >= 0 ? Math.round(position.speed * 3.6) : null;
+    // GPS reports small phantom speeds while standing still; treat anything under 6 km/h as stopped.
+    const raw = position.speed != null && position.speed >= 0 ? position.speed * 3.6 : null;
+    const kmh = raw == null ? null : raw < 6 ? 0 : Math.round(raw);
     setSpeedKmh(kmh);
     if (position.heading != null && !Number.isNaN(position.heading) && (position.speed ?? 0) > 1) {
       headingRef.current = position.heading;
@@ -233,6 +235,15 @@ export default function DriverMap({
 
     onGpsUpdate({ lat: position.lat, lng: position.lng, heading: headingRef.current });
   }, [position?.lat, position?.lng, onGpsUpdate]);
+
+  // A new destination (pickup, then drop-off, then a stop) needs a fresh route line and marker.
+  useEffect(() => {
+    fetchedRef.current = false;
+    boundsFittedRef.current = false;
+    pathRef.current = []; pathIdxRef.current = 0;
+    if (polylineRef.current) { polylineRef.current.setMap(null); polylineRef.current = null; }
+    if (targetMarkerRef.current) { targetMarkerRef.current.setMap(null); targetMarkerRef.current = null; }
+  }, [target?.lat, target?.lng]);
 
   useEffect(() => {
     if (!mapsReady || !target || !position || fetchedRef.current) return;
