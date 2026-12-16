@@ -38,14 +38,60 @@ export function instructionFor(type: string, modifier: string | null, name: stri
  * Point OSRM_BASE_URL at a self-hosted OSRM for production volume; the public
  * demo server is fine for testing but has no uptime or rate guarantees.
  */
+export function decodePolyline6(str: string): [number, number][] {
+  const out: [number, number][] = [];
+  let i = 0, lat = 0, lng = 0;
+  while (i < str.length) {
+    for (const axis of [0, 1]) {
+      let shift = 0, result = 0, b: number;
+      do { b = str.charCodeAt(i++) - 63; result |= (b & 31) << shift; shift += 5; } while (b >= 32);
+      const d = result & 1 ? ~(result >> 1) : result >> 1;
+      if (axis === 0) lat += d; else lng += d;
+    }
+    out.push([lng / 1e6, lat / 1e6]);
+  }
+  return out;
+}
+
+// Valhalla maneuver type -> OSRM-style (type, modifier) so the app needs no change.
+export function mapValhallaType(t: number): { type: string; modifier: string | null } {
+  switch (t) {
+    case 1: case 2: case 3: return { type: 'depart', modifier: null };
+    case 4: return { type: 'arrive', modifier: null };
+    case 5: return { type: 'arrive', modifier: 'right' };
+    case 6: return { type: 'arrive', modifier: 'left' };
+    case 9: case 18: case 20: case 23: return { type: 'turn', modifier: 'slight right' };
+    case 10: return { type: 'turn', modifier: 'right' };
+    case 11: return { type: 'turn', modifier: 'sharp right' };
+    case 12: case 13: return { type: 'turn', modifier: 'uturn' };
+    case 14: return { type: 'turn', modifier: 'sharp left' };
+    case 15: return { type: 'turn', modifier: 'left' };
+    case 16: case 19: case 21: case 24: return { type: 'turn', modifier: 'slight left' };
+    case 25: return { type: 'merge', modifier: null };
+    case 26: return { type: 'roundabout', modifier: 'right' };
+    case 27: return { type: 'exit roundabout', modifier: null };
+    default: return { type: 'continue', modifier: 'straight' };
+  }
+}
+
 @Injectable()
 export class NavigationService {
+  /** Zana Maps: self-hosted Valhalla. When VALHALLA_URL is set it is tried first; OSRM is the fallback. */
+  private valhalla = (process.env.VALHALLA_URL || '').replace(/\/$/, '');
+
   private base = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
 
   async route(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<NavRoute> {
     for (const p of [from, to]) {
       if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng) || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) {
         throw new BadRequestException('Invalid coordinates');
+      }
+    }
+    if (this.valhalla) {
+      try {
+        return await this.viaValhalla(from, to);
+      } catch {
+        /* fall through to OSRM */
       }
     }
     const url = `${this.base}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
@@ -69,6 +115,43 @@ export class NavigationService {
       return { distance: Math.round(r.distance), duration: Math.round(r.duration), geometry: r.geometry.coordinates, steps };
     } catch (e: any) {
       throw new BadGatewayException(`Navigation is not available right now (${e?.message ?? 'routing error'})`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async viaValhalla(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<NavRoute> {
+    const body = {
+      locations: [{ lat: from.lat, lon: from.lng }, { lat: to.lat, lon: to.lng }],
+      costing: 'motor_scooter',
+      directions_options: { units: 'kilometers', language: 'en-US' },
+    };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const res = await fetch(`${this.valhalla}/route`, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`Valhalla ${res.status}`);
+      const leg = ((await res.json()) as any)?.trip?.legs?.[0];
+      if (!leg?.shape) throw new Error('No route');
+      const geometry = decodePolyline6(leg.shape);
+      const steps: NavStep[] = (leg.maneuvers ?? []).map((m: any) => {
+        const { type, modifier } = mapValhallaType(m.type);
+        const pt = geometry[m.begin_shape_index] ?? geometry[0];
+        const name = (m.street_names?.[0] as string) ?? '';
+        return {
+          instruction: String(m.instruction ?? '').replace(/\.$/, ''),
+          distance: Math.round((m.length ?? 0) * 1000),
+          name, type, modifier, lat: pt[1], lng: pt[0],
+        };
+      });
+      return {
+        distance: Math.round((leg.summary?.length ?? 0) * 1000),
+        duration: Math.round(leg.summary?.time ?? 0),
+        geometry, steps,
+      };
     } finally {
       clearTimeout(timer);
     }
