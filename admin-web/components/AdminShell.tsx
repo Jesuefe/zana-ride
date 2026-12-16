@@ -9,7 +9,7 @@ import {
   LogOut, Truck, ShieldCheck, DollarSign, ShoppingBag, Menu, X, Search, Send,
   Sun, Moon, Smartphone, Settings, Image as ImageIcon, ClipboardList, MessageCircle,
   ChevronRight, Bell, Command, Activity, HeartHandshake, CreditCard,
-  Star, Zap, Building2, Inbox } from 'lucide-react';
+  Star, Zap, Building2, Inbox, Trophy } from 'lucide-react';
 import { getToken, clearToken, api } from '../lib/api/client';
 import { getActionCentre } from '../lib/api/admin';
 import { useTheme } from '../lib/ThemeContext';
@@ -36,6 +36,7 @@ const SENIOR_NAV = [
   { label: 'Service Zones', href: '/dashboard/service-zones', icon: MapPin, group: 'Operations' },
   { label: 'Support', href: '/dashboard/support', icon: MessageCircle, group: 'Operations' },
   { label: 'Team requests', href: '/dashboard/requests', icon: Inbox, group: 'Operations' },
+  { label: 'Staff performance', href: '/dashboard/performance', icon: Trophy, group: 'Operations' },
   { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
   { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },
@@ -61,7 +62,7 @@ const SENIOR_NAV = [
   { label: 'Settings', href: '/dashboard/settings', icon: Settings, group: 'Finance & system' },
 ];
 
-const FINANCE_NAV = SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label));
+const FINANCE_NAV = [...SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls'].includes(item.label)), { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' }];
 
 const ALL_WORKER_NAV = [
   { label: 'Safety', href: '/dashboard/safety', icon: ShieldCheck, group: 'Work queue' },
@@ -74,6 +75,7 @@ const ALL_WORKER_NAV = [
   { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },
   { label: 'Support', href: '/dashboard/support', icon: MessageCircle, group: 'Operations' },
   { label: 'Team requests', href: '/dashboard/requests', icon: Inbox, group: 'Operations' },
+  { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' },
   { label: 'Ride Dispatch', href: '/dashboard/ride-dispatch', icon: Send, group: 'Operations' },
   { label: 'Dispatch', href: '/dashboard/dispatch', icon: Send, group: 'Operations' },
   { label: 'Tracking', href: '/dashboard/tracking', icon: Search, group: 'Operations' },
@@ -82,11 +84,11 @@ const ALL_WORKER_NAV = [
 
 // Each staff type sees only the pages its job needs, and those match what the API lets it call.
 const STAFF_PAGES: Record<string, string[]> = {
-  OPERATIONS: ['Team requests', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
-  DRIVER_OPERATIONS: ['Team requests', 'Assisted Onboarding', 'Pending Drivers', 'Driver Operations', 'Tracking', 'Active Deliveries'],
-  MARKET_OPERATIONS: ['Team requests', 'Orders', 'Merchants', 'Tracking', 'Active Deliveries'],
-  MERCHANT_OPERATIONS: ['Team requests', 'Assisted Onboarding', 'Pending Products', 'Orders', 'Merchants', 'Packaging'],
-  CUSTOMER_SUPPORT: ['Team requests', 'Support', 'Orders', 'Merchants'],
+  OPERATIONS: ['Team requests', 'My performance', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
+  DRIVER_OPERATIONS: ['Team requests', 'My performance', 'Assisted Onboarding', 'Pending Drivers', 'Driver Operations', 'Tracking', 'Active Deliveries'],
+  MARKET_OPERATIONS: ['Team requests', 'My performance', 'Orders', 'Merchants', 'Tracking', 'Active Deliveries'],
+  MERCHANT_OPERATIONS: ['Team requests', 'My performance', 'Assisted Onboarding', 'Pending Products', 'Orders', 'Merchants', 'Packaging'],
+  CUSTOMER_SUPPORT: ['Team requests', 'My performance', 'Support', 'Orders', 'Merchants'],
 };
 const staffNav = (accessRole: string, safety: boolean) => {
   const pages = STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS;
@@ -131,6 +133,24 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const t = setInterval(check, 20000);
     return () => clearInterval(t);
   }, [pathname]);
+
+  // Staff time on the job: report activity every 30 s while the tab is visible and the person was active in the last 5 minutes; sign out after 30 idle minutes.
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  useEffect(() => {
+    if (mode !== 'worker' || !getToken()) return;
+    api.get<{ seen: boolean }>('/admin/performance/notice').then(r => setNoticeOpen(!r.seen)).catch(() => {});
+    let last = Date.now();
+    const touch = () => { last = Date.now(); };
+    const events = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'];
+    events.forEach(e => window.addEventListener(e, touch, { passive: true }));
+    const t = setInterval(() => {
+      const idle = Date.now() - last;
+      if (idle > 30 * 60_000) { api.post('/admin/performance/session-end', { reason: 'IDLE' }).catch(() => {}); clearToken(); router.replace('/login'); return; }
+      if (document.visibilityState === 'visible' && idle < 5 * 60_000) api.post('/admin/performance/heartbeat', {}).catch(() => {});
+    }, 30_000);
+    if (document.visibilityState === 'visible') api.post('/admin/performance/heartbeat', {}).catch(() => {});
+    return () => { clearInterval(t); events.forEach(e => window.removeEventListener(e, touch)); };
+  }, [mode, router]);
 
   // Team requests: a small beep when something new needs this person, plus a sidebar badge.
   useEffect(() => {
@@ -183,7 +203,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones'];
             if (adminOnly.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
             // Any page outside this staff type's menu sends them back to the start page.
-            const allowed = ['/dashboard', '/dashboard/safety', ...ALL_WORKER_NAV.filter(i => (STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS).includes(i.label)).map(i => i.href)];
+            const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', ...ALL_WORKER_NAV.filter(i => (STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS).includes(i.label)).map(i => i.href)];
             if (pathname !== '/dashboard' && !allowed.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
           }
         }).catch(() => router.replace('/dashboard'));
@@ -202,7 +222,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const nav = mode === 'senior' ? SENIOR_NAV : staffAccessRole === 'FINANCE' ? FINANCE_NAV : staffNav(staffAccessRole, isSafetyStaff);
   const activeItem = nav.find(item => pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))) || nav.find(item => item.href === pathname);
   const pageTitle = pathname === '/dashboard' ? 'Overview' : (activeItem?.label || pathname.split('/').filter(Boolean).pop()?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || 'Workspace');
-  const handleLogout = () => { clearToken(); router.push('/login'); };
+  const handleLogout = () => { if (mode === 'worker') api.post('/admin/performance/session-end', { reason: 'LOGOUT' }).catch(() => {}); clearToken(); router.push('/login'); };
   const groupedNav = nav.reduce<Record<string, typeof nav>>((acc, item) => {
     (acc[item.group] ||= []).push(item);
     return acc;
@@ -269,7 +289,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         {mobileOpen && <div className="fixed inset-0 z-40 flex md:hidden"><button className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/><aside className="admin-sidebar relative z-10 flex h-full w-[285px] flex-col shadow-2xl"><div className="flex justify-end px-3 pt-3"><button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-white/70 hover:bg-white/10" aria-label="Close menu"><X size={18}/></button></div>{renderSidebar()}</aside></div>}
-        <main className="admin-main min-w-0 p-4 sm:p-6 lg:p-8">{storageOff && <div role="alert" className="mx-auto mb-4 block w-full max-w-[1600px] rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">File storage is not connected, so photos and documents cannot be uploaded. Add the Bunny.net storage details on the server.</div>}{keyDue && <a href="/dashboard/eversend" className={"mx-auto mb-4 block w-full max-w-[1600px] rounded-2xl border px-4 py-3 text-sm font-semibold " + ((keyDue.status === "OVERDUE" || keyDue.status === "REVOKED") ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-900")}>{keyDue.status === "REVOKED" ? "Eversend keys are revoked and payments are paused. Tap to enter new keys." : <>{keyDue.status === "OVERDUE" ? "Eversend API keys are overdue for rotation" : "Eversend API keys are due for rotation soon"} ({keyDue.days} days old). Tap to rotate safely.</>}</a>}<div className="mx-auto w-full max-w-[1600px]">{children}</div><footer className="mx-auto mt-10 flex max-w-[1600px] flex-col gap-2 border-t border-slate-200/70 pt-4 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} Zana Ride · Operations platform</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Workspace ready</span></footer></main>
+        <main className="admin-main min-w-0 p-4 sm:p-6 lg:p-8">{storageOff && <div role="alert" className="mx-auto mb-4 block w-full max-w-[1600px] rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">File storage is not connected, so photos and documents cannot be uploaded. Add the Bunny.net storage details on the server.</div>}{keyDue && <a href="/dashboard/eversend" className={"mx-auto mb-4 block w-full max-w-[1600px] rounded-2xl border px-4 py-3 text-sm font-semibold " + ((keyDue.status === "OVERDUE" || keyDue.status === "REVOKED") ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-900")}>{keyDue.status === "REVOKED" ? "Eversend keys are revoked and payments are paused. Tap to enter new keys." : <>{keyDue.status === "OVERDUE" ? "Eversend API keys are overdue for rotation" : "Eversend API keys are due for rotation soon"} ({keyDue.days} days old). Tap to rotate safely.</>}</a>}{noticeOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-5"><h2 className="text-lg font-black text-slate-900">How your work time is recorded</h2><p className="mt-2 text-sm text-slate-700">While you use this workspace we record when you sign in and out, and the minutes you are actually active (the page is open and you are clicking or typing). Idle time is not counted, and you are signed out after 30 minutes of inactivity. We also record your reply speed, resolved cases and customer ratings. This is used for performance points, the CSR of the week and compensation. You can see your own figures any time under My performance.</p><button onClick={() => { api.post('/admin/performance/notice', {}).catch(() => {}); setNoticeOpen(false); }} className="mt-4 w-full rounded-xl bg-[#00806A] py-2.5 text-sm font-bold text-white">I understand</button></div></div>}<div className="mx-auto w-full max-w-[1600px]">{children}</div><footer className="mx-auto mt-10 flex max-w-[1600px] flex-col gap-2 border-t border-slate-200/70 pt-4 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} Zana Ride · Operations platform</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Workspace ready</span></footer></main>
       </div>
     </div>
   );

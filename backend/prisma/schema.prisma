@@ -1112,6 +1112,9 @@ model SupportChat {
   csatComment           String?
   csatAt                DateTime?
   reopenCount           Int              @default(0)
+  // Staff performance (additive): who gave the first reply and who resolved the conversation.
+  firstResponseById     String?
+  resolvedById          String?
   assignedStaff         User?            @relation("SupportChatAssignedStaff", fields: [assignedStaffId], references: [id])
   user                  User             @relation("SupportChatCustomer", fields: [userId], references: [id], onDelete: Cascade)
   messages              SupportMessage[]
@@ -2180,4 +2183,42 @@ model SupportRequestMessage {
   request   SupportRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
   @@index([requestId, createdAt])
+}
+
+// Staff performance and time tracking (additive).
+model StaffSession {
+  id         String    @id @default(uuid())
+  userId     String
+  startedAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  endedAt    DateTime?
+  endReason  String? // LOGOUT | IDLE | EXPIRED
+  device     String?
+
+  @@index([userId, startedAt])
+}
+
+model StaffActivityDay {
+  id            String   @id @default(uuid())
+  userId        String
+  day           String // YYYY-MM-DD, Kigali time
+  activeSeconds Int      @default(0)
+  firstSeenAt   DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+
+  @@unique([userId, day])
+  @@index([day])
+}
+
+model CsrWeek {
+  id        String   @id @default(uuid())
+  weekStart String   @unique // Monday, YYYY-MM-DD, Kigali time
+  userId    String
+  name      String
+  points    Int
+  resolved  Int
+  ratings   Int
+  avgRating Float?
+  avgFirstReplySeconds Int?
+  createdAt DateTime @default(now())
 }
