@@ -8,6 +8,7 @@ import { estimateRide, createRide, ServiceType, fetchWallet, validateRidePromo, 
 import { ApiError, api } from '../../lib/api/client';
 import BrandedMap from '../../components/BrandedMap';
 import { LOCATION_ERROR_MESSAGE } from '../../lib/location';
+import { useNearbyRiders } from '../../lib/zanaRiders';
 import { useLivePickup, rememberManualPickup } from '../../lib/useLivePickup';
 import { reverseGeocode } from '../../lib/geocode';
 import { searchPlaces, getPlaceCoordinates, type PlaceSuggestion } from '../../lib/places-api';
@@ -70,6 +71,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
   const destLng = Number(params.get('lng'));
   const preselected = params.get('service') as ServiceType | null;
   const [pickup, setPickup] = useState(initialPickup);
+  const nearbyRiders = useNearbyRiders(pickup);
   const [pickupAddress, setPickupAddress] = useState(initialAddress);
   const [editingPickup, setEditingPickup] = useState(false);
   const [pickupQuery, setPickupQuery] = useState('');
@@ -243,6 +245,7 @@ function RideOptionsContent({ initialPickup, initialAddress }: { initialPickup: 
             origin={pickup}
             destination={{ lat: destLat, lng: destLng }}
             vehicleType={selected ?? 'BIKE'}
+            nearbyDrivers={nearbyRiders}
             height="100%"
             draggablePickup
             onPickupChange={c => handlePickupChange(c)}
