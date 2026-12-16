@@ -17,6 +17,7 @@ import { haptic } from '../lib/haptics';
 import { api } from '../lib/api/client';
 import { useLang } from '../lib/LangContext';
 import { LOCATION_ERROR_MESSAGE } from '../lib/location';
+import { useNearbyRiders } from '../lib/zanaRiders';
 import { useLivePickup } from '../lib/useLivePickup';
 import { useDocLock } from '../lib/useDocLock';
 import './zana-city-home.css';
@@ -63,6 +64,7 @@ export default function HomePage() {
   const [recentPlace, setRecentPlace] = useState<Place | null>(null);
   const [mapFocusY, setMapFocusY] = useState(0.14);
   const { pickup, address: pickupAddress, status: pickupStatus, retry: retryLocation } = useLivePickup();
+  const nearbyRiders = useNearbyRiders(pickup);
   const [loadError, setLoadError] = useState(false);
   const [recoveringRide, setRecoveringRide] = useState(false);
   const [sheetState, setSheetState] = useState<SheetState>('half');
@@ -182,7 +184,7 @@ export default function HomePage() {
   return (
     <main className="zana-city-home" data-sheet={sheetState}>
       <div className="zana-city-map" aria-label={t('Map of Kigali')}>
-        <BrandedMap origin={pickup ?? undefined} height="100%" focusY={mapFocusY} />
+        <BrandedMap origin={pickup ?? undefined} nearbyDrivers={nearbyRiders} height="100%" focusY={mapFocusY} />
         <div className="zana-city-contours" aria-hidden="true" />
         {pickupStatus === 'locating' && (
           <div className="zana-city-finding" role="status" aria-live="polite" style={{ top: `${mapFocusY * 100}%` }}>

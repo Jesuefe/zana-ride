@@ -20,6 +20,7 @@ import ZanaLoading from '../../components/ZanaLoading';
 import TripSafety from '../../components/TripSafety';
 import { AddStopSheet, AirportReturnCard, CancelReasonSheet, ContactDriverSheet, InviteFriendButton, RouteAndPaymentCards, WaitingBanner, WaitingInfoSheet, dropoffClock, isAirport } from '../../components/trip/TripSheets';
 import { useDocLock } from '../../lib/useDocLock';
+import { useRideTrafficProbe } from '../../lib/zanaRiders';
 
 const STATUS_COPY: Record<string, string> = {
   SEARCHING_DRIVER: 'Finding your driver…',
@@ -383,6 +384,7 @@ function TrackingContent() {
   );
 
   const rideInProgress = status === 'RIDE_IN_PROGRESS';
+  useRideTrafficProbe(rideInProgress);
 
   useEffect(() => {
     const arrivedAt = primaryTrip?.arrivedAt;

@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException, ConflictException, BadGatewayException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, Optional, NotFoundException, ConflictException, BadGatewayException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../deliveries/storage.service';
 import { DriverApprovalStatus, DriverOnlineStatus, ServiceType } from '@prisma/client';
 import { ZanaGateway } from '../gateway/zana.gateway';
+import { TrafficService, speedBetween } from '../navigation/traffic.service';
 
 const DRIVER_ONLINE_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
 
@@ -19,6 +20,7 @@ export class DriversService {
     private prisma: PrismaService,
     private storage: StorageService,
     private gateway: ZanaGateway,
+    @Optional() private traffic?: TrafficService,
   ) {}
 
   // Previously wallet balance and commission debt were two entirely
@@ -144,7 +146,7 @@ export class DriversService {
   // and force that device offline rather than keep working invisibly
   // alongside another active session.
   async updateLocation(driverId: string, lat: number, lng: number, sessionId?: string) {
-    const driver = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { activeSessionId: true, testOverrideLat: true, testOverrideLng: true } });
+    const driver = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { activeSessionId: true, testOverrideLat: true, testOverrideLng: true, lastLat: true, lastLng: true, lastLocationAt: true, onlineStatus: true } });
     if (sessionId && driver?.activeSessionId && driver.activeSessionId !== sessionId) {
       throw new ForbiddenException('SESSION_SUPERSEDED');
     }
@@ -159,6 +161,14 @@ export class DriversService {
       where: { id: driverId },
       data: { lastLat: finalLat, lastLng: finalLng, lastLocationAt: new Date() },
     });
+
+    // Quiet traffic sample from the ping before this one (no ids are kept).
+    try {
+      if (!driver?.testOverrideLat && driver?.lastLat != null && driver.lastLng != null && driver.lastLocationAt && driver.onlineStatus !== DriverOnlineStatus.OFFLINE) {
+        const kmh = speedBetween({ lat: driver.lastLat, lng: driver.lastLng, at: driver.lastLocationAt.getTime() }, { lat: finalLat, lng: finalLng, at: Date.now() });
+        if (kmh != null) this.traffic?.record(finalLat, finalLng, kmh);
+      }
+    } catch { /* never let a statistic break a location update */ }
 
     // Every accepted driver location update is also a live tracking event.
     // This is what makes the customer/merchant/admin delivery maps move in

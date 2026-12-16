@@ -1,8 +1,11 @@
-import { Body, Controller, Get, Logger, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Logger, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { TrafficService } from './traffic.service';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { JwtPayload } from '../auth/jwt.strategy';
 
 export type PlaceFeature = { type: 'Feature'; properties: { id: string; name: string; kind: string; open: boolean }; geometry: { type: 'Point'; coordinates: [number, number] } };
 
@@ -29,7 +32,7 @@ export function toPlaceFeatures(merchants: any[], branches: any[]): { type: 'Fea
 @Controller('maps')
 @SkipThrottle({ short: true, long: true }) // tiles come in bursts; the app throttlers are named short/long
 export class MapsController {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private traffic: TrafficService) {}
 
   private placesCache: { at: number; data: any } | null = null;
 
@@ -67,6 +70,53 @@ export class MapsController {
       const line = JSON.stringify({ stage: String(body?.stage ?? '').slice(0, 40), msg: String(body?.msg ?? '').slice(0, 300), ua: String(body?.ua ?? '').slice(0, 160) });
       this.log.warn(line);
     } catch { /* never fail the app over a log line */ }
+    return res.status(204).end();
+  }
+
+  /**
+   * Other Zana riders near a point, for both the driver and the customer map.
+   * Anonymous by design: only a rounded position and a vehicle type. No ids, names, plates or ratings.
+   */
+  @Get('riders')
+  @UseGuards(JwtAuthGuard)
+  @SkipThrottle({ short: false, long: false })
+  @Throttle({ short: { limit: 5, ttl: 1000 }, long: { limit: 40, ttl: 60000 } })
+  async riders(@Query('lat') lat: string, @Query('lng') lng: string, @Query('radiusKm') radiusKm: string, @CurrentUser() user: JwtPayload) {
+    const la = Number(lat), ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return { type: 'FeatureCollection', features: [] };
+    const r = Math.min(Math.max(Number(radiusKm) || 2, 0.5), 3);
+    const dLat = r / 111, dLng = r / (111 * Math.max(Math.cos((la * Math.PI) / 180), 0.2));
+    const rows = await this.prisma.driver.findMany({
+      where: {
+        approvalStatus: 'APPROVED',
+        onlineStatus: { in: ['ONLINE', 'BUSY'] },
+        lastLocationAt: { gte: new Date(Date.now() - 2 * 60 * 1000) },
+        lastLat: { gte: la - dLat, lte: la + dLat },
+        lastLng: { gte: ln - dLng, lte: ln + dLng },
+        NOT: { userId: user.sub },
+      },
+      select: { serviceType: true, lastLat: true, lastLng: true },
+      take: 60,
+    });
+    return {
+      type: 'FeatureCollection',
+      features: rows.map((d) => ({
+        type: 'Feature',
+        properties: { t: d.serviceType === 'BIKE' ? 'BIKE' : 'CAR' },
+        // about 11 m precision: good enough to see who is around, not to follow anyone
+        geometry: { type: 'Point', coordinates: [Math.round(d.lastLng! * 1e4) / 1e4, Math.round(d.lastLat! * 1e4) / 1e4] },
+      })),
+    };
+  }
+
+  /** Customer phones report their speed during a ride so we can see traffic. Nothing identifying is stored. */
+  @Post('probe')
+  @UseGuards(JwtAuthGuard)
+  @SkipThrottle({ short: false, long: false })
+  @Throttle({ short: { limit: 3, ttl: 1000 }, long: { limit: 12, ttl: 60000 } })
+  probe(@Body() body: any, @Res() res: Response) {
+    const kmh = Number(body?.speed) * 3.6; // GPS speed arrives in metres per second
+    this.traffic.record(Number(body?.lat), Number(body?.lng), kmh);
     return res.status(204).end();
   }
 

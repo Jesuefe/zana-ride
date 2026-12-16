@@ -2387,3 +2387,18 @@ model TripCancellation {
   @@index([driverId, createdAt])
   @@index([createdAt])
 }
+
+// Quiet traffic probes: anonymous, aggregated per ~110 m map cell, weekday and hour (Kigali time).
+// No user, driver or trip ids are ever stored here.
+model TrafficCell {
+  cell      String
+  dow       Int
+  hour      Int
+  samples   Int      @default(0)
+  speedSum  Float    @default(0)
+  speedMax  Float    @default(0)
+  updatedAt DateTime @default(now())
+
+  @@id([cell, dow, hour])
+  @@index([updatedAt])
+}

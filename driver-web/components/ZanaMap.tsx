@@ -239,6 +239,14 @@ export default function ZanaMap({
           map.addSource('route', { type: 'geojson', data: EMPTY_LINE });
           map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#1B8FC4' : '#0B3D91', 'line-width': navigationMode ? 14 : 9, 'line-opacity': nightRef.current ? 0.55 : 1, 'line-blur': nightRef.current ? 2 : 0 } });
           map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#5CE1FF' : '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
+          // Other Zana riders nearby: anonymous dots only, refreshed by the effect below.
+          map.addSource('zana-riders', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+          map.addLayer({ id: 'zana-riders-dot', type: 'circle', source: 'zana-riders', minzoom: 11,
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 18, 9],
+              'circle-color': ['case', ['==', ['get', 't'], 'BIKE'], '#FFB020', '#38BDF8'],
+              'circle-stroke-color': nightRef.current ? '#1B2740' : '#FFFFFF', 'circle-stroke-width': 2,
+            } }, 'route-casing');
           // Zana merchants and their branches, under the route line.
           api.get<any>('/maps/places').then((fc) => {
             if (!fc?.features || !map.getStyle()) return;
@@ -282,6 +290,24 @@ export default function ZanaMap({
     prevPosRef.current = position;
     onGpsUpdate({ lat: position.lat, lng: position.lng, heading: headingRef.current });
   }, [position?.lat, position?.lng, onGpsUpdate]);
+
+  // Other Zana riders around you (anonymous), refreshed every few seconds while the screen is visible.
+  useEffect(() => {
+    if (!ready) return;
+    let stop = false;
+    const pull = async () => {
+      const map = mapRef.current, d = latestPosRef.current;
+      if (stop || !map || !d || (typeof document !== 'undefined' && document.hidden)) return;
+      try {
+        const fc = await api.get<any>(`/maps/riders?lat=${d.lat.toFixed(4)}&lng=${d.lng.toFixed(4)}&radiusKm=2`);
+        const src = map.getSource('zana-riders');
+        if (fc?.features && src) src.setData(fc);
+      } catch { /* riders are a bonus; the map works without them */ }
+    };
+    void pull();
+    const t = setInterval(pull, 8000);
+    return () => { stop = true; clearInterval(t); };
+  }, [ready]);
 
   // Phone compass: when the rider is stopped or slow, GPS heading is stale, so face the way the phone faces.
   useEffect(() => {
