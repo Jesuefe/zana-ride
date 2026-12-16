@@ -31,6 +31,7 @@ import { SupportCrmModule } from './support-crm/support-crm.module';
 import { OpsFixesModule } from './ops-fixes/ops-fixes.module';
 import { TeamRequestsModule } from './team-requests/team-requests.module';
 import { StaffPerformanceModule } from './staff-performance/staff-performance.module';
+import { RetentionModule } from './retention/retention.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { CallsModule } from './calls/calls.module';
@@ -82,6 +83,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     OpsFixesModule,
     TeamRequestsModule,
     StaffPerformanceModule,
+    RetentionModule,
     AccountDeletionModule,
     WebhooksModule,
     BusinessModule,

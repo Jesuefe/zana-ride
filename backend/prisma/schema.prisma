@@ -2279,3 +2279,10 @@ model StaffScoreDispute {
   @@index([status, createdAt])
   @@index([staffId, createdAt])
 }
+
+// One row per Kigali day: how many customers were in each retention segment.
+model RetentionSnapshot {
+  day        String   @id
+  countsJson String
+  createdAt  DateTime @default(now())
+}
