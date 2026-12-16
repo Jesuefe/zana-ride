@@ -8,3 +8,7 @@ export const GOOGLE_MAPS_EMBED_KEY = 'AIzaSyD4o-fXIpmGozrClaP1niC407cgRCrzSTI';
 // an unused key sitting in source control is a live credential and a bug
 // waiting to happen with no code path to explain why it's there.
 // export const GOOGLE_NAV_API_KEY_IOS = 'REPLACE_WITH_A_REAL_RESTRICTED_KEY';
+
+// Vector map ID: lets the map tilt and turn with the driver. Create your own in Google Cloud Console
+// (Map Management, JavaScript, Vector) and set NEXT_PUBLIC_GOOGLE_MAP_ID; DEMO_MAP_ID is Google's test ID.
+export const GOOGLE_MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAP_ID || 'DEMO_MAP_ID';

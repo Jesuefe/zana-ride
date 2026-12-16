@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { loadGoogleMaps } from '../lib/mapsLoader';
+import { GOOGLE_MAP_ID } from '../lib/config';
 
 type LatLng = { lat: number; lng: number };
 
@@ -43,7 +44,7 @@ export default function DriverMap({
   height = 200,
   lang = 'en',
 }: {
-  position: LatLng | null;
+  position: (LatLng & { speed?: number | null; heading?: number | null }) | null;
   target?: LatLng;
   navigationMode?: boolean;
   height?: number | string;
@@ -60,16 +61,27 @@ export default function DriverMap({
   const headingRef = useRef(0);
   const followingRef = useRef(true);
   const boundsFittedRef = useRef(false);
+  const pathRef = useRef<LatLng[]>([]);
+  const pathIdxRef = useRef(0);
+  const [speedKmh, setSpeedKmh] = useState<number | null>(null);
 
   const [eta, setEta] = useState<{ duration: string; distance: string } | null>(null);
   const [following, setFollowing] = useState(true);
   const [mapsReady, setMapsReady] = useState(false);
+  const [etaClock, setEtaClock] = useState('');
 
   const updateCamera = useCallback((dPos: DriverPosition) => {
     const map = mapRef.current;
     if (!map || !followingRef.current) return;
-    map.panTo({ lat: dPos.lat, lng: dPos.lng });
-  }, []);
+    if (navigationMode && typeof map.moveCamera === 'function') {
+      // Driver-view: close in, tilted, turned so the road ahead points up.
+      map.moveCamera({ center: { lat: dPos.lat, lng: dPos.lng }, heading: dPos.heading, tilt: 60, zoom: 18 });
+      // Sit the car in the lower part of the screen so more road shows ahead.
+      try { map.panBy(0, 140); } catch { /* not supported on this map type */ }
+    } else {
+      map.panTo({ lat: dPos.lat, lng: dPos.lng });
+    }
+  }, [navigationMode]);
 
   const updateMarker = useCallback((dPos: DriverPosition) => {
     const map = mapRef.current;
@@ -84,7 +96,7 @@ export default function DriverMap({
       strokeColor: '#FFFFFF',
       strokeWeight: 3,
       scale: 1.6,
-      rotation: dPos.heading,
+      rotation: navigationMode && followingRef.current ? 0 : dPos.heading,
       anchor: new G.Point(0, 0),
     };
 
@@ -94,12 +106,29 @@ export default function DriverMap({
       markerRef.current.setPosition(pos);
       markerRef.current.setIcon(icon);
     }
-  }, []);
+  }, [navigationMode]);
+
+  // Only draw the road still to go: drop the part behind the driver as they pass it.
+  const trimRoute = (dPos: DriverPosition) => {
+    const line = polylineRef.current;
+    const path = pathRef.current;
+    if (!line || path.length < 2) return;
+    let best = pathIdxRef.current, bestD = Infinity;
+    const end = Math.min(path.length, pathIdxRef.current + 60);
+    for (let i = pathIdxRef.current; i < end; i++) {
+      const d = haversineM(dPos, path[i]);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (bestD > 60) return; // off the line; leave it until the route is replaced
+    pathIdxRef.current = best;
+    line.setPath([{ lat: dPos.lat, lng: dPos.lng }, ...path.slice(best + 1)]);
+  };
 
   const onGpsUpdate = useCallback((dPos: DriverPosition) => {
     latestPosRef.current = dPos;
     updateMarker(dPos);
     updateCamera(dPos);
+    trimRoute(dPos);
   }, [updateMarker, updateCamera]);
 
   // Fetches once per target, not on a repeated timer or every GPS tick —
@@ -120,15 +149,17 @@ export default function DriverMap({
         if (!leg) return;
 
         setEta({ duration: leg.duration.text, distance: leg.distance.text });
+        setEtaClock(new Date(Date.now() + (leg.duration.value ?? 0) * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }));
 
         const path: { lat: number; lng: number }[] = [];
         leg.steps.forEach((s: any) => {
           (s.path ?? []).forEach((ll: any) => path.push({ lat: ll.lat(), lng: ll.lng() }));
         });
 
+        pathRef.current = path; pathIdxRef.current = 0;
         if (polylineRef.current) polylineRef.current.setMap(null);
         polylineRef.current = new G.Polyline({
-          path, strokeColor: '#00A082', strokeWeight: 6, strokeOpacity: 0.95, geodesic: true, map,
+          path, strokeColor: '#1A73E8', strokeWeight: navigationMode ? 9 : 6, strokeOpacity: 0.95, geodesic: true, map,
         });
 
         if (!targetMarkerRef.current) {
@@ -138,7 +169,7 @@ export default function DriverMap({
           });
         }
 
-        if (!boundsFittedRef.current) {
+        if (!boundsFittedRef.current && !navigationMode) {
           boundsFittedRef.current = true;
           const bounds = new G.LatLngBounds();
           path.forEach(p => bounds.extend(p));
@@ -148,7 +179,7 @@ export default function DriverMap({
         }
       }
     );
-  }, []);
+  }, [navigationMode]);
 
   useEffect(() => {
     loadGoogleMaps().then(() => {
@@ -159,15 +190,16 @@ export default function DriverMap({
 
       const map = new G.Map(containerRef.current, {
         center: { lat: initPos.lat, lng: initPos.lng },
-        zoom: 14,
+        zoom: navigationMode ? 18 : 14,
+        ...(navigationMode ? { mapId: GOOGLE_MAP_ID, tilt: 60 } : {}),
         disableDefaultUI: true,
         gestureHandling: 'greedy',
         clickableIcons: false,
-        mapTypeId: 'roadmap',
-        styles: [
+        // A map ID brings its own styling; the style rules only apply to plain maps.
+        ...(navigationMode ? {} : { mapTypeId: 'roadmap', styles: [
           { featureType: 'poi.business', stylers: [{ visibility: 'off' }] },
           { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-        ],
+        ] }),
       });
 
       map.addListener('dragstart', () => {
@@ -189,7 +221,11 @@ export default function DriverMap({
   useEffect(() => {
     if (!position) return;
 
-    if (prevPosRef.current) {
+    const kmh = position.speed != null && position.speed >= 0 ? Math.round(position.speed * 3.6) : null;
+    setSpeedKmh(kmh);
+    if (position.heading != null && !Number.isNaN(position.heading) && (position.speed ?? 0) > 1) {
+      headingRef.current = position.heading;
+    } else if (prevPosRef.current) {
       const dist = haversineM(prevPosRef.current, position);
       if (dist > 2) headingRef.current = calcBearing(prevPosRef.current, position);
     }
@@ -226,6 +262,13 @@ export default function DriverMap({
         </button>
       )}
 
+      {navigationMode && speedKmh != null && (
+        <div style={{ position: 'absolute', bottom: 64, left: 12, zIndex: 10, background: 'white', borderRadius: 999, width: 56, height: 56, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ fontWeight: 900, fontSize: 18, color: '#111827', lineHeight: 1 }}>{speedKmh}</span>
+          <span style={{ fontSize: 9, color: '#6B7280' }}>km/h</span>
+        </div>
+      )}
+
       {eta && (
         <div style={{
           position: 'absolute', bottom: 12, left: 12, zIndex: 10,
@@ -236,6 +279,7 @@ export default function DriverMap({
           <span style={{ fontWeight: 800, color: '#00A082' }}>{eta.duration}</span>
           <span style={{ color: '#9CA3AF' }}>·</span>
           <span style={{ color: '#6B7280' }}>{eta.distance}</span>
+          {etaClock && <><span style={{ color: '#9CA3AF' }}>·</span><span style={{ color: '#6B7280' }}>{etaClock}</span></>}
         </div>
       )}
     </div>
