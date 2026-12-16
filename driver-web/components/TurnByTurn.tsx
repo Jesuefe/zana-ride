@@ -20,12 +20,12 @@ const OFF_ROUTE_M = 80;
 const ADVANCE_M = 25;
 
 function Icon({ step }: { step: Step }) {
-  if (step.type === 'arrive') return <Flag size={28} />;
+  if (step.type === 'arrive') return <Flag size={22} />;
   const m = step.modifier ?? '';
-  if (m.includes('left')) return <CornerUpLeft size={28} />;
-  if (m.includes('right')) return <CornerUpRight size={28} />;
-  if (m === 'uturn') return <RotateCcw size={28} />;
-  return <ArrowUp size={28} />;
+  if (m.includes('left')) return <CornerUpLeft size={22} />;
+  if (m.includes('right')) return <CornerUpRight size={22} />;
+  if (m === 'uturn') return <RotateCcw size={22} />;
+  return <ArrowUp size={22} />;
 }
 
 /**
@@ -88,28 +88,36 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch { /* voice is a bonus */ }
   }, [toTurn != null ? Math.floor(toTurn / 20) : null, idx, voice]);
 
+  const next = route?.steps[idx + 1];
+  const headline = step ? (step.type === 'arrive' && toTurn != null && toTurn > 40 ? 'Your destination is ahead' : step.instruction) : '';
   if (!target) return null;
   return (
     <div className="pointer-events-none absolute left-3 right-20 top-3 z-40 flex justify-center">
-      <div className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-zana-primary px-4 py-3 text-white shadow-xl">
+      <div className="pointer-events-auto w-full max-w-md overflow-hidden rounded-2xl bg-[#0F5C52] text-white shadow-xl">
         {step ? (
-          <>
-            <span className="shrink-0"><Icon step={step} /></span>
+          <div className="flex items-center gap-3 px-4 py-3">
+            <span className="shrink-0 scale-125"><Icon step={step} /></span>
             <div className="min-w-0 flex-1">
-              <p className="text-lg font-black leading-tight">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
-              <p className="truncate text-sm font-semibold opacity-95">{step.type === 'arrive' && toTurn != null && toTurn > 40 ? 'Your destination is ahead' : step.instruction}</p>
+              <p className="text-3xl font-black leading-none">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
+              <p className="mt-1 line-clamp-2 text-base font-bold leading-tight">{headline}</p>
             </div>
-          </>
+            <button type="button" onClick={() => setVoice(v => !v)} aria-label={voice ? 'Mute voice' : 'Unmute voice'} className="shrink-0 self-start rounded-full bg-white/20 p-2">
+              {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            </button>
+          </div>
         ) : (
-          <>
+          <div className="flex items-center gap-3 px-4 py-3">
             <Navigation size={26} className="shrink-0" />
             <p className="flex-1 text-sm font-semibold">{error ? 'Directions unavailable. Use the map line.' : 'Finding the best route…'}</p>
-          </>
+          </div>
         )}
-        {route && <span className="shrink-0 text-right text-xs font-semibold opacity-90">{say(route.distance)}<br />{Math.max(1, Math.round(route.duration / 60))} min</span>}
-        <button type="button" onClick={() => setVoice(v => !v)} aria-label={voice ? 'Mute voice' : 'Unmute voice'} className="shrink-0 rounded-full bg-white/20 p-2">
-          {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
-        </button>
+        {next && step?.type !== 'arrive' && (
+          <div className="flex items-center gap-2 bg-black/25 px-4 py-1.5 text-xs font-semibold">
+            <span className="opacity-80">Then</span>
+            <span className="shrink-0"><Icon step={next} /></span>
+            <span className="truncate">{next.instruction}</span>
+          </div>
+        )}
       </div>
     </div>
   );
