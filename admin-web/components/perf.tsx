@@ -13,3 +13,9 @@ export const RULE_LABELS: Record<string, string> = {
   rating5: '5-star rating', rating4: '4-star rating', rating3: '3-star rating', rating2: '2-star rating', rating1: '1-star rating', reopened: 'Chat reopened by the customer',
 };
 export const PERIODS: [string, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
+export const TYPE_LABELS: Record<string, string> = { CUSTOMER_SUPPORT: 'Customer support', OPERATIONS: 'Operations', DRIVER_OPERATIONS: 'Driver operations', MERCHANT_OPERATIONS: 'Merchant operations', MARKET_OPERATIONS: 'Market operations', FINANCE: 'Finance', SAFETY: 'Safety', ADMIN: 'Admin' };
+export const GATE_LABELS: Record<string, string> = {
+  minRating: 'Minimum average rating (1–5)', minQaPct: 'Minimum QA score %', maxReopenPct: 'Maximum reopened chats %',
+  maxReversalPct: 'Maximum reversed decisions or fixes %', minOnTimePct: 'Minimum requests answered on time %', minSamples: 'Cases needed before a gate applies',
+};
+export const fmtKpi = (k: { unit: string; value: number | null }) => (k.value == null ? '—' : k.unit === 'pct' ? `${k.value}%` : k.unit === 'sec' ? dur(k.value) : String(k.value));

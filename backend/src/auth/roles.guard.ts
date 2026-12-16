@@ -69,7 +69,7 @@ export class RolesGuard implements CanActivate {
     // Team requests are open to every staff type; the service decides who sees and does what.
     if (matches(['/admin/team-requests'])) return true;
     // Every staff member reports their own time on the job and reads their own figures.
-    if (/^\/admin\/performance\/(heartbeat|session-end|notice|my)$/.test(path)) return true;
+    if (/^\/admin\/performance\/(heartbeat|session-end|notice|my|my\/disputes)$/.test(path)) return true;
     // Deletion requests: support files and watches, operations works them. The service enforces who may do what.
     if (matches(['/admin/deletion-requests'])) return true;
 

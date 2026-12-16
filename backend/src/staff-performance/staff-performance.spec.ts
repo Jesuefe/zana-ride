@@ -47,7 +47,7 @@ function make() {
     supportConfig: { findUnique: jest.fn(async () => null), upsert: jest.fn(async () => ({})) },
     auditLog: { create: jest.fn(async () => ({})) },
   };
-  return { svc: new StaffPerformanceService(prisma), prisma, sessions, days };
+  return { svc: new StaffPerformanceService(prisma, {} as any), prisma, sessions, days };
 }
 
 describe('StaffPerformanceService', () => {

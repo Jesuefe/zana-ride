@@ -2250,3 +2250,32 @@ model AccountDeletionRequest {
   @@index([userId, status])
   @@index([status, createdAt])
 }
+
+// Supervisor quality review of one resolved support chat (score 1-5).
+model StaffQaReview {
+  id         String   @id @default(uuid())
+  chatId     String   @unique
+  agentId    String
+  reviewerId String
+  score      Int
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@index([agentId, createdAt])
+}
+
+// A staff member asks for a low customer rating to be set aside; an admin decides.
+model StaffScoreDispute {
+  id           String    @id @default(uuid())
+  chatId       String    @unique
+  staffId      String
+  reason       String
+  status       String    @default("PENDING") // PENDING | UPHELD | REJECTED
+  decidedById  String?
+  decisionNote String?
+  decidedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([staffId, createdAt])
+}

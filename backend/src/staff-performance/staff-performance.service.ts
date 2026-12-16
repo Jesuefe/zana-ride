@@ -2,6 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, Logger } from '@ne
 import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { DEFAULT_SLA } from '../support-crm/support-sla';
+import { ScorecardService } from './scorecard.service';
+import { balancedScore, emptyExtra, evaluateGates, kpisFor } from './scorecard.rules';
 import { CSR_MIN_RATINGS, CSR_MIN_RESOLVED, DEFAULT_POINTS, PointRules, Row, SESSION_GAP_SEC, kigaliDay, mergePoints, pickCsr, previousWeekStart, ratingPoints, rangeOf } from './performance.rules';
 
 type U = { sub: string; role: string };
@@ -10,7 +12,7 @@ const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b,
 @Injectable()
 export class StaffPerformanceService {
   private log = new Logger('StaffPerformance');
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private sc: ScorecardService) {}
 
   private admin(u: U) { if (u.role !== 'ADMIN') throw new ForbiddenException('Only an admin can see staff performance'); }
   private async rules(): Promise<PointRules> {
@@ -32,7 +34,7 @@ export class StaffPerformanceService {
 
   // ---------- the numbers ----------
   async rows(from: Date, to: Date): Promise<(Row & Record<string, any>)[]> {
-    const [rules, sla] = await Promise.all([this.rules(), this.sla()]);
+    const [rules, sla, gates, extras, aside] = await Promise.all([this.rules(), this.sla(), this.sc.gates(), this.sc.extras(from, to), this.sc.setAsideChats()]);
     const sel = { id: true, priority: true, createdAt: true, firstResponseAt: true, firstResponseById: true, resolvedAt: true, resolvedById: true, assignedStaffId: true, reopenCount: true, csatScore: true, csatAt: true } as const;
     const [resolvedChats, firstChats, ratedChats, requests, fixes, activity, sessions] = await Promise.all([
       this.prisma.supportChat.findMany({ where: { resolvedById: { not: null }, resolvedAt: { gte: from, lt: to } }, select: sel }),
@@ -57,7 +59,7 @@ export class StaffPerformanceService {
       if (secs <= (sla.frtMinutes[c.priority] ?? sla.frtMinutes.NORMAL) * 60) { s.firstOk++; s.points += rules.firstReplyOnTime; }
     }
     for (const c of ratedChats) {
-      const owner = c.resolvedById ?? c.assignedStaffId; if (!owner) continue;
+      const owner = c.resolvedById ?? c.assignedStaffId; if (!owner || aside.has(c.id)) continue;
       const s = get(owner); s.ratings++; s.ratingSum += c.csatScore!; s.points += ratingPoints(rules, c.csatScore!);
     }
     for (const r of requests) {
@@ -75,9 +77,9 @@ export class StaffPerformanceService {
     const staff = await this.prisma.user.findMany({ where: { OR: [{ id: { in: [...m.keys()] } }, { role: 'STAFF' }] }, select: { id: true, firstName: true, lastName: true, role: true, staffMember: { select: { accessRole: true, role: true, active: true } } } });
     for (const u of staff) get(u.id);
     const byId = new Map(staff.map(u => [u.id, u]));
-    return [...m.values()].map(s => {
+    const built = [...m.values()].map(s => {
       const u = byId.get(s.userId);
-      return {
+      const row = {
         userId: s.userId, name: u ? [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Staff' : 'Former staff', accessRole: u?.role === 'ADMIN' ? 'ADMIN' : u?.staffMember?.accessRole ?? null, jobTitle: u?.staffMember?.role ?? null, active: u?.staffMember?.active ?? true,
         resolved: s.resolved, avgResolveSeconds: avg(s.resolveSecs), resolveOnTimePct: s.resolved ? Math.round((s.resolveOk / s.resolved) * 100) : null,
         firstReplies: s.firstReplies, avgFirstReplySeconds: avg(s.firstSecs), firstReplyOnTimePct: s.firstReplies ? Math.round((s.firstOk / s.firstReplies) * 100) : null,
@@ -85,15 +87,25 @@ export class StaffPerformanceService {
         requestsAnswered: s.requestsAnswered, avgClaimSeconds: avg(s.claimSecs), fixes: s.fixes,
         activeSeconds: s.activeSeconds, daysActive: s.daysActive, sessions: s.sessions, firstSeenAt: s.firstSeenAt, lastSeenAt: s.lastSeenAt,
       };
+      const x = extras.get(s.userId) ?? emptyExtra();
+      return { ...row, kpis: kpisFor(row.accessRole, x, row), gate: evaluateGates(gates, row, x), score: balancedScore(row, x), typeRank: null as number | null, typeSize: 0 };
     }).sort((a, b) => b.points - a.points || b.resolved - a.resolved);
+    // Rank inside the same staff type only: nobody is compared with a different job.
+    const groups = new Map<string, typeof built>();
+    for (const r of built) { const k = r.accessRole ?? 'NONE'; (groups.get(k) ?? groups.set(k, []).get(k)!).push(r); }
+    for (const g of groups.values()) {
+      const ranked = g.filter(r => r.score != null).sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.points - a.points);
+      ranked.forEach((r, i) => { r.typeRank = i + 1; r.typeSize = ranked.length; });
+    }
+    return built;
   }
 
   async overview(u: U, period: string, date?: string) {
     this.admin(u);
     const r = rangeOf(period, date);
-    const [rows, rules, history] = await Promise.all([this.rows(r.from, r.to), this.rules(), this.prisma.csrWeek.findMany({ where: { userId: { not: 'none' } }, orderBy: { weekStart: 'desc' }, take: 12 })]);
+    const [rows, rules, gates, history] = await Promise.all([this.rows(r.from, r.to), this.rules(), this.sc.gates(), this.prisma.csrWeek.findMany({ where: { userId: { not: 'none' } }, orderBy: { weekStart: 'desc' }, take: 12 })]);
     const leader = pickCsr(period === 'week' ? rows : await this.rows(rangeOf('week', date).from, rangeOf('week', date).to));
-    return { range: { label: r.label, start: r.start, from: r.from, to: r.to }, rows, rules, history, thisWeekLeader: leader ? { ...(rows.find(x => x.userId === leader.userId) ?? leader) } : null, csrNeeds: { resolved: CSR_MIN_RESOLVED, ratings: CSR_MIN_RATINGS } };
+    return { range: { label: r.label, start: r.start, from: r.from, to: r.to }, rows, rules, gates, history, thisWeekLeader: leader ? { ...(rows.find(x => x.userId === leader.userId) ?? leader) } : null, csrNeeds: { resolved: CSR_MIN_RESOLVED, ratings: CSR_MIN_RATINGS } };
   }
 
   // A staff member's own figures, plus where they stand this week.
@@ -104,7 +116,7 @@ export class StaffPerformanceService {
     const w = rangeOf('week', date); const weekRows = period === 'week' ? rows : await this.rows(w.from, w.to);
     const lastWinner = await this.prisma.csrWeek.findFirst({ where: { userId: { not: 'none' } }, orderBy: { weekStart: 'desc' } });
     const rank = weekRows.filter(x => x.points > 0 || x.resolved > 0).findIndex(x => x.userId === u.sub);
-    return { range: { label: r.label, start: r.start }, me, weekRank: rank >= 0 ? rank + 1 : null, lastWinner: lastWinner ? { name: lastWinner.name, weekStart: lastWinner.weekStart, mine: lastWinner.userId === u.sub } : null, rules: await this.rules() };
+    return { range: { label: r.label, start: r.start }, me, weekRank: rank >= 0 ? rank + 1 : null, lastWinner: lastWinner ? { name: lastWinner.name, weekStart: lastWinner.weekStart, mine: lastWinner.userId === u.sub } : null, rules: await this.rules(), gates: await this.sc.gates(), disputes: await this.sc.myDisputes(u) };
   }
 
   async detail(u: U, userId: string, period: string, date?: string) {

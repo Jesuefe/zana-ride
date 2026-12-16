@@ -509,12 +509,18 @@ export class AdminService {
     return { ...merchant, revenue };
   }
 
-  async approveMerchant(merchantId: string) {
-    return this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'APPROVED' } });
+  async approveMerchant(merchantId: string, actorId?: string) {
+    const before = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { status: true } });
+    const updated = await this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'APPROVED' } });
+    await this.prisma.auditLog.create({ data: { actorId: actorId ?? null, action: 'MERCHANT_APPROVED', entityType: 'MERCHANT', entityId: merchantId, beforeJson: JSON.stringify({ status: before?.status }), afterJson: JSON.stringify({ status: 'APPROVED' }) } }).catch(() => undefined);
+    return updated;
   }
 
-  async suspendMerchant(merchantId: string) {
-    return this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'SUSPENDED' } });
+  async suspendMerchant(merchantId: string, actorId?: string) {
+    const before = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { status: true } });
+    const updated = await this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'SUSPENDED' } });
+    await this.prisma.auditLog.create({ data: { actorId: actorId ?? null, action: 'MERCHANT_SUSPENDED', entityType: 'MERCHANT', entityId: merchantId, beforeJson: JSON.stringify({ status: before?.status }), afterJson: JSON.stringify({ status: 'SUSPENDED' }) } }).catch(() => undefined);
+    return updated;
   }
 
   // Admin "Reject application" on the merchant review page. The reason is

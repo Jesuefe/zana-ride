@@ -881,11 +881,11 @@ export class AdminController {
 
   @Roles('ADMIN', 'STAFF')
   @Patch('merchants/:id/approve')
-  approveMerchant(@Param('id') id: string) { return this.adminService.approveMerchant(id); }
+  approveMerchant(@Param('id') id: string, @CurrentUser() user: JwtPayload) { return this.adminService.approveMerchant(id, user.sub); }
 
   @Roles('ADMIN', 'STAFF')
   @Patch('merchants/:id/suspend')
-  suspendMerchant(@Param('id') id: string) { return this.adminService.suspendMerchant(id); }
+  suspendMerchant(@Param('id') id: string, @CurrentUser() user: JwtPayload) { return this.adminService.suspendMerchant(id, user.sub); }
 
   @Roles('ADMIN', 'STAFF')
   @Patch('merchants/:id/reject')
