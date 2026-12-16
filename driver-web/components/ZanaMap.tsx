@@ -200,6 +200,20 @@ export default function ZanaMap({
           map.addSource('route', { type: 'geojson', data: EMPTY_LINE });
           map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0B3D91', 'line-width': navigationMode ? 13 : 9 } });
           map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
+          // Zana merchants and their branches, under the route line.
+          api.get<any>('/maps/places').then((fc) => {
+            if (!fc?.features || !map.getStyle()) return;
+            map.addSource('zana-places', { type: 'geojson', data: fc });
+            map.addLayer({ id: 'zana-places-dot', type: 'circle', source: 'zana-places', minzoom: 11,
+              paint: {
+                'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 18, 9],
+                'circle-color': ['case', ['get', 'open'], '#00A082', '#9CA3AF'],
+                'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2,
+              } }, 'route-casing');
+            map.addLayer({ id: 'zana-places-name', type: 'symbol', source: 'zana-places', minzoom: 14,
+              layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-max-width': 8, 'text-optional': true },
+              paint: { 'text-color': '#006B58', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } }, 'route-casing');
+          }).catch(() => { /* the map works without merchant pins */ });
           mapRef.current = map;
           loadedRef.current = true; setDiag('loaded'); report('loaded');
           if (latestPosRef.current) { updateMarker(latestPosRef.current); updateCamera(latestPosRef.current); }
