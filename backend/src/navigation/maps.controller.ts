@@ -8,7 +8,7 @@ import type { Response } from 'express';
  * map needs no special browser features or extra public hostname. Public OpenStreetMap data only.
  */
 @Controller('maps')
-@SkipThrottle()
+@SkipThrottle({ short: true, long: true }) // tiles come in bursts; the app throttlers are named short/long
 export class MapsController {
   private base = (process.env.TILES_URL || 'http://zana-tiles:8080').replace(/\/$/, '');
 
@@ -16,8 +16,8 @@ export class MapsController {
 
   /** The driver app reports how the map is doing, so problems on real phones can be read from the server log. */
   @Post('log')
-  @SkipThrottle({ default: false })
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @SkipThrottle({ short: false, long: false })
+  @Throttle({ short: { limit: 10, ttl: 1000 }, long: { limit: 60, ttl: 60000 } })
   report(@Body() body: any, @Res() res: Response) {
     try {
       const line = JSON.stringify({ stage: String(body?.stage ?? '').slice(0, 40), msg: String(body?.msg ?? '').slice(0, 300), ua: String(body?.ua ?? '').slice(0, 160) });

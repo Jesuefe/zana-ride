@@ -245,7 +245,6 @@ export default function ZanaMap({
     <div style={{ position: 'relative', width: '100%', height }}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
-      <div style={{ position: 'absolute', top: 4, left: 4, zIndex: 10, fontSize: 9, color: '#6B7280', background: 'rgba(255,255,255,0.85)', borderRadius: 6, padding: '1px 5px', maxWidth: '70%' }}>{diag}</div>
 
       {!following && (
         <button onClick={recenter} style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 10, background: 'white', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', fontSize: 13, fontWeight: 700, color: '#00A082', display: 'flex', alignItems: 'center', gap: 6 }}>
