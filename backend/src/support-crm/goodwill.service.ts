@@ -26,7 +26,7 @@ export class GoodwillService {
   // What the support agent sees about this customer next to the chat.
   async card(a: Agent, userId: string) {
     const [{ row }, cfg, credits] = await Promise.all([this.retention.customer(userId), this.config(), this.prisma.goodwillCredit.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 5 })]);
-    return { retention: row ? { segment: row.segment, risk: row.risk, riskScore: row.riskScore, reasons: row.reasons, orders: row.orders, lastAt: row.lastAt, recencyDays: row.recencyDays, products: row.products } : null, goodwill: { yourLimitRwf: maxFor(a.role, cfg), credits } };
+    return { retention: row ? { tier: row.tier, segment: row.segment, risk: row.risk, riskScore: row.riskScore, reasons: row.reasons, orders: row.orders, lastAt: row.lastAt, recencyDays: row.recencyDays, products: row.products } : null, goodwill: { yourLimitRwf: maxFor(a.role, cfg), credits } };
   }
 
   async give(a: Agent, chatId: string, body: { amountRwf?: number; reason?: string }) {
