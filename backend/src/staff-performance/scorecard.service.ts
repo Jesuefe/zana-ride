@@ -97,7 +97,7 @@ export class ScorecardService {
       const [drivers, later, trips] = await Promise.all([
         this.prisma.driver.findMany({ where: { id: { in: ids } }, select: { id: true, createdAt: true } }),
         this.prisma.auditLog.findMany({ where: { action: 'DRIVER_APPROVAL_STATUS_CHANGED', entityId: { in: ids } }, select: { entityId: true, afterJson: true, createdAt: true } }),
-        this.prisma.trip.findMany({ where: { driverId: { in: ids } }, select: { driverId: true, createdAt: true } }),
+        this.prisma.trip.findMany({ where: { driverId: { in: ids } }, select: { driverId: true, requestedAt: true } }),
       ]);
       const created = new Map(drivers.map(d => [d.id, d.createdAt]));
       const per = new Map<string, { n: number; app: number; turn: number[]; rev: number; actN: number; act: number }>();
@@ -108,7 +108,7 @@ export class ScorecardService {
         if (l.after === 'APPROVED') {
           s.app++;
           if (later.some(o => o.entityId === l.entityId && +o.createdAt > +l.createdAt && ['SUSPENDED', 'REJECTED'].includes(parse(o.afterJson).approvalStatus))) s.rev++;
-          if (+now - +l.createdAt >= FOURTEEN_DAYS_MS) { s.actN++; if (trips.some(t => t.driverId === l.entityId && +t.createdAt >= +l.createdAt && +t.createdAt <= +l.createdAt + FOURTEEN_DAYS_MS)) s.act++; }
+          if (+now - +l.createdAt >= FOURTEEN_DAYS_MS) { s.actN++; if (trips.some(t => t.driverId === l.entityId && +t.requestedAt >= +l.createdAt && +t.requestedAt <= +l.createdAt + FOURTEEN_DAYS_MS)) s.act++; }
         }
       }
       for (const [id, s] of per) { const x = get(id); x.drvDecisions = s.n; x.drvApproved = s.app; x.drvAvgTurnSec = meanOf(s.turn); x.drvReversalPct = pct(s.rev, s.app); x.drvActivationN = s.actN; x.drvActivationPct = pct(s.act, s.actN); }
