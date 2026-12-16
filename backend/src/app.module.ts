@@ -39,6 +39,7 @@ import { FinanceModule } from './finance/finance.module';
 import { ZanaAiModule } from './zana-ai/zana-ai.module';
 import { DownloadsModule } from './downloads/downloads.module';
 import { CustomerSupportController } from './support.controller';
+import { SupportWhatsappController } from './support-whatsapp.controller';
 import { CustomerSupportChatsController, AdminSupportChatsController, AdminCustomerSummaryController } from './support-chats.controller';
 import { RiderRegistrationController } from './rider-registration.controller';
 import { MerchantRegistrationController } from './merchant-registration.controller';
@@ -88,6 +89,6 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     DownloadsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
-  controllers: [HealthController, ServiceAreasController, CustomerSupportController, CustomerSupportChatsController, AdminSupportChatsController, AdminCustomerSummaryController, RiderRegistrationController, MerchantRegistrationController],
+  controllers: [HealthController, ServiceAreasController, CustomerSupportController, SupportWhatsappController, CustomerSupportChatsController, AdminSupportChatsController, AdminCustomerSummaryController, RiderRegistrationController, MerchantRegistrationController],
 })
 export class AppModule {}

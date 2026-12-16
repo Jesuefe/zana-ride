@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, MessageCircle, Headphones } from 'lucide-react';
 import { useLang } from '../../../lib/LangContext';
 import { api } from '../../../lib/api/client';
-import { SUPPORT_WHATSAPP } from '../../../lib/config';
 import HelpFaq from '../../../components/HelpFaq';
 import { lastReply, readSeen } from '../../../components/supportSeen';
 
@@ -27,8 +26,17 @@ export default function HelpPage() {
       .catch(() => { /* signed out or offline: the chat button still works */ });
   }, []);
 
-  const whatsappText = encodeURIComponent(t('Hello Zana, I need help with'));
-  const whatsappHref = `https://wa.me/${SUPPORT_WHATSAPP}?text=${whatsappText}`;
+  // The WhatsApp number is never in the app. The server gives us the link when this is tapped.
+  const [openingWhatsapp, setOpeningWhatsapp] = useState(false);
+  const [whatsappError, setWhatsappError] = useState('');
+  const openWhatsapp = async () => {
+    setOpeningWhatsapp(true); setWhatsappError('');
+    try {
+      const { url } = await api.get<{ url: string }>('/support/whatsapp/link');
+      window.open(`${url}?text=${encodeURIComponent(t('Hello Zana, I need help with'))}`, '_blank', 'noopener,noreferrer');
+    } catch { setWhatsappError(t('Could not open WhatsApp. Please use live chat instead.')); }
+    setOpeningWhatsapp(false);
+  };
 
   return (
     <div className="p-4 pb-24">
@@ -51,10 +59,10 @@ export default function HelpPage() {
       <section className="mb-6 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
         <h2 className="text-base font-bold text-gray-900">{t('Message us on WhatsApp')}</h2>
         <p className="mt-1 text-sm text-gray-500">{t('Prefer WhatsApp? Send us a message any time. You get instant answers to common questions, and our team picks up the rest.')}</p>
-        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3.5 text-sm font-bold text-white">
+        <button type="button" onClick={openWhatsapp} disabled={openingWhatsapp} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3.5 text-sm font-bold text-white disabled:opacity-60">
           <MessageCircle size={17} /> {t('Open WhatsApp')}
-        </a>
-        <p className="mt-2 text-center text-xs text-gray-400">+{SUPPORT_WHATSAPP}</p>
+        </button>
+        {whatsappError && <p className="mt-2 text-center text-xs text-red-600">{whatsappError}</p>}
       </section>
 
       <section className="mb-5">
