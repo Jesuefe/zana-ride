@@ -2221,6 +2221,8 @@ model CsrWeek {
   avgRating Float?
   avgFirstReplySeconds Int?
   createdAt DateTime @default(now())
+}
+
 // A customer's request to close their account. Nobody can delete an account without one; Operations works it.
 // Status: REQUESTED -> (PAYOUT_DONE when a wallet balance was paid out) -> COMPLETED, or REJECTED / CANCELLED.
 model AccountDeletionRequest {
