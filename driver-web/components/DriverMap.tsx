@@ -13,5 +13,6 @@ type Props = React.ComponentProps<typeof GoogleDriverMap>;
  */
 export default function DriverMap(props: Props) {
   const [fallback, setFallback] = useState(process.env.NEXT_PUBLIC_MAP_ENGINE === 'google');
-  return fallback ? <GoogleDriverMap {...props} /> : <ZanaMap {...props} onUnavailable={() => setFallback(true)} />;
+  const why = typeof window !== 'undefined' ? (() => { try { return sessionStorage.getItem('zanaMapWhy') ?? ''; } catch { return ''; } })() : '';
+  return fallback ? <div style={{ position: 'relative', width: '100%', height: props.height }}><GoogleDriverMap {...props} />{why && <div style={{ position: 'absolute', top: 4, left: 4, zIndex: 20, fontSize: 9, color: '#6B7280', background: 'rgba(255,255,255,0.85)', borderRadius: 6, padding: '1px 5px', maxWidth: '70%' }}>{why}</div>}</div> : <ZanaMap {...props} onUnavailable={() => setFallback(true)} />;
 }

@@ -17,7 +17,7 @@ export function zanaStyle(tilesUrl: string): StyleSpecification {
   ];
   return {
     version: 8,
-    sources: { zana: { type: 'vector', url: `pmtiles://${tilesUrl}`, attribution: '© OpenStreetMap contributors · Zana Maps' } },
+    sources: { zana: { type: 'vector', tiles: [`${tilesUrl}/{z}/{x}/{y}.mvt`], minzoom: 0, maxzoom: 14, attribution: '© OpenStreetMap contributors · Zana Maps' } },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#F3F1EC' } },
       { id: 'landcover', type: 'fill', source: 'zana', 'source-layer': 'landcover', paint: { 'fill-color': '#DDE9D0', 'fill-opacity': 0.7 } },
