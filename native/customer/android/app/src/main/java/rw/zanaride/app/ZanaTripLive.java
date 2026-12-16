@@ -110,9 +110,12 @@ final class ZanaTripLive {
                     .setCategory(Notification.CATEGORY_PROGRESS)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setColor(GREEN)
-                    .setContentIntent(tap)
-                    .setRequestPromotedOngoing(true);
-            if (chip != null) b.setShortCriticalText(chip);
+                    .setContentIntent(tap);
+            // Set through the extras the system reads, so this compiles on any SDK 36 revision.
+            android.os.Bundle extras = new android.os.Bundle();
+            extras.putBoolean("android.requestPromotedOngoing", true);
+            if (chip != null) extras.putString("android.shortCriticalText", chip);
+            b.addExtras(extras);
             return b.build();
         }
     }
