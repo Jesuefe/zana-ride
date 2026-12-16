@@ -38,6 +38,7 @@ const SENIOR_NAV = [
   { label: 'Team requests', href: '/dashboard/requests', icon: Inbox, group: 'Operations' },
   { label: 'Staff performance', href: '/dashboard/performance', icon: Trophy, group: 'Operations' },
   { label: 'Customer retention', href: '/dashboard/retention', icon: HeartHandshake, group: 'Operations' },
+  { label: 'Retention campaigns', href: '/dashboard/campaigns', icon: HeartHandshake, group: 'Operations' },
   { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
   { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
