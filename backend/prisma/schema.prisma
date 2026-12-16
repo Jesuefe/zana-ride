@@ -2221,4 +2221,30 @@ model CsrWeek {
   avgRating Float?
   avgFirstReplySeconds Int?
   createdAt DateTime @default(now())
+// A customer's request to close their account. Nobody can delete an account without one; Operations works it.
+// Status: REQUESTED -> (PAYOUT_DONE when a wallet balance was paid out) -> COMPLETED, or REJECTED / CANCELLED.
+model AccountDeletionRequest {
+  id                  String    @id @default(uuid())
+  userId              String
+  status              String    @default("REQUESTED")
+  requestedVia        String    @default("APP") // APP, or SUPPORT when staff filed it for the customer
+  requestedByStaffId  String?
+  reason              String?
+  walletBalanceAtRequest Int    @default(0)
+  payoutAmount        Int?
+  payoutMethod        String?
+  payoutReference     String?
+  payoutPhone         String?
+  payoutAt            DateTime?
+  payoutByStaffId     String?
+  handledByStaffId    String?
+  handledByName       String?
+  note                String?
+  chatId              String?
+  completedAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([status, createdAt])
 }

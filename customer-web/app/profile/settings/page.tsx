@@ -4,10 +4,9 @@ import { useLang } from '../../../lib/LangContext';
 import ThemePicker from '../../../components/ThemePicker';
 import LanguageSelector from '../../../components/LanguageSelector';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, User, Phone, Mail, Save, Loader2 } from 'lucide-react';
+import { ArrowLeft, User, Phone, Mail, Save, Loader2, MessageCircle } from 'lucide-react';
 import { fetchMe, ApiUser } from '../../../lib/api/auth';
-import { api, clearToken } from '../../../lib/api/client';
-import { forgetTrustedDevice } from '../../../lib/api/trustedDevice';
+import { api } from '../../../lib/api/client';
 import { ApiError } from '../../../lib/api/client';
 
 export default function AccountSettingsPage() {
@@ -23,6 +22,10 @@ export default function AccountSettingsPage() {
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  // Account deletion is a request that our operations team completes, never an instant delete.
+  const [deletion, setDeletion] = useState<{ request: { status: string } | null; balance: number; activeTrips: number; activeOrders: number } | null>(null);
+  const loadDeletion = () => api.get<{ request: { status: string } | null; balance: number; activeTrips: number; activeOrders: number }>('/users/me/deletion-request').then(setDeletion).catch(() => {});
+  useEffect(() => { void loadDeletion(); }, []);
 
   useEffect(() => {
     fetchMe().then(u => {
@@ -47,13 +50,19 @@ export default function AccountSettingsPage() {
   const handleDeleteAccount = async () => {
     setDeleting(true); setDeleteError('');
     try {
-      await api.delete('/users/me');
-      forgetTrustedDevice(); clearToken();
-      router.replace('/login');
+      await api.post('/users/me/deletion-request', {});
+      await loadDeletion();
+      setConfirmDelete(false);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : t('Could not delete your account. Please contact support.'));
-      setDeleting(false);
-    }
+      setDeleteError(err instanceof ApiError ? err.message : t('Could not send your request. Please open live chat and tell support.'));
+    } finally { setDeleting(false); }
+  };
+
+  const cancelDeletion = async () => {
+    setDeleting(true); setDeleteError('');
+    try { await api.delete('/users/me/deletion-request'); await loadDeletion(); }
+    catch (err) { setDeleteError(err instanceof ApiError ? err.message : t('Could not cancel the request.')); }
+    finally { setDeleting(false); }
   };
 
   return (
@@ -113,14 +122,42 @@ export default function AccountSettingsPage() {
 
         <div className="mt-6 rounded-2xl border border-red-200 bg-white p-4">
           <h2 className="text-sm font-bold text-red-600">{t('Delete account')}</h2>
-          <p className="mt-1 text-xs text-gray-500">{t('Permanently removes your personal details and signs you out. Ride and payment records are kept only as required by law. This cannot be undone.')}</p>
-          {!confirmDelete ? (
-            <button type="button" onClick={() => setConfirmDelete(true)} className="mt-3 w-full rounded-xl border border-red-300 py-3 text-sm font-semibold text-red-600">{t('Delete my account')}</button>
-          ) : (
-            <div className="mt-3 flex gap-2">
-              <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting} className="flex-1 rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700">{t('Cancel')}</button>
-              <button type="button" onClick={handleDeleteAccount} disabled={deleting} className="flex-1 rounded-xl bg-red-600 py-3 text-sm font-semibold text-white disabled:opacity-40">{deleting ? t('Deleting…') : t('Yes, delete')}</button>
+          {deletion?.request ? (
+            <div className="mt-2">
+              <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                {deletion.request.status === 'PAYOUT_DONE'
+                  ? t('Your balance has been paid out. Our team is closing your account now.')
+                  : deletion.balance > 0
+                    ? `${t('Your deletion request was received. Your wallet still has')} ${deletion.balance.toLocaleString()} RWF. ${t('Open live chat and tell support you want your money sent to you. Once it is paid out, our team will delete your account.')}`
+                    : t('Your deletion request was received. Our operations team will close your account shortly.')}
+              </p>
+              {deletion.balance > 0 && deletion.request.status !== 'PAYOUT_DONE' && (
+                <button type="button" onClick={() => router.push('/support')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-zana-primary py-3 text-sm font-semibold text-white"><MessageCircle size={16} /> {t('Open live chat')}</button>
+              )}
+              {deletion.request.status !== 'PAYOUT_DONE' && (
+                <button type="button" onClick={cancelDeletion} disabled={deleting} className="mt-2 w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700 disabled:opacity-40">{t('Cancel my request')}</button>
+              )}
             </div>
+          ) : (
+            <>
+              <p className="mt-1 text-xs text-gray-500">{t('Asks our team to remove your personal details and close your account. Ride and payment records are kept only as required by law. If your wallet has money, support will first send it to you.')}</p>
+              {deletion && deletion.balance > 0 && (
+                <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                  {t('Your wallet has')} {deletion.balance.toLocaleString()} RWF. {t('We cannot delete an account that still holds money. Send your request, then open live chat and ask support to pay it out to you.')}
+                </p>
+              )}
+              {deletion && deletion.activeTrips + deletion.activeOrders > 0 && (
+                <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">{t('You have a ride or order in progress. It must finish before your account can be closed.')}</p>
+              )}
+              {!confirmDelete ? (
+                <button type="button" onClick={() => setConfirmDelete(true)} className="mt-3 w-full rounded-xl border border-red-300 py-3 text-sm font-semibold text-red-600">{t('Request account deletion')}</button>
+              ) : (
+                <div className="mt-3 flex gap-2">
+                  <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting} className="flex-1 rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700">{t('Cancel')}</button>
+                  <button type="button" onClick={handleDeleteAccount} disabled={deleting} className="flex-1 rounded-xl bg-red-600 py-3 text-sm font-semibold text-white disabled:opacity-40">{deleting ? t('Sending…') : t('Yes, send request')}</button>
+                </div>
+              )}
+            </>
           )}
           {deleteError && <p className="mt-2 text-xs text-red-600">{deleteError}</p>}
         </div>
