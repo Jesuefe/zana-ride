@@ -42,6 +42,7 @@ const SENIOR_NAV = [
   { label: 'Invite-a-friend', href: '/dashboard/referrals', icon: HeartHandshake, group: 'Operations' },
   { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
   { label: 'Cancellations', href: '/dashboard/cancellations', icon: Ban, group: 'Operations' },
+  { label: 'Zana Maps', href: '/dashboard/maps', icon: MapPin, group: 'Operations' },
   { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
   { label: 'Packaging', href: '/dashboard/packaging', icon: Package, group: 'Operations' },

@@ -53,6 +53,11 @@ export class MapsController {
       }),
     ]);
     const data = toPlaceFeatures(merchants, branches);
+    // Zana's own approved landmarks and pickup points
+    try {
+      const own = await this.prisma.zanaPlace.findMany({ where: { status: 'APPROVED' }, select: { id: true, name: true, category: true, lat: true, lng: true }, take: 3000 });
+      for (const p of own) data.features.push({ type: 'Feature', properties: { id: p.id, name: p.name, kind: p.category, open: true }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } });
+    } catch { /* the merchant layer still works */ }
     this.placesCache = { at: Date.now(), data };
     return data;
   }
