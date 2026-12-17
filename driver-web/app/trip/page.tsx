@@ -39,6 +39,14 @@ function TripContent() {
     const socket = io(BASE, { auth: { token }, transports: ['websocket'] });
     socketRef.current = socket;
 
+    // Test Lab / ops-steered position: when the backend moves this driver
+    // (admin test override), follow it on the map instead of the phone GPS.
+    socket.on('driver:position', (data: { lat?: number; lng?: number }) => {
+      if (typeof data?.lat !== 'number' || typeof data?.lng !== 'number') return;
+      serverPosAtRef.current = Date.now();
+      setCoords({ lat: data.lat, lng: data.lng });
+    });
+
     // Incoming calls are handled globally by DriverShell so the driver
     // sees them from every page, not only while the trip screen is open.
 
@@ -105,6 +113,7 @@ function TripContent() {
   const [outgoingRoom, setOutgoingRoom] = useState<string | null>(null);
   const [incomingCall, setIncomingCall] = useState<{callId:string;callerName:string;rideId:string;roomName:string;wsUrl:string;token:string}|null>(null);
   const socketRef = useRef<Socket | null>(null);
+  const serverPosAtRef = useRef(0);
   const [showRating, setShowRating] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [showReturnPrompt, setShowReturnPrompt] = useState(false);
@@ -134,7 +143,8 @@ function TripContent() {
   useEffect(() => {
     logRecoveryEvent('GPS_TRACKING_RESUMED', trip?.id, trip?.status);
     getCurrentPosition().then((c) => c && setCoords(c));
-    const stop = watchPosition((c) => setCoords(c));
+    // Ignore phone GPS for 15 s after a backend-steered position arrives.
+    const stop = watchPosition((c) => { if (Date.now() - serverPosAtRef.current > 15000) setCoords(c); });
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
