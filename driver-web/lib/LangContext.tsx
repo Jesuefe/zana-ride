@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, ReactNode } from 'react';
-import { Lang, getStoredLang, setStoredLang, UI, DRIVER_UI } from './lang';
+import { Lang, getStoredLang, setStoredLang, UI, DRIVER_UI, TRIP_UI } from './lang';
 import { getToken } from './api/client';
 
 type LangContextType = {
@@ -28,8 +28,8 @@ export function LangProvider({ children }: { children: ReactNode }) {
     setStoredLang(newLang, getToken());
   };
 
-  const t = (key: string) => UI[key]?.[lang] ?? key;
-  const dt = (key: string) => DRIVER_UI[key]?.[lang] ?? UI[key]?.[lang] ?? key;
+  const t = (key: string) => UI[key]?.[lang] ?? DRIVER_UI[key]?.[lang] ?? TRIP_UI[key]?.[lang] ?? key;
+  const dt = (key: string) => DRIVER_UI[key]?.[lang] ?? UI[key]?.[lang] ?? TRIP_UI[key]?.[lang] ?? key;
 
   return (
     <LangContext.Provider value={{ lang, setLang, t, dt }}>

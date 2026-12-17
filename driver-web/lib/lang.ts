@@ -408,7 +408,7 @@ export const TRIP_UI: Record<string, Record<Lang, string>> = {
 };
 
 export function tt(key: string, lang: Lang): string {
-  return TRIP_UI[key]?.[lang] ?? key;
+  return TRIP_UI[key]?.[lang] ?? DRIVER_UI[key]?.[lang] ?? UI[key]?.[lang] ?? key;
 }
 
 
@@ -657,4 +657,17 @@ Object.assign(TRIP_UI, {
   'place.PARKING': { en: 'Parking', fr: 'Parking', rw: 'Aho guhagarara' },
   'place.FUEL': { en: 'Fuel station', fr: 'Station-service', rw: 'Sitasiyo ya essence' },
   'place.PHARMACY': { en: 'Pharmacy', fr: 'Pharmacie', rw: 'Farumasi' },
+});
+
+// Strings that were routed through translation but had no French or Kinyarwanda.
+Object.assign(UI, {
+  "Payment not confirmed. Ask the customer to check their Zana app, or collect cash.": { en: "Payment not confirmed. Ask the customer to check their Zana app, or collect cash.", fr: "Paiement non confirmé. Demandez au client de vérifier son application Zana, ou encaissez en espèces.", rw: "Ubwishyu ntibwemejwe. Saba umukiriya kureba muri porogaramu ya Zana, cyangwa wakire amafaranga mu ntoki." },
+  "The customer will get a payment screen in their Zana app. They choose their number, enter the code and approve on their phone.": { en: "The customer will get a payment screen in their Zana app. They choose their number, enter the code and approve on their phone.", fr: "Le client verra un écran de paiement dans son application Zana. Il choisit son numéro, saisit le code et approuve sur son téléphone.", rw: "Umukiriya arabona paji yo kwishyura muri porogaramu ya Zana. Ahitamo nimero, akandika kode, akemeza kuri telefoni ye." },
+  "Ask again": { en: "Ask again", fr: "Redemander", rw: "Ongera usabe" },
+  "Request payment": { en: "Request payment", fr: "Demander le paiement", rw: "Saba kwishyurwa" },
+  "Customer is paying…": { en: "Customer is paying…", fr: "Le client paie…", rw: "Umukiriya arishyura…" },
+  "Customer asked to pay": { en: "Customer asked to pay", fr: "Paiement demandé au client", rw: "Umukiriya yasabwe kwishyura" },
+  "This changes to approved as soon as they pay": { en: "This changes to approved as soon as they pay", fr: "Cela passera à « approuvé » dès qu’il aura payé", rw: "Birahinduka byemejwe akimara kwishyura" },
+  "Remind customer": { en: "Remind customer", fr: "Relancer le client", rw: "Ibutsa umukiriya" },
+  "Payment approved": { en: "Payment approved", fr: "Paiement approuvé", rw: "Ubwishyu bwemejwe" },
 });
