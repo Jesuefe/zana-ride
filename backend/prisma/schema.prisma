@@ -2471,3 +2471,28 @@ model ZanaPlace {
   @@index([status, category])
   @@index([lat, lng])
 }
+
+// Security centre: what attackers are doing to the API, and who is blocked. Additive.
+model SecurityEvent {
+  id        String   @id @default(uuid())
+  type      String   // AUTH_FAIL | RATE_LIMITED | AUTO_BLOCK | ADMIN_BLOCK | ADMIN_UNBLOCK | BLOCKED_REQUEST
+  severity  String   @default("INFO") // INFO | WARN | HIGH
+  ip        String?
+  userId    String?
+  path      String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([ip, createdAt])
+  @@index([type, createdAt])
+}
+
+model BlockedIp {
+  ip        String    @id
+  reason    String
+  source    String    @default("AUTO") // AUTO | ADMIN
+  expiresAt DateTime?
+  createdBy String?
+  createdAt DateTime  @default(now())
+}

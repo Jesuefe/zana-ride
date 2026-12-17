@@ -1,5 +1,7 @@
 import { StripSecretsInterceptor } from './common/strip-secrets.interceptor';
 import { NestFactory } from '@nestjs/core';
+import { SecurityService } from './security/security.service';
+import { clientIp } from './security/security.rules';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { ValidationPipe } from '@nestjs/common';
 import { json, urlencoded } from 'express';
@@ -19,6 +21,13 @@ async function bootstrap() {
   app.use(json({ limit: '10mb', verify: (req: any, _res: any, buf: Buffer) => { if (String(req.originalUrl || '').includes('/webhooks/')) req.rawBody = buf; } }));
   app.use(urlencoded({ limit: '10mb', extended: true }));
 
+  // Refuse blocked addresses before anything else runs (the security centre fills this list).
+  const security = app.get(SecurityService);
+  app.use((req: any, res: any, next: () => void) => {
+    const ip = clientIp(req);
+    if (security.isBlocked(ip)) { res.status(403).json({ statusCode: 403, message: 'Access denied' }); return; }
+    next();
+  });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // Set CORS_ORIGINS="https://a.com,https://b.com" in production to restrict browser origins.
