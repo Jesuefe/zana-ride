@@ -1192,7 +1192,7 @@ model RiderRegistration {
   location    String
   status      String   @default("NEW")
   // Set once the applicant has been turned into a driver account.
-  convertedUserId String?   @unique
+  convertedUserId String?
   convertedAt     DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
