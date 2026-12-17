@@ -56,7 +56,7 @@ export default function RatingModal({
           </div>
         ) : (
           <>
-            <p className="text-sm text-gray-500 mb-4 text-center">{t('How was your ride with')} <strong>{driverName}</strong>?{t('?')}</p>
+            <p className="text-sm text-gray-500 mb-4 text-center">{t('How was your ride with')} <strong>{driverName}</strong>?</p>
 
             {/* Stars */}
             <div className="flex justify-center gap-3 mb-5">
