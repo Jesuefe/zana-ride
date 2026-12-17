@@ -43,8 +43,19 @@ function TripContent() {
     // (admin test override), follow it on the map instead of the phone GPS.
     socket.on('driver:position', (data: { lat?: number; lng?: number }) => {
       if (typeof data?.lat !== 'number' || typeof data?.lng !== 'number') return;
-      serverPosAtRef.current = Date.now();
-      setCoords({ lat: data.lat, lng: data.lng });
+      const now = Date.now();
+      const prev = serverPrevRef.current;
+      let speed: number | null = null, heading: number | null = null;
+      if (prev) {
+        const R = 6371000, r = Math.PI / 180;
+        const dy = (data.lat - prev.lat) * r * R, dx = (data.lng - prev.lng) * r * R * Math.cos(data.lat * r);
+        const dist = Math.hypot(dx, dy), dt = (now - prev.at) / 1000;
+        if (dist > 1 && dt > 0.2 && dt < 10) { speed = dist / dt; heading = ((Math.atan2(dx, dy) / r) + 360) % 360; }
+        else if (prev.speed != null) { speed = prev.speed; heading = prev.heading; }
+      }
+      serverPrevRef.current = { lat: data.lat, lng: data.lng, at: now, speed, heading };
+      serverPosAtRef.current = now;
+      setCoords({ lat: data.lat, lng: data.lng, speed, heading });
     });
 
     // Incoming calls are handled globally by DriverShell so the driver
@@ -114,6 +125,7 @@ function TripContent() {
   const [incomingCall, setIncomingCall] = useState<{callId:string;callerName:string;rideId:string;roomName:string;wsUrl:string;token:string}|null>(null);
   const socketRef = useRef<Socket | null>(null);
   const serverPosAtRef = useRef(0);
+  const serverPrevRef = useRef<{ lat: number; lng: number; at: number; speed: number | null; heading: number | null } | null>(null);
   const [showRating, setShowRating] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [showReturnPrompt, setShowReturnPrompt] = useState(false);
