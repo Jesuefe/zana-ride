@@ -1,6 +1,6 @@
 'use client';
 
-import { say as speakNav, chime } from '../lib/navVoice';
+import { say as speakNav, chime, preloadClips, playClips, distanceClip, actionClip } from '../lib/navVoice';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, CornerUpLeft, CornerUpRight, Flag, Navigation, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../lib/api/client';
@@ -82,7 +82,8 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
       offCount.current = 0;
       // Tell the driver straight away that they left the route, then fetch a new one.
       setRerouting(true);
-      if (voiceRef.current) speakNav(lang === 'fr' ? 'Recalcul de l’itinéraire' : lang === 'rw' ? 'Turimo gushaka indi nzira' : 'Rerouting', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'offroute');
+      if (voiceRef.current && lang === 'en' && playClips(['rerouting'])) { /* recorded voice */ }
+      else if (voiceRef.current) speakNav(lang === 'fr' ? 'Recalcul de l’itinéraire' : lang === 'rw' ? 'Turimo gushaka indi nzira' : 'Rerouting', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'offroute');
       else chime('offroute');
       void load(position, target);
     }
@@ -94,6 +95,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
 
   // Phones only let a page speak after the user has touched it once. Unlock on the first touch
   // (a silent utterance), so turn directions are audible from then on.
+  useEffect(() => { if (lang === 'en') void preloadClips(); }, []);
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try { window.speechSynthesis.getVoices(); } catch { /* ignore */ }
@@ -110,11 +112,22 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
   // Voice: once when a turn is about 200 m away and once right at it.
   useEffect(() => {
     if (!voice || !step || toTurn == null || typeof window === 'undefined' ) return;
-    const stage = toTurn < 40 ? 'now' : toTurn < 220 ? 'soon' : '';
+    const stage = toTurn < 40 ? 'now' : toTurn < 220 ? 'soon' : toTurn < 520 && step.distance > 700 ? 'far' : '';
     if (!stage) return;
     const key = `${idx}:${stage}`;
     if (spoken.current === key) return;
     spoken.current = key;
+    // Recorded English voice first; speech / chime only if a clip is missing.
+    if (lang === 'en') {
+      const act = actionClip(step.type, step.modifier);
+      let clips: string[] = [];
+      if (act) {
+        if (step.type === 'arrive') clips = stage === 'now' ? ['arrived'] : ['destination_ahead'];
+        else clips = stage === 'now' ? [act] : [distanceClip(stage === 'far' ? 500 : 200), act];
+      }
+      if (clips.length && playClips(clips)) return;
+    }
+    if (stage === 'far') return; // the spoken fallback only handles the 200 m and at-the-turn calls
     const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : (lang === 'en' ? `Your destination is ${say(toTurn)} ahead` : tt('Your destination is ahead', lang))) : stage === 'soon' ? `In ${say(toTurn)}, ${withStreet(step)}` : withStreet(step);
     const want = lang === 'rw' ? 'rw' : lang === 'fr' ? 'fr' : 'en';
     let tag = want === 'rw' ? 'rw-RW' : want === 'fr' ? 'fr-FR' : 'en-US';
@@ -143,7 +156,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
               <p className="text-3xl font-black leading-none">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
               <p className="mt-1 line-clamp-2 text-base font-bold leading-tight">{headline}</p>
             </div>
-            <button type="button" onClick={() => { const turningOn = !voice; setVoice(turningOn); if (turningOn) speakNav(lang === 'fr' ? 'Guidage vocal activé' : lang === 'rw' ? 'Ijwi ryafunguye' : 'Voice guidance on', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'turn'); }} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
+            <button type="button" onClick={() => { const turningOn = !voice; setVoice(turningOn); if (turningOn && lang === 'en' && playClips(['voice_on'])) { /* recorded voice */ } else if (turningOn) speakNav(lang === 'fr' ? 'Guidage vocal activé' : lang === 'rw' ? 'Ijwi ryafunguye' : 'Voice guidance on', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'turn'); }} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
               {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
           </div>
