@@ -20,10 +20,15 @@ export default function TripSafety({ tripId, status }: { tripId: string; status:
 
   useEffect(() => {
     let stop = false;
-    api.get<Safety>(`/rides/${tripId}/safety`).then(r => { if (!stop) setInfo(r); }).catch(() => {});
+    let retry: ReturnType<typeof setTimeout>;
+    // The ride cannot start without the PIN, so keep trying until it loads.
+    const load = () => api.get<Safety>(`/rides/${tripId}/safety`)
+      .then(r => { if (!stop) setInfo(r); })
+      .catch(() => { if (!stop) retry = setTimeout(load, 4000); });
+    load();
     api.get<{ contact: { email?: string } | null }>('/users/me/emergency-contact')
       .then(r => { if (!stop && r.contact?.email) setEmail(r.contact.email); }).catch(() => {});
-    return () => { stop = true; };
+    return () => { stop = true; clearTimeout(retry); };
   }, [tripId, status]);
 
   if (!info) return null;
