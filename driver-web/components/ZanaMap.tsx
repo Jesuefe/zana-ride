@@ -272,6 +272,14 @@ export default function ZanaMap({
           map.addSource('route', { type: 'geojson', data: EMPTY_LINE });
           map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#1B8FC4' : '#0B3D91', 'line-width': navigationMode ? 14 : 9, 'line-opacity': nightRef.current ? 0.55 : 1, 'line-blur': nightRef.current ? 2 : 0 } });
           map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#5CE1FF' : '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
+          // Live traffic from Zana drivers: green/yellow/orange/red; grey means too little recent data (never "clear").
+          map.addSource('zana-traffic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+          map.addLayer({ id: 'zana-traffic-line', type: 'line', source: 'zana-traffic', minzoom: 11, layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 18, 8],
+              'line-opacity': 0.9,
+              'line-color': ['match', ['get', 'c'], 'green', '#22C55E', 'yellow', '#FACC15', 'orange', '#FB923C', 'red', '#EF4444', '#9CA3AF'],
+            } }, 'route-casing');
           // Other Zana riders nearby: anonymous dots only, refreshed by the effect below.
           map.addSource('zana-riders', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
           map.addLayer({ id: 'zana-riders-dot', type: 'circle', source: 'zana-riders', minzoom: 11,
@@ -323,6 +331,24 @@ export default function ZanaMap({
     prevPosRef.current = position;
     onGpsUpdate({ lat: position.lat, lng: position.lng, heading: headingRef.current });
   }, [position?.lat, position?.lng, onGpsUpdate]);
+
+  // Live traffic around you, refreshed every 20 s while the screen is visible.
+  useEffect(() => {
+    if (!ready) return;
+    let stop = false;
+    const pull = async () => {
+      const map = mapRef.current, d = latestPosRef.current;
+      if (stop || !map || !d || (typeof document !== 'undefined' && document.hidden)) return;
+      try {
+        const fc = await api.get<any>(`/maps/traffic?lat=${d.lat.toFixed(4)}&lng=${d.lng.toFixed(4)}&radiusKm=3`);
+        const src = map.getSource('zana-traffic');
+        if (fc?.features && src) src.setData(fc);
+      } catch { /* the map works without the traffic layer */ }
+    };
+    void pull();
+    const t = setInterval(pull, 20000);
+    return () => { stop = true; clearInterval(t); };
+  }, [ready]);
 
   // Other Zana riders around you (anonymous), refreshed every few seconds while the screen is visible.
   useEffect(() => {

@@ -145,7 +145,7 @@ export class DriversService {
   // by a newer one is rejected outright, so the app can detect this
   // and force that device offline rather than keep working invisibly
   // alongside another active session.
-  async updateLocation(driverId: string, lat: number, lng: number, sessionId?: string) {
+  async updateLocation(driverId: string, lat: number, lng: number, sessionId?: string, accuracy?: number) {
     const driver = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { activeSessionId: true, testOverrideLat: true, testOverrideLng: true, lastLat: true, lastLng: true, lastLocationAt: true, onlineStatus: true } });
     if (sessionId && driver?.activeSessionId && driver.activeSessionId !== sessionId) {
       throw new ForbiddenException('SESSION_SUPERSEDED');
@@ -168,6 +168,8 @@ export class DriversService {
         const kmh = speedBetween({ lat: driver.lastLat, lng: driver.lastLng, at: driver.lastLocationAt.getTime() }, { lat: finalLat, lng: finalLng, at: Date.now() });
         if (kmh != null) this.traffic?.record(finalLat, finalLng, kmh);
       }
+      // Live road-segment traffic: driver pings only, kept in memory, matched to roads every 30 s.
+      if (!driver?.testOverrideLat && driver?.onlineStatus !== DriverOnlineStatus.OFFLINE) this.traffic?.ingest(driverId, { lat: finalLat, lng: finalLng, accuracy });
     } catch { /* never let a statistic break a location update */ }
 
     // Every accepted driver location update is also a live tracking event.
