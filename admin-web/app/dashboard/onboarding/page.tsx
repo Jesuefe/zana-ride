@@ -1,35 +1,64 @@
 'use client';
 
-import { useState } from 'react';
-import { createAssistedDriver, createAssistedMerchant, resendAssistedCredentials } from '../../../lib/api/admin';
+import { useCallback, useEffect, useState } from 'react';
+import { createAssistedDriver, createAssistedMerchant, getPendingOnboarding, getRiderRegistration, OnboardingKind } from '../../../lib/api/admin';
+import OnboardingUploads from '../../../components/OnboardingUploads';
 
 type AccountType = 'DRIVER' | 'MERCHANT';
 const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-800 outline-none focus:border-[#00A082]';
 
+const empty={email:'',phone:'',firstName:'',lastName:'',vehicle:'',plate:'',serviceType:'BIKE',driverMode:'BOTH',businessName:'',category:'GOODS',branch:'',whatsappPhone:''};
+
 export default function AssistedOnboardingPage() {
   const [type,setType]=useState<AccountType>('DRIVER');
-  const [form,setForm]=useState({email:'',phone:'',firstName:'',lastName:'',vehicle:'',plate:'',serviceType:'BIKE',driverMode:'BOTH',businessName:'',category:'GOODS',branch:'',whatsappPhone:''});
+  const [form,setForm]=useState(empty);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
-  const [result,setResult]=useState<any>(null);
+  const [account,setAccount]=useState<{kind:OnboardingKind;userId:string}|null>(null);
+  const [application,setApplication]=useState<any>(null);
+  const [pending,setPending]=useState<Array<{userId:string;name:string;phone:string}>>([]);
   const set=(key:string,value:string)=>setForm(v=>({...v,[key]:value}));
-  const retryEmail=async()=>{if(!result?.accountId)return;setSaving(true);setError('');try{const retry=await resendAssistedCredentials(result.accountId);setResult((current:any)=>({...current,emailSent:retry.emailSent,message:retry.message}));}catch(e:any){setError(e?.message||'Could not retry email delivery.');}finally{setSaving(false);}};
+  const kind:OnboardingKind=type==='DRIVER'?'driver':'merchant';
+
+  // Opened from a rider application (?registration=) or to finish an account (?resume=).
+  useEffect(()=>{
+    const query=new URLSearchParams(window.location.search);
+    const resume=query.get('resume'),registration=query.get('registration');
+    if(resume){const k=query.get('kind')==='merchant'?'merchant':'driver';setType(k==='driver'?'DRIVER':'MERCHANT');setAccount({kind:k,userId:resume});return;}
+    if(registration)getRiderRegistration(registration).then(a=>{
+      const [first,...rest]=String(a.fullName||'').trim().split(/\s+/);
+      setApplication(a);
+      setForm(v=>({...v,firstName:first||'',lastName:rest.join(' '),email:a.email||'',phone:a.phone||'',serviceType:/car/i.test(a.vehicleType)?'ECONOMY':'BIKE'}));
+    }).catch((e:any)=>setError(e?.message||'Could not load the rider application.'));
+  },[]);
+
+  const loadPending=useCallback(()=>{getPendingOnboarding(kind).then(setPending).catch(()=>setPending([]));},[kind]);
+  useEffect(()=>{if(!account)loadPending();},[account,loadPending]);
+
   const submit=async()=>{
-    setSaving(true);setError('');setResult(null);
+    setSaving(true);setError('');
     try {
       const response=type==='DRIVER'
-        ? await createAssistedDriver({email:form.email,phone:form.phone,firstName:form.firstName,lastName:form.lastName,vehicle:form.vehicle,plate:form.plate,serviceType:form.serviceType,driverMode:form.driverMode})
-        : await createAssistedMerchant({email:form.email,phone:form.phone,firstName:form.firstName,lastName:form.lastName,businessName:form.businessName,category:form.category,branch:form.branch,whatsappPhone:form.whatsappPhone});
-      setResult(response);
-      setForm({email:'',phone:'',firstName:'',lastName:'',vehicle:'',plate:'',serviceType:'BIKE',driverMode:'BOTH',businessName:'',category:'GOODS',branch:'',whatsappPhone:''});
+        ? await createAssistedDriver({email:form.email,phone:form.phone,firstName:form.firstName,lastName:form.lastName,vehicle:form.vehicle,plate:form.plate,serviceType:form.serviceType,driverMode:form.driverMode,registrationId:application?.id,sendEmail:false})
+        : await createAssistedMerchant({email:form.email,phone:form.phone,firstName:form.firstName,lastName:form.lastName,businessName:form.businessName,category:form.category,branch:form.branch,whatsappPhone:form.whatsappPhone,sendEmail:false});
+      setAccount({kind,userId:response.accountId});setForm(empty);setApplication(null);
+      window.history.replaceState(null,'',`/dashboard/onboarding?resume=${response.accountId}&kind=${kind}`);
     } catch(e:any) { setError(e?.message||'Account could not be created.'); }
     finally { setSaving(false); }
   };
+  const startOver=()=>{setAccount(null);setError('');window.history.replaceState(null,'','/dashboard/onboarding');};
+
+  if(account)return <div className="mx-auto max-w-3xl space-y-5">
+    <button onClick={startOver} className="text-sm font-bold text-[#00806A]">← New registration</button>
+    <OnboardingUploads kind={account.kind} userId={account.userId}/>
+  </div>;
+
   return <><div className="mx-auto max-w-3xl space-y-5">
-    <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#00806A]">People & partners</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Assisted onboarding</h1><p className="mt-2 text-sm text-slate-500">Register a driver or merchant while helping them in person. Zana generates a temporary password and emails it to their address.</p></div>
+    <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#00806A]">People & partners</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Assisted onboarding</h1><p className="mt-2 text-sm text-slate-500">Register a driver or merchant while helping them in person: enter their details, add their documents and photos, then send their login email.</p></div>
     <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
-      {(['DRIVER','MERCHANT'] as const).map(v=><button key={v} onClick={()=>{setType(v);setError('');setResult(null);}} className={`rounded-xl px-4 py-3 text-sm font-bold ${type===v?'bg-white text-[#00806A] shadow-sm':'text-slate-500'}`}>{v==='DRIVER'?'Driver account':'Merchant account'}</button>)}
+      {(['DRIVER','MERCHANT'] as const).map(v=><button key={v} onClick={()=>{setType(v);setError('');setApplication(null);}} className={`rounded-xl px-4 py-3 text-sm font-bold ${type===v?'bg-white text-[#00806A] shadow-sm':'text-slate-500'}`}>{v==='DRIVER'?'Driver account':'Merchant account'}</button>)}
     </div>
+    {application&&<div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Converting a rider application: {application.fullName}</p><p className="mt-1">{application.vehicleType} · {application.powerType} · {application.location}. Check the details and add the plate and vehicle model.</p>{!application.email&&<p className="mt-1 font-semibold">This application has no email address. Ask the rider for one.</p>}</div>}
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-4 text-sm font-bold text-slate-900">Personal and login details</h2>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -49,10 +78,10 @@ export default function AssistedOnboardingPage() {
         <input className={field} placeholder="Branch (optional)" value={form.branch} onChange={e=>set('branch',e.target.value)}/>
         <input className={field} placeholder="WhatsApp phone (optional)" value={form.whatsappPhone} onChange={e=>set('whatsappPhone',e.target.value)}/>
       </div></div>}
-      <div className="mt-5 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-600">The account will be created as pending approval. The temporary password is emailed directly to the account holder and must be changed at first login. Staff cannot view or retrieve the password.</div>
+      <div className="mt-5 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-600">The account is created as pending approval. Nothing is emailed yet: you send the login email on the next step. Staff never see the password.</div>
       {error&&<p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {result&&<div role="status" className={`mt-4 rounded-xl p-4 text-sm ${result.emailSent?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-900'}`}><p className="font-bold">{result.emailSent?'Account created and email sent':'Account created, but email was not delivered'}</p><p className="mt-1">{result.message}</p><p className="mt-1 text-xs">Account reference: {result.accountId}</p>{!result.emailSent&&<button onClick={retryEmail} disabled={saving} className="mt-3 rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving?'Retrying…':'Generate new password and retry email'}</button>}</div>}
-      <button onClick={submit} disabled={saving||!form.email||!form.phone||!form.firstName||(type==='DRIVER'?(!form.vehicle||!form.plate):!form.businessName)} className="mt-5 w-full rounded-xl bg-[#00A082] px-5 py-3.5 text-sm font-bold text-white disabled:opacity-40">{saving?'Creating account…':`Create ${type==='DRIVER'?'driver':'merchant'} account and email credentials`}</button>
+      <button onClick={submit} disabled={saving||!form.email||!form.phone||!form.firstName||(type==='DRIVER'?(!form.vehicle||!form.plate):!form.businessName)} className="mt-5 w-full rounded-xl bg-[#00A082] px-5 py-3.5 text-sm font-bold text-white disabled:opacity-40">{saving?'Creating account…':'Save and continue to documents'}</button>
     </section>
+    {pending.length>0&&<section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-sm font-bold text-slate-900">Waiting for approval · finish where you left off</h2><ul className="mt-2 divide-y divide-slate-100">{pending.map(p=><li key={p.userId} className="flex items-center justify-between gap-3 py-2 text-sm"><span><span className="font-semibold text-slate-800">{p.name}</span> <span className="text-slate-400">{p.phone}</span></span><button onClick={()=>{setAccount({kind,userId:p.userId});window.history.replaceState(null,'',`/dashboard/onboarding?resume=${p.userId}&kind=${kind}`);}} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-[#00806A]">Continue</button></li>)}</ul></section>}
   </div></>;
 }

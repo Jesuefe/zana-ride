@@ -11,11 +11,13 @@ import { EmailModule } from '../email/email.module';
 import { SmsModule } from '../sms/sms.module';
 import { DriversModule } from '../drivers/drivers.module';
 import { ZanaAiModule } from '../zana-ai/zana-ai.module';
+import { AssistedOnboardingController } from './assisted-onboarding.controller';
+import { AssistedOnboardingService } from './assisted-onboarding.service';
 
 @Module({
   imports: [EmailModule, SmsModule, DriversModule, ZanaAiModule],
-  controllers: [AdminController],
-  providers: [AdminService, CommissionService, FinancialService, ImpactFundDisbursementService, FinanceExtensionsService, AdminAuditInterceptor, StorageService],
+  controllers: [AdminController, AssistedOnboardingController],
+  providers: [AdminService, CommissionService, FinancialService, ImpactFundDisbursementService, FinanceExtensionsService, AdminAuditInterceptor, StorageService, AssistedOnboardingService],
   exports: [CommissionService],
 })
 export class AdminModule {}

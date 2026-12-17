@@ -8,6 +8,7 @@ import { FinancialService } from './financial.service';
 import { ImpactFundDisbursementService } from './impact-fund-disbursement.service';
 import { FinanceExtensionsService } from './finance-extensions.service';
 import { AdminAuditInterceptor } from './admin-audit.interceptor';
+import { AssistedOnboardingService, normalisePhone, phoneVariants } from './assisted-onboarding.service';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import { request as httpsRequest } from 'https';
 import * as bcrypt from 'bcryptjs';
@@ -30,6 +31,7 @@ export class AdminController {
     private prisma: PrismaService,
     private zanaAiService: ZanaAiService,
     private emailService: EmailService,
+    private assisted: AssistedOnboardingService,
   ) {}
 
   @Roles('ADMIN', 'STAFF')
@@ -46,7 +48,7 @@ export class AdminController {
     const password = await bcrypt.hash(temporaryPassword, 12);
     await this.prisma.user.update({ where: { id: user.id }, data: { password, mustChangePassword: true } });
     await this.prisma.trustedDevice.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
-    const emailSent = await this.emailService.sendAssistedOnboardingCredentials(user.email, user.firstName || 'there', user.role as 'DRIVER' | 'MERCHANT', user.email, temporaryPassword);
+    const emailSent = await this.emailService.sendAssistedOnboardingCredentials(user.email, user.firstName || 'there', user.role as 'DRIVER' | 'MERCHANT', user.email, temporaryPassword, await this.assisted.missingDocuments(user.id, user.role));
     await this.prisma.auditLog.create({ data: {
       actorId: actor.sub, action: 'ASSISTED_ONBOARDING_CREDENTIALS_RESENT', entityType: 'User', entityId: user.id,
       metadataJson: JSON.stringify({ emailSent, role: user.role }),
@@ -57,7 +59,7 @@ export class AdminController {
   @Post('onboarding/driver')
   async assistedDriverOnboarding(@CurrentUser() actor: JwtPayload, @Body() body: any) {
     const email = String(body.email ?? '').trim().toLowerCase();
-    const phone = String(body.phone ?? '').trim();
+    const phone = normalisePhone(body.phone);
     const firstName = String(body.firstName ?? '').trim();
     const lastName = String(body.lastName ?? '').trim();
     const vehicle = String(body.vehicle ?? '').trim();
@@ -66,14 +68,27 @@ export class AdminController {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Enter a valid email address.');
     if (!/^\+?[0-9]{9,15}$/.test(phone)) throw new BadRequestException('Enter a valid international phone number.');
     if (!firstName || !vehicle || !plate || !['BIKE', 'ECONOMY', 'COMFORT'].includes(serviceType)) throw new BadRequestException('Driver name, vehicle, plate and valid service type are required.');
-    const [existingPhone, existingEmail] = await Promise.all([
-      this.prisma.user.findUnique({ where: { phone }, select: { id: true } }),
-      this.prisma.user.findUnique({ where: { email }, select: { id: true } }),
-    ]);
-    if (existingPhone || existingEmail) throw new BadRequestException('An account already exists with this phone number or email.');
+    // Converting a rider application: admins only, and only once per application.
+    const registrationId = String(body.registrationId ?? '').trim();
+    if (registrationId) {
+      if (actor.role !== 'ADMIN') throw new ForbiddenException('Only an admin can convert a rider application.');
+      const registration = await this.prisma.riderRegistration.findUnique({ where: { id: registrationId }, select: { convertedUserId: true } });
+      if (!registration) throw new BadRequestException('Rider application not found.');
+      if (registration.convertedUserId) throw new BadRequestException('This application has already been converted to a driver account.');
+    }
+    // Never change an existing account automatically: name the match and stop.
+    const existing = await this.prisma.user.findFirst({
+      where: { OR: [{ phone: { in: phoneVariants(phone) } }, { email }] },
+      select: { role: true, firstName: true, lastName: true, email: true },
+    });
+    if (existing) {
+      const what = existing.email === email ? 'email address' : 'phone number';
+      throw new BadRequestException(`This ${what} already belongs to a ${existing.role.toLowerCase()} account (${[existing.firstName, existing.lastName].filter(Boolean).join(' ') || 'no name'}). Nothing was changed.`);
+    }
     const temporaryPassword = randomBytes(18).toString('base64url');
     const password = await bcrypt.hash(temporaryPassword, 12);
-    const user = await this.prisma.user.create({
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
       data: {
         phone, email, password, mustChangePassword: true, phoneVerified: false,
         firstName, lastName: lastName || null, role: UserRole.DRIVER, status: UserStatus.ACTIVE,
@@ -86,19 +101,31 @@ export class AdminController {
         } },
       },
       include: { driver: true },
+      });
+      if (registrationId) {
+        const claimed = await tx.riderRegistration.updateMany({
+          where: { id: registrationId, convertedUserId: null },
+          data: { convertedUserId: created.id, convertedAt: new Date(), status: 'APPROVED' },
+        });
+        // Someone else converted it first: roll the new account back.
+        if (!claimed.count) throw new BadRequestException('This application has already been converted to a driver account.');
+      }
+      return created;
     });
     await this.prisma.auditLog.create({ data: {
       actorId: actor.sub, action: 'ASSISTED_DRIVER_ACCOUNT_CREATED', entityType: 'User', entityId: user.id,
-      afterJson: JSON.stringify({ role: user.role, email, phone, driverId: user.driver?.id }),
+      afterJson: JSON.stringify({ role: user.role, email, phone, driverId: user.driver?.id, ...(registrationId ? { riderRegistrationId: registrationId } : {}) }),
     } });
-    const emailSent = await this.emailService.sendAssistedOnboardingCredentials(email, firstName, 'DRIVER', email, temporaryPassword);
+    // The assisted flow sends the login email after the uploads, so it can list what is still missing.
+    if (body.sendEmail === false) return { created: true, accountId: user.id, role: user.role, emailSent: false, message: 'Driver account created. Add the documents, then send the login email.' };
+    const emailSent = await this.emailService.sendAssistedOnboardingCredentials(email, firstName, 'DRIVER', email, temporaryPassword, await this.assisted.missingDocuments(user.id, 'DRIVER'));
     return { created: true, accountId: user.id, role: user.role, emailSent, message: emailSent ? 'Driver account created and login details emailed.' : 'Account created, but email delivery failed. Do not ask the driver to guess the password; retry credential delivery.' };
   }
 
   @Post('onboarding/merchant')
   async assistedMerchantOnboarding(@CurrentUser() actor: JwtPayload, @Body() body: any) {
     const email = String(body.email ?? '').trim().toLowerCase();
-    const phone = String(body.phone ?? '').trim();
+    const phone = normalisePhone(body.phone);
     const firstName = String(body.firstName ?? '').trim();
     const lastName = String(body.lastName ?? '').trim();
     const businessName = String(body.businessName ?? '').trim();
@@ -130,7 +157,8 @@ export class AdminController {
       actorId: actor.sub, action: 'ASSISTED_MERCHANT_ACCOUNT_CREATED', entityType: 'User', entityId: user.id,
       afterJson: JSON.stringify({ role: user.role, email, phone, merchantId: user.merchant?.id, businessName }),
     } });
-    const emailSent = await this.emailService.sendAssistedOnboardingCredentials(email, firstName, 'MERCHANT', email, temporaryPassword);
+    if (body.sendEmail === false) return { created: true, accountId: user.id, role: user.role, emailSent: false, message: 'Merchant account created. Add the files, then send the login email.' };
+    const emailSent = await this.emailService.sendAssistedOnboardingCredentials(email, firstName, 'MERCHANT', email, temporaryPassword, await this.assisted.missingDocuments(user.id, 'MERCHANT'));
     return { created: true, accountId: user.id, role: user.role, emailSent, message: emailSent ? 'Merchant account created and login details emailed.' : 'Account created, but email delivery failed. Retry credential delivery before handing over access.' };
   }
 
@@ -264,6 +292,14 @@ export class AdminController {
       GROUP BY ("createdAt" AT TIME ZONE 'Africa/Kigali')::date
       ORDER BY ("createdAt" AT TIME ZONE 'Africa/Kigali')::date ASC
     `;
+  }
+
+  @Roles('ADMIN')
+  @Get('rider-registrations/:id')
+  async getRiderRegistration(@Param('id') id: string) {
+    const registration = await this.prisma.riderRegistration.findUnique({ where: { id } });
+    if (!registration) throw new BadRequestException('Rider application not found.');
+    return registration;
   }
 
   @Roles('ADMIN')

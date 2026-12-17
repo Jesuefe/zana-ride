@@ -10,6 +10,19 @@ import { ZANA_LOGO_PNG_BASE64 } from './logo';
 // SPF, DKIM and DMARC aligned on zanaride.rw). The API container reaches
 // it over the Docker bridge (SMTP_HOST). Resend stays as an optional
 // fallback only when SMTP isn't configured.
+const KINYARWANDA_FILE_NAMES: Record<string, string> = {
+  'Profile photo': 'Ifoto yawe',
+  'Driving licence': 'Uruhushya rwo gutwara',
+  'National ID': 'Indangamuntu',
+  'Vehicle registration': "Ikarita y'ikinyabiziga (carte jaune)",
+  'Insurance certificate': "Icyemezo cy'ubwishingizi",
+  "Vehicle photos": "Amafoto y'ikinyabiziga",
+  'Business logo': "Ikirango (logo) cy'ubucuruzi",
+  'Cover photo': "Ifoto igaragara ku iduka",
+  'Business certificate': "Icyemezo cy'ubucuruzi",
+  'Premises photo': "Ifoto y'aho ukorera",
+};
+
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
@@ -162,22 +175,39 @@ export class EmailService {
   }
 
 
-  async sendAssistedOnboardingCredentials(to: string, firstName: string, accountType: 'DRIVER' | 'MERCHANT', loginEmail: string, temporaryPassword: string): Promise<boolean> {
+  // Welcome email for accounts opened by our team, in Kinyarwanda then English.
+  async sendAssistedOnboardingCredentials(to: string, firstName: string, accountType: 'DRIVER' | 'MERCHANT', loginEmail: string, temporaryPassword: string, missing: string[] = []): Promise<boolean> {
     const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    const name = escape(firstName || 'there');
-    const email = escape(loginEmail);
-    const password = escape(temporaryPassword);
+    const name = escape(firstName || '');
+    const driver = accountType === 'DRIVER';
+    const base = driver
+      ? process.env.DRIVER_APP_URL || 'https://driver.zanaride.rw'
+      : process.env.MERCHANT_APP_URL || 'https://merchant.zanaride.rw';
+    const loginUrl = `${base.replace(/\/$/, '')}/login`;
+    const credentials = `
+      <p style="margin:16px 0 4px;"><strong>Email:</strong> ${escape(loginEmail)}</p>
+      <p style="margin:0;"><strong>Password:</strong></p>
+      <p style="font-size:22px;font-weight:700;letter-spacing:1px;color:#00A082;word-break:break-all;margin:4px 0 16px;">${escape(temporaryPassword)}</p>
+      <p style="text-align:center;margin:20px 0;"><a href="${loginUrl}" style="background:#00A082;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:10px;display:inline-block;">Injira / Sign in</a></p>
+      <p style="color:#6B7280;font-size:13px;text-align:center;">${loginUrl}</p>`;
+    const list = (title: string, pick: 0 | 1) => missing.length
+      ? `<p><strong>${title}</strong></p><ul>${missing.map(label => `<li>${escape(pick === 0 ? KINYARWANDA_FILE_NAMES[label] ?? label : label)}</li>`).join('')}</ul>`
+      : '';
     return this.send(
       to,
-      'Your Zana Ride account is ready',
+      'Konti yawe ya Zana irateguye · Your Zana account is ready',
       this.letterhead(`
-        <h2 style="margin:0 0 16px;">Welcome to Zana Ride, ${name}</h2>
-        <p>Your ${accountType === 'DRIVER' ? 'driver' : 'merchant'} account has been created with help from our team.</p>
-        <p><strong>Sign-in email:</strong> ${email}</p>
-        <p><strong>Temporary password:</strong></p>
-        <p style="font-size:22px;font-weight:700;letter-spacing:1px;color:#00A082;word-break:break-all;">${password}</p>
-        <p>For your security, you must change this temporary password the first time you sign in. You can then change your password anytime from your account settings.</p>
-        <p>If you did not request this account, contact Zana Ride support immediately.</p>
+        <h2 style="margin:0 0 12px;">Murakaza neza kuri Zana, ${name}</h2>
+        <p>Itsinda ryacu ryagufunguriye konti ${driver ? "y'umushoferi" : "y'umucuruzi"}. Injira ukoresheje ibi bikurikira:</p>
+        ${credentials}
+        <p><strong>Hindura ijambo ry'ibanga ukimara kwinjira.</strong> Iri ni iry'agateganyo. Ntugire uwo uribwira, kabone n'iyo yakubwira ko akorera Zana.</p>
+        ${list('Ibyo tugikeneye:', 0)}
+        <hr style="border:none;border-top:1px solid #E5E7EB;margin:24px 0;">
+        <h3 style="margin:0 0 12px;">Welcome to Zana, ${name}</h3>
+        <p>Our team opened your ${driver ? 'driver' : 'merchant'} account. Sign in with the email and password above.</p>
+        <p><strong>Change your password as soon as you sign in.</strong> This one is temporary. Never share it, even with someone who says they work for Zana.</p>
+        ${list('We still need:', 1)}
+        <p style="color:#6B7280;font-size:13px;">If you did not ask for this account, contact Zana support.</p>
       `),
     );
   }

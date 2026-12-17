@@ -115,13 +115,13 @@ export class AuthController {
   }
 
   @Post('register-merchant')
-  registerMerchant(@Body() body: { token: string; email: string; password: string; businessName: string; category: string; phone: string }) {
+  registerMerchant(@Body() body: { token: string; email: string; password: string; businessName: string; category: string; phone: string; businessCertificateBase64?: string }) {
     return this.authService.registerMerchantViaInvite(body.token, body);
   }
 
   // Open self-service onboarding. All new stores remain pending until reviewed.
   @Post('register-merchant-public')
-  registerMerchantPublic(@Body() body: { email: string; password: string; businessName: string; category: string; phone: string; contactName?: string; branch?: string; whatsappPhone?: string; businessAddress?: string; businessLat?: number; businessLng?: number; locationPhotoBase64?: string }) {
+  registerMerchantPublic(@Body() body: { email: string; password: string; businessName: string; category: string; phone: string; contactName?: string; branch?: string; whatsappPhone?: string; businessAddress?: string; businessLat?: number; businessLng?: number; locationPhotoBase64?: string; businessCertificateBase64?: string }) {
     return this.authService.registerMerchantPublic(body);
   }
 

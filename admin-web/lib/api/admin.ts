@@ -290,10 +290,10 @@ export async function payStatutoryRemittance(id: string, data: any) { return api
 
 export async function updateStatutoryRemittance(id: string, data: any) { return api.patch(`/admin/statutory-remittances/${id}`, data); }
 export async function verifyStatutoryRemittance(id: string, verificationNote: string) { return api.post(`/admin/statutory-remittances/${id}/verify`, { verificationNote }); }
-export async function createAssistedDriver(data: { email: string; phone: string; firstName: string; lastName?: string; vehicle: string; plate: string; serviceType: string; driverMode?: string }) {
+export async function createAssistedDriver(data: { email: string; phone: string; firstName: string; lastName?: string; vehicle: string; plate: string; serviceType: string; driverMode?: string; registrationId?: string; sendEmail?: boolean }) {
   return api.post<any>('/admin/onboarding/driver', data);
 }
-export async function createAssistedMerchant(data: { email: string; phone: string; firstName: string; lastName?: string; businessName: string; category: string; branch?: string; whatsappPhone?: string }) {
+export async function createAssistedMerchant(data: { email: string; phone: string; firstName: string; lastName?: string; businessName: string; category: string; branch?: string; whatsappPhone?: string; sendEmail?: boolean }) {
   return api.post<any>('/admin/onboarding/merchant', data);
 }
 export async function getMerchantPromotions(status?: string) {
@@ -349,3 +349,12 @@ export type ActionCentreData = { total: number; groups: ActionGroup[]; at: strin
 export async function getActionCentre() {
   return api.get<ActionCentreData>('/admin/action-centre');
 }
+
+// ── Assisted onboarding uploads ─────────────────────────────────────────────
+export type OnboardingKind = 'driver' | 'merchant';
+export type OnboardingItem = { key: string; label: string; needsExpiry: boolean; expiresAt: string | null; status: 'MISSING' | 'UPLOADED' | 'VERIFIED' | 'REJECTED'; viewable?: boolean };
+export type OnboardingChecklist = { userId: string; name: string; email: string | null; phone: string; locked: boolean; items: OnboardingItem[] };
+export const getRiderRegistration = (id: string) => api.get<any>(`/admin/rider-registrations/${encodeURIComponent(id)}`);
+export const getPendingOnboarding = (kind: OnboardingKind) => api.get<Array<{ userId: string; name: string; phone: string }>>(`/admin/onboarding/pending/${kind}`);
+export const getOnboardingChecklist = (kind: OnboardingKind, userId: string) => api.get<OnboardingChecklist>(`/admin/onboarding/${kind}/${encodeURIComponent(userId)}`);
+export const uploadOnboardingFile = (kind: OnboardingKind, userId: string, data: { label: string; imageBase64: string; expiresAt?: string }) => api.post<OnboardingChecklist>(`/admin/onboarding/${kind}/${encodeURIComponent(userId)}/documents`, data);

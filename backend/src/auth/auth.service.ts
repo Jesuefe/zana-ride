@@ -715,7 +715,7 @@ export class AuthService {
   async registerMerchantPublic(data: {
     email: string; password: string; businessName: string; category: string; phone: string;
     contactName?: string; branch?: string; whatsappPhone?: string; businessAddress?: string;
-    businessLat?: number; businessLng?: number; locationPhotoBase64?: string;
+    businessLat?: number; businessLng?: number; locationPhotoBase64?: string; businessCertificateBase64?: string;
   }) {
     const email = data.email?.trim().toLowerCase();
     const phone = data.phone?.trim();
@@ -737,6 +737,11 @@ export class AuthService {
     if (existingPhone) throw new ConflictException('An account with this phone number already exists.');
     if (existingEmail) throw new ConflictException('An account with this email already exists.');
 
+    // Certificates are business paperwork, so they go to private storage.
+    const certificateRef = data.businessCertificateBase64
+      ? await this.storage.uploadPrivateFile(data.businessCertificateBase64, 'merchant-certificates', 5 * 1024 * 1024)
+      : null;
+
     const passwordHash = await bcrypt.hash(data.password, 10);
     const result = await this.prisma.$transaction(async tx => {
       const user = await tx.user.create({
@@ -755,6 +760,7 @@ export class AuthService {
           businessLat: data.businessLat,
           businessLng: data.businessLng,
           coverUrl: locationPhotoUrl,
+          ...(certificateRef ? { businessCertificateUrl: certificateRef } : {}),
           status: 'PENDING' as any,
         },
       });
@@ -766,12 +772,16 @@ export class AuthService {
   }
 
   async registerMerchantViaInvite(token: string, data: {
-    email: string; password: string; businessName: string; category: string; phone: string;
+    email: string; password: string; businessName: string; category: string; phone: string; businessCertificateBase64?: string;
   }) {
     const invite = await this.prisma.merchantInvite.findUnique({ where: { token } });
     if (!invite) throw new ConflictException('Invalid invite link');
     if (invite.usedAt) throw new ConflictException('This invite has already been used');
     if (invite.expiresAt < new Date()) throw new ConflictException('This invite link has expired');
+
+    const certificateRef = data.businessCertificateBase64
+      ? await this.storage.uploadPrivateFile(data.businessCertificateBase64, 'merchant-certificates', 5 * 1024 * 1024)
+      : null;
 
     // Create user + merchant in one transaction
     const passwordHash = await bcrypt.hash(data.password, 10);
@@ -792,6 +802,7 @@ export class AuthService {
           businessName: data.businessName,
           category: data.category as any,
           status: 'PENDING' as any,
+          ...(certificateRef ? { businessCertificateUrl: certificateRef } : {}),
         },
       });
       await tx.merchantInvite.update({
