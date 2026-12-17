@@ -20,11 +20,11 @@ function shrink(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Could not open the photo'));
       img.onload = () => {
-        const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
         c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.82));
+        resolve(c.toDataURL('image/jpeg', 0.75));
       };
       img.src = reader.result as string;
     };
@@ -173,8 +173,10 @@ export default function LocationPage() {
             {editable && (
               <div className="mt-3 flex gap-2">
                 <select className={input} value={photoKind} onChange={(e) => setPhotoKind(e.target.value)}>{PHOTO_KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-                <button type="button" disabled={busy === 'photo'} onClick={() => fileRef.current?.click()} className={btn + ' flex shrink-0 items-center gap-2'}>{busy === 'photo' ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />} Add</button>
-                <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+                <label className={btn + ' flex shrink-0 cursor-pointer items-center gap-2' + (busy === 'photo' ? ' opacity-50' : '')}>
+                  {busy === 'photo' ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />} Add
+                  <input ref={fileRef} type="file" accept="image/*" className="hidden" disabled={busy === 'photo'} onChange={(e) => upload(e.target.files?.[0])} />
+                </label>
               </div>
             )}
           </section>
