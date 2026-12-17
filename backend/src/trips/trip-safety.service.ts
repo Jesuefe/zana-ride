@@ -66,10 +66,11 @@ export class TripSafetyService {
   // Driver start: check the PIN the passenger read out.
   async checkPin(tripId: string, pin?: string) {
     if (!this.pinRequired) return;
-    const expected = await this.redis.get(`trip:pin:${tripId}`).catch(() => null);
-    if (!expected) return; // passenger app never fetched one (old app / offline): don't strand the ride
+    // Fail closed. The code is created here if the passenger's app has not asked
+    // for it yet, and a Redis error rejects the start instead of skipping it.
+    const expected = await this.ensurePin(tripId);
     if (!String(pin ?? '').trim()) throw new BadRequestException('PIN_REQUIRED');
-    const attempts = await this.redis.incr(`trip:pin:tries:${tripId}`, PIN_TTL).catch(() => 0);
+    const attempts = await this.redis.incr(`trip:pin:tries:${tripId}`, PIN_TTL);
     if (attempts > 8) throw new ForbiddenException('PIN_LOCKED');
     if (String(pin ?? '').trim() !== expected) throw new BadRequestException('WRONG_PIN');
   }
