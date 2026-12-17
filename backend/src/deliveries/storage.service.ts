@@ -1,6 +1,6 @@
 import { Injectable, BadGatewayException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 
 // Wraps Bunny.net Storage. Package photos are short-lived by design — they
 // exist so a driver knows what they're collecting, not as a permanent record —
@@ -147,6 +147,39 @@ export class StorageService {
     if (!res.ok) throw new BadGatewayException('Could not read the document');
     const ext = path.split('.').pop()?.toLowerCase();
     return { data: Buffer.from(await res.arrayBuffer()), contentType: ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' };
+  }
+
+
+  // ── Raw private buffers + token links (Zana Maps V2) ─────────────────
+  async uploadPrivateBuffer(buffer: Buffer, folder: string, extension: string): Promise<string> {
+    if (!this.privateReady) throw new BadGatewayException('File storage is not available');
+    const path = `${this.hasSeparatePrivateZone ? '' : 'private/'}${folder}/${randomUUID()}.${extension}`;
+    const res = await fetch(`${this.host}/${this.privateZone}/${path}`, { method: 'PUT', headers: { AccessKey: this.privateKey, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(buffer) });
+    if (!res.ok) { this.logger.error(`Bunny private upload failed: ${res.status} ${await res.text()}`); throw new BadGatewayException('Could not upload the file'); }
+    return `private:${path}`;
+  }
+
+  async deletePrivate(ref?: string | null): Promise<void> {
+    if (!ref || !StorageService.isPrivateRef(ref) || !this.privateReady) return;
+    const path = ref.slice('private:'.length);
+    if (path.includes('..')) return;
+    const res = await fetch(`${this.host}/${this.privateZone}/${path}`, { method: 'DELETE', headers: { AccessKey: this.privateKey } });
+    if (!res.ok && res.status !== 404) this.logger.warn(`Bunny private delete failed for ${path}: ${res.status}`);
+  }
+
+  // Short-lived link to a private file. With a token-protected pull zone
+  // (BUNNY_PRIVATE_PULL_URL + BUNNY_PRIVATE_TOKEN_KEY) this is a Bunny
+  // token-auth URL that expires; without one it returns null and callers
+  // fall back to streaming through the API.
+  signedUrl(ref: string, ttlSeconds = 600): string | null {
+    const base = this.config.get<string>('BUNNY_PRIVATE_PULL_URL');
+    const key = this.config.get<string>('BUNNY_PRIVATE_TOKEN_KEY');
+    if (!base || !key || !StorageService.isPrivateRef(ref)) return null;
+    const path = '/' + ref.slice('private:'.length).replace(/^\/+/, '');
+    if (path.includes('..')) return null;
+    const expires = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const token = createHash('sha256').update(key + path + expires).digest('base64').replace(/\n/g, '').replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    return `${base.replace(/\/$/, '')}${path}?token=${token}&expires=${expires}`;
   }
 
   status() {

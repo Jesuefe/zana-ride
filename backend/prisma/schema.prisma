@@ -2496,3 +2496,137 @@ model BlockedIp {
   createdBy String?
   createdAt DateTime  @default(now())
 }
+
+// ── Zana Maps V2: foundation (additive) ────────────────────────────────
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+// DB-backed background job queue (retry + exponential backoff). Claimed with
+// FOR UPDATE SKIP LOCKED so more than one API instance can run safely.
+model BackgroundJob {
+  id          String    @id @default(uuid())
+  queue       String
+  payload     Json
+  status      JobStatus @default(PENDING)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  runAt       DateTime  @default(now())
+  lockedAt    DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  doneAt      DateTime?
+
+  @@index([status, runAt])
+  @@index([queue, status])
+}
+
+enum VerifyState {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PlaceVersionStatus {
+  DRAFT
+  SUBMITTED
+  VERIFIED
+  REJECTED
+  SUPERSEDED
+}
+
+enum MediaProcessState {
+  PROCESSING
+  READY
+  FAILED
+}
+
+// One version of a merchant's physical location. Edits create a new version;
+// older ones are kept as SUPERSEDED so history is never lost.
+model MerchantPlace {
+  id               String                       @id @default(uuid())
+  merchantId       String
+  branchId         String?
+  version          Int                          @default(1)
+  isCurrent        Boolean                      @default(true)
+  status           PlaceVersionStatus           @default(DRAFT)
+  name             String?
+  lat              Float
+  lng              Float
+  accuracyM        Float?
+  geom             Unsupported("geography(Point,4326)")?
+  addressText      String?
+  buildingName     String?
+  floor            String?
+  landmarks        String?
+  // Separate verification tracks so each part can be approved on its own.
+  locationState    VerifyState                  @default(UNVERIFIED)
+  entranceState    VerifyState                  @default(UNVERIFIED)
+  accessState      VerifyState                  @default(UNVERIFIED)
+  evidenceState    VerifyState                  @default(UNVERIFIED)
+  submittedAt      DateTime?
+  verifiedAt       DateTime?
+  verifiedById     String?
+  rejectionReason  String?
+  createdById      String?
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+  entrances        MerchantEntrance[]
+  accessRoutes     MerchantAccessRoute[]
+  evidence         MerchantPlaceEvidence[]
+
+  @@index([merchantId, isCurrent])
+  @@index([status])
+  @@index([geom], type: Gist)
+}
+
+model MerchantEntrance {
+  id          String        @id @default(uuid())
+  placeId     String
+  kind        String        @default("MAIN") // MAIN | PICKUP | SERVICE | PARKING
+  lat         Float
+  lng         Float
+  description String?
+  evidenceId  String?
+  createdAt   DateTime      @default(now())
+  place       MerchantPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@index([placeId])
+}
+
+model MerchantAccessRoute {
+  id           String        @id @default(uuid())
+  placeId      String
+  description  String
+  vehicleTypes String        @default("MOTO,CAR")
+  path         Json?         // optional [[lat,lng],...] polyline from the last road to the entrance
+  notes        String?
+  createdAt    DateTime      @default(now())
+  place        MerchantPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@index([placeId])
+}
+
+// A photo (or PDF) proving the place. Files live in the private Bunny zone;
+// the DB keeps "private:<path>" refs only, and links are short-lived tokens.
+model MerchantPlaceEvidence {
+  id          String            @id @default(uuid())
+  placeId     String
+  kind        String            @default("STOREFRONT") // STOREFRONT | ENTRANCE | SIGN | INTERIOR | DOCUMENT
+  rawRef      String?
+  imageRef    String?
+  thumbRef    String?
+  mime        String?
+  bytes       Int?
+  state       MediaProcessState @default(PROCESSING)
+  uploadedById String?
+  createdAt   DateTime          @default(now())
+  place       MerchantPlace     @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@index([placeId])
+}
