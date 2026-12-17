@@ -94,6 +94,11 @@ export default function ZanaMap({
   const speedRef = useRef(0);
   const nightRef = useRef(isNightInKigali());
   const stepsRef = useRef<NavStep[]>([]);
+  const cumRef = useRef<number[]>([]);
+  const routeDurRef = useRef(0);
+  const lastEtaAtRef = useRef(0);
+  const wrongWayRef = useRef(0);
+  const [turnAround, setTurnAround] = useState(false);
   const stepIdxRef = useRef(1);
   const turnMarkerRef = useRef<any>(null);
   const northUpRef = useRef(false);
@@ -169,6 +174,34 @@ export default function ZanaMap({
     if (bestD > 60) return;
     pathIdxRef.current = best;
     setLine([{ lat: d.lat, lng: d.lng }, ...path.slice(best + 1)]);
+
+    // Live remaining distance and time. The time follows the route's own estimate scaled by what is left.
+    const cum = cumRef.current;
+    if (cum.length === path.length && cum[cum.length - 1] > 0) {
+      const total = cum[cum.length - 1];
+      const remaining = Math.max(0, total - cum[best] + bestD);
+      const secs = routeDurRef.current * (remaining / total);
+      const now = Date.now();
+      if (now - lastEtaAtRef.current > 2000) {
+        lastEtaAtRef.current = now;
+        const clock = new Date(now + secs * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' });
+        const detail = { duration: fmtDuration(secs), distance: fmtDistance(remaining), clock };
+        setEta({ duration: detail.duration, distance: detail.distance });
+        setEtaClock(clock);
+        try { window.dispatchEvent(new CustomEvent('zana-eta', { detail })); } catch { /* optional */ }
+      }
+    }
+
+    // Turn-around: the route continues the opposite way to where the vehicle faces (needs 3 readings in a row).
+    let j = best + 1;
+    while (j < path.length - 1 && haversineM(path[best], path[j]) < 30) j++;
+    if (j < path.length && bestD < 40 && speedRef.current < 25) {
+      const want = calcBearing(path[best], path[j]);
+      const diff = Math.abs((((want - d.heading) % 360) + 540) % 360 - 180);
+      wrongWayRef.current = diff > 120 ? wrongWayRef.current + 1 : 0;
+    } else wrongWayRef.current = 0;
+    const wrong = wrongWayRef.current >= 3;
+    setTurnAround((prev) => (prev === wrong ? prev : wrong));
   };
 
   const clearManeuver = () => { turnMarkerRef.current?.remove(); turnMarkerRef.current = null; };
@@ -377,6 +410,7 @@ export default function ZanaMap({
           `/driver/navigation/route?fromLat=${position.lat}&fromLng=${position.lng}&toLat=${target.lat}&toLng=${target.lng}`);
         const path = r.geometry.map(([lng, lat]) => ({ lat, lng }));
         pathRef.current = path; pathIdxRef.current = 0;
+        { const cum = [0]; for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + haversineM(path[i - 1], path[i])); cumRef.current = cum; routeDurRef.current = r.duration; }
         setLine(path);
         stepsRef.current = r.steps ?? []; stepIdxRef.current = Math.min(1, Math.max(0, stepsRef.current.length - 1));
         if (latestPosRef.current) updateManeuver(latestPosRef.current);
@@ -415,6 +449,12 @@ export default function ZanaMap({
         <button onClick={recenter} style={{ position: 'absolute', bottom: navigationMode ? 236 : 12, right: 12, zIndex: 10, background: 'white', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', fontSize: 13, fontWeight: 700, color: '#00A082', display: 'flex', alignItems: 'center', gap: 6 }}>
           📍 Recenter
         </button>
+      )}
+
+      {navigationMode && turnAround && (
+        <div style={{ position: 'absolute', bottom: 236, left: 80, right: 80, zIndex: 11, textAlign: 'center', background: '#F59E0B', color: '#1F1300', fontWeight: 800, fontSize: 14, padding: '10px 12px', borderRadius: 14, boxShadow: '0 2px 10px rgba(0,0,0,.35)' }}>
+          Route is behind you. Turn around
+        </div>
       )}
 
       {navigationMode && (
