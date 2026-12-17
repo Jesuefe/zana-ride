@@ -12,12 +12,12 @@ export function isNightInKigali(now = new Date()): boolean {
 }
 
 const DAY = {
-  bg: '#F2EFE9', wood: '#C8DFB4', grass: '#D8E8C8', farm: '#EDEBD3', wet: '#CFE3D6', lc: '#DCE8CC', park: '#C8E3B4',
-  res: '#EBE7DF', com: '#F0DCD8', ret: '#F2D9C8', ind: '#E4DDE8', cem: '#CFE3C0', hosp: '#F6D6D6', sch: '#F1E8C9', pitch: '#BFE0B0', rail: '#E1DDD6',
-  water: '#AAD3F0', air: '#D8D4CC',
-  path: ['#E8E2D6', '#D5CEBF'], service: ['#FFFFFF', '#D9D4CA'], minor: ['#FFFFFF', '#D3CEC3'], tert: ['#FFFFFF', '#CFC9BD'],
-  sec: ['#FDF0A8', '#DCC863'], pri: ['#FCD772', '#D6A63A'], mot: ['#F6AE62', '#D18A3C'],
-  b1: '#E3DFD7', b2: '#DAD5CC',
+  bg: '#F6F6F3', wood: '#DDEAD2', grass: '#E8EFE0', farm: '#F2F1E6', wet: '#DCEAE4', lc: '#E6EEDC', park: '#DAEACF',
+  res: '#F3F2EE', com: '#F4EAE6', ret: '#F5EBE2', ind: '#ECE8EE', cem: '#DCEBD2', hosp: '#F7E4E4', sch: '#F4EFDC', pitch: '#D3E8C8', rail: '#E8E6E1',
+  water: '#BCDCF3', air: '#E3E3DE',
+  path: ['#F4F4F1', '#C9CED6'], service: ['#FFFFFF', '#BAC1CC'], minor: ['#FFFFFF', '#B3BBC7'], tert: ['#FFFFFF', '#AEB6C3'],
+  sec: ['#FFFFFF', '#A5AEBD'], pri: ['#FFFFFF', '#9AA4B5'], mot: ['#FFFFFF', '#8F9AAE'],
+  b1: '#E9E9E5', b2: '#E9E9E5',
   text: '#5F5B53', halo: '#FFFFFF', placeTxt: '#7A7366', cityTxt: '#3C3A35', waterTxt: '#4F86B7', poiTxt: '#8A5A1E', houseTxt: '#8C877D',
 };
 const NIGHT = {
@@ -84,14 +84,18 @@ export function zanaStyle(tilesUrl: string, glyphsUrl: string, night = false): S
       ...road('r-secondary', ['secondary'], C.sec[0], [2.5, 15], C.sec[1], 9),
       ...road('r-primary', ['primary', 'trunk'], C.pri[0], [3, 17], C.pri[1], 7),
       ...road('r-motorway', ['motorway'], C.mot[0], [3, 19], C.mot[1], 5),
-      { id: 'buildings-3d', type: 'fill-extrusion', source: 'zana', 'source-layer': 'building', minzoom: 15,
+      ...(night ? [{ id: 'buildings-3d', type: 'fill-extrusion', source: 'zana', 'source-layer': 'building', minzoom: 15,
         paint: {
           'fill-extrusion-color': ['interpolate', ['linear'], ['zoom'], 15, C.b1, 18, C.b2],
           'fill-extrusion-height': buildingHeight(0),
           'fill-extrusion-base': 0,
           'fill-extrusion-vertical-gradient': true,
           'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 15, 0.55, 17, 0.85],
-        } },
+        } }] : [
+        // Day: flat pale footprints with a thin outline, like phone navigation apps
+        { id: 'buildings-flat', type: 'fill', source: 'zana', 'source-layer': 'building', minzoom: 14.5,
+          paint: { 'fill-color': C.b1, 'fill-outline-color': '#D6D6D1', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 16, 1] } },
+      ]),
       // Labels
       label('water-name', { top: { 'source-layer': 'water_name', minzoom: 10 },
         layout: { 'text-font': ['Noto Sans Italic'], 'text-size': 12 }, paint: { 'text-color': C.waterTxt } }),
