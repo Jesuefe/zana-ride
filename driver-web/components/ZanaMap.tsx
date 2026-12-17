@@ -134,7 +134,7 @@ export default function ZanaMap({
       const kmh = speedRef.current;
       const car = vehicleRef.current === 'car';
       const zoom = Math.max(16.4, (car ? 17.8 : 18.2) - kmh / 45);
-      const pitch = car ? 55 : 60;
+      const pitch = nightRef.current ? (car ? 55 : 60) : 30;
       const ahead = (car ? 55 : 40) + Math.min(kmh, 80) * 1.1;
       // Padding keeps the vehicle in the part of the map not covered by the banner and the bottom panel.
       const h = containerRef.current?.clientHeight ?? 700;
@@ -225,13 +225,13 @@ export default function ZanaMap({
     const night = nightRef.current;
     if (!turnMarkerRef.current) {
       const el = document.createElement('div');
-      el.style.cssText = 'position:relative;width:46px;height:46px;border-radius:50%;background:#fff;border:3px solid #0B3D91;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;pointer-events:none';
+      el.style.cssText = 'position:relative;width:46px;height:46px;border-radius:50%;background:#fff;border:3px solid #3A1FF0;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;pointer-events:none';
       turnMarkerRef.current = new lib.Marker({ element: el }).setLngLat([st.lng, st.lat]).addTo(map);
     }
     const el: HTMLElement = turnMarkerRef.current.getElement();
     turnMarkerRef.current.setLngLat([st.lng, st.lat]);
-    const bubble = st.name ? `<div style="position:absolute;left:50%;bottom:54px;transform:translateX(-50%);white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;background:${night ? '#8FD6FF' : '#0B3D91'};color:${night ? '#06223D' : '#fff'};font:700 13px system-ui,sans-serif;padding:6px 12px;border-radius:14px;box-shadow:0 2px 6px rgba(0,0,0,.35)">${st.name.replace(/[<>&]/g, '')}</div>` : '';
-    el.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyphFor(st.modifier)}</svg>${bubble}`;
+    const bubble = st.name ? `<div style="position:absolute;left:50%;bottom:54px;transform:translateX(-50%);white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;background:${night ? '#8FD6FF' : '#3A2CF0'};color:${night ? '#06223D' : '#fff'};font:700 13px system-ui,sans-serif;padding:6px 12px;border-radius:14px;box-shadow:0 2px 6px rgba(0,0,0,.35)">${st.name.replace(/[<>&]/g, '')}</div>` : '';
+    el.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3A1FF0" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyphFor(st.modifier)}</svg>${bubble}`;
   };
 
   const onGpsUpdate = useCallback((d: DriverPosition) => {
@@ -290,8 +290,8 @@ export default function ZanaMap({
             requestAnimationFrame(step);
           }
           map.addSource('route', { type: 'geojson', data: EMPTY_LINE });
-          map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#1B8FC4' : '#0B3D91', 'line-width': navigationMode ? 14 : 9, 'line-opacity': nightRef.current ? 0.55 : 1, 'line-blur': nightRef.current ? 2 : 0 } });
-          map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#5CE1FF' : '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });
+          map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#1B8FC4' : '#14086E', 'line-width': navigationMode ? 15 : 10, 'line-opacity': nightRef.current ? 0.55 : 1, 'line-blur': nightRef.current ? 2 : 0 } });
+          map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#5CE1FF' : '#3A1FF0', 'line-width': navigationMode ? 10 : 6.5 } });
           // Live traffic from Zana drivers: green/yellow/orange/red; grey means too little recent data (never "clear").
           map.addSource('zana-traffic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
           map.addLayer({ id: 'zana-traffic-line', type: 'line', source: 'zana-traffic', minzoom: 11, layout: { 'line-cap': 'round', 'line-join': 'round' },
