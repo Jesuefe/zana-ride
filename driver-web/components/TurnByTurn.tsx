@@ -3,7 +3,7 @@
 import { say as speakNav, chime, preloadClips, playClips, distanceClip, actionClip } from '../lib/navVoice';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, CornerUpLeft, CornerUpRight, Flag, Navigation, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { api } from '../lib/api/client';
+import { api, API_BASE_URL } from '../lib/api/client';
 import { getStoredLang, tt } from '../lib/lang';
 import { navText } from '../lib/navText';
 
@@ -18,6 +18,14 @@ export function meters(a: LatLng, b: LatLng) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+// Diagnostics: every spoken direction and every step change is written to the server log, so a wrong
+// left/right call can be traced to the exact step, side and position afterwards.
+const vlog = (stage: string, msg: string) => {
+  try {
+    fetch(`${API_BASE_URL}/maps/log`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage, msg: msg.slice(0, 290), ua: navigator.userAgent }) }).catch(() => {});
+  } catch { /* diagnostics only */ }
+};
 const say = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
 const OFF_ROUTE_M = 80;
 const ADVANCE_M = 25;
@@ -57,6 +65,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     setTimeout(() => setRerouting(false), 6000); // never leave the notice up if the request hangs
     try {
       const r = await api.get<Route>(`/driver/navigation/route?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${to.lat}&toLng=${to.lng}`);
+      vlog('voice-route', `new route ${r.steps.length} steps first=${r.steps[1]?.type}/${r.steps[1]?.modifier ?? '-'} "${r.steps[1]?.instruction ?? ''}" from=${from.lat.toFixed(5)},${from.lng.toFixed(5)}`);
       setRoute(r); setIdx(Math.min(1, Math.max(0, r.steps.length - 1))); setError(false); spoken.current = '';
     } catch { setError(true); }
     finally { fetching.current = false; setRerouting(false); }
@@ -73,7 +82,11 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
   useEffect(() => {
     if (!route || !position || !target) return;
     const step = route.steps[idx];
-    if (step && meters(position, step) < ADVANCE_M && idx < route.steps.length - 1) { setIdx(i => i + 1); return; }
+    if (step && meters(position, step) < ADVANCE_M && idx < route.steps.length - 1) {
+      const nx = route.steps[idx + 1];
+      vlog('voice-step', `passed ${idx}:${step.type}/${step.modifier ?? '-'} -> now ${idx + 1}:${nx.type}/${nx.modifier ?? '-'} "${nx.instruction}" pos=${position.lat.toFixed(5)},${position.lng.toFixed(5)}`);
+      setIdx(i => i + 1); return;
+    }
 
     let min = Infinity;
     for (const [lng, lat] of route.geometry) { const d = meters(position, { lat, lng }); if (d < min) min = d; }
@@ -117,6 +130,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     const key = `${idx}:${stage}`;
     if (spoken.current === key) return;
     spoken.current = key;
+    vlog('voice-say', `idx=${idx}/${route?.steps.length ?? 0} ${stage} ${step.type}/${step.modifier ?? '-'} clip=${actionClip(step.type, step.modifier) ?? '-'} toTurn=${Math.round(toTurn)} "${step.instruction}" pos=${position?.lat.toFixed(5)},${position?.lng.toFixed(5)}`);
     // Recorded voice (English; Kinyarwanda test set) first; speech / chime only if a clip is missing.
     if (lang === 'en' || lang === 'rw') {
       const act = actionClip(step.type, step.modifier);

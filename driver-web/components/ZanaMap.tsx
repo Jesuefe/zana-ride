@@ -8,6 +8,7 @@ import { API_BASE_URL } from '../lib/api/client';
 import { buildingHeight, zanaStyle, isNightInKigali } from '../lib/zanaStyle';
 import { getStoredLang, tt } from '../lib/lang';
 import ReportSheet from './ReportSheet';
+import QuickReport from './QuickReport';
 import { ICON, fetchReports, voteReport, type RoadReport } from '../lib/roadReports';
 
 type LatLng = { lat: number; lng: number };
@@ -106,6 +107,7 @@ export default function ZanaMap({
   const wrongWayRef = useRef(0);
   const [turnAround, setTurnAround] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [reports, setReports] = useState<RoadReport[]>([]);
   const [card, setCard] = useState<{ r: RoadReport; dist: number | null } | null>(null);
   const reportMarkersRef = useRef<Map<string, any>>(new Map());
@@ -593,7 +595,7 @@ export default function ZanaMap({
       )}
 
       {navigationMode && (
-        <button type="button" aria-label={tt('Report', getStoredLang())} onClick={() => setReportOpen(true)}
+        <button type="button" aria-label={tt('Report', getStoredLang())} onClick={() => setQuickOpen(true)}
           style={{ position: 'absolute', top: 142, right: 12, zIndex: 10, width: 44, height: 44, borderRadius: 999, border: 'none', cursor: 'pointer', background: nightRef.current ? '#0B1220' : 'white', boxShadow: '0 2px 8px rgba(0,0,0,0.3)', fontSize: 20 }}>
           ⚠️
         </button>
@@ -616,6 +618,10 @@ export default function ZanaMap({
             </div>
           )}
         </div>
+      )}
+
+      {quickOpen && (
+        <QuickReport position={latestPosRef.current ? { lat: latestPosRef.current.lat, lng: latestPosRef.current.lng } : null} onClose={() => setQuickOpen(false)} onSent={() => pullReportsRef.current()} onMore={() => { setQuickOpen(false); setReportOpen(true); }} />
       )}
 
       {reportOpen && (
