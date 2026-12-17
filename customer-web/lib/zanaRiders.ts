@@ -26,26 +26,3 @@ export function useNearbyRiders(center: { lat: number; lng: number } | null | un
   }, [lat != null ? lat.toFixed(3) : null, lng != null ? lng.toFixed(3) : null]);
   return dots;
 }
-
-/**
- * While a ride is in progress, report speed and position anonymously so Zana can see where traffic is slow.
- * Runs only during the ride, at most once every 10 seconds, and stores no identity.
- */
-export function useRideTrafficProbe(active: boolean) {
-  useEffect(() => {
-    if (!active || typeof navigator === 'undefined' || !navigator.geolocation) return;
-    let last = 0;
-    const id = navigator.geolocation.watchPosition(
-      (pos) => {
-        const now = Date.now();
-        const sp = pos.coords.speed;
-        if (now - last < 10000 || sp == null || Number.isNaN(sp)) return;
-        last = now;
-        api.post('/maps/probe', { lat: pos.coords.latitude, lng: pos.coords.longitude, speed: sp }).catch(() => {});
-      },
-      () => {},
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
-    );
-    return () => navigator.geolocation.clearWatch(id);
-  }, [active]);
-}
