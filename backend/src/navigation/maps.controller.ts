@@ -3,7 +3,6 @@ import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
-import { TrafficService } from './traffic.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 
@@ -32,7 +31,7 @@ export function toPlaceFeatures(merchants: any[], branches: any[]): { type: 'Fea
 @Controller('maps')
 @SkipThrottle({ short: true, long: true }) // tiles come in bursts; the app throttlers are named short/long
 export class MapsController {
-  constructor(private prisma: PrismaService, private traffic: TrafficService) {}
+  constructor(private prisma: PrismaService) {}
 
   private placesCache: { at: number; data: any } | null = null;
 
@@ -107,17 +106,6 @@ export class MapsController {
         geometry: { type: 'Point', coordinates: [Math.round(d.lastLng! * 1e4) / 1e4, Math.round(d.lastLat! * 1e4) / 1e4] },
       })),
     };
-  }
-
-  /** Customer phones report their speed during a ride so we can see traffic. Nothing identifying is stored. */
-  @Post('probe')
-  @UseGuards(JwtAuthGuard)
-  @SkipThrottle({ short: false, long: false })
-  @Throttle({ short: { limit: 3, ttl: 1000 }, long: { limit: 12, ttl: 60000 } })
-  probe(@Body() body: any, @Res() res: Response) {
-    const kmh = Number(body?.speed) * 3.6; // GPS speed arrives in metres per second
-    this.traffic.record(Number(body?.lat), Number(body?.lng), kmh);
-    return res.status(204).end();
   }
 
   @Get('health')
