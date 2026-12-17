@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { api } from '../lib/api/client';
 import { fetchMyDriverProfile } from '../lib/api/driver';
 import { API_BASE_URL } from '../lib/api/client';
-import { zanaStyle, isNightInKigali } from '../lib/zanaStyle';
+import { buildingHeight, zanaStyle, isNightInKigali } from '../lib/zanaStyle';
 import { getStoredLang, tt } from '../lib/lang';
 import ReportSheet from './ReportSheet';
 import { ICON, fetchReports, voteReport, type RoadReport } from '../lib/roadReports';
@@ -278,6 +278,17 @@ export default function ZanaMap({
           setFollowing(false);
         });
         map.on('load', () => {
+          // Buildings rise into place instead of appearing as hard blocks.
+          {
+            const t0 = performance.now();
+            const step = (now: number) => {
+              const k = Math.min(1, (now - t0) / 1100);
+              const e = 1 - Math.pow(1 - k, 3);
+              try { if (map.getLayer('buildings-3d')) map.setPaintProperty('buildings-3d', 'fill-extrusion-height', buildingHeight(e)); } catch { /* map removed */ }
+              if (k < 1) requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+          }
           map.addSource('route', { type: 'geojson', data: EMPTY_LINE });
           map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#1B8FC4' : '#0B3D91', 'line-width': navigationMode ? 14 : 9, 'line-opacity': nightRef.current ? 0.55 : 1, 'line-blur': nightRef.current ? 2 : 0 } });
           map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': nightRef.current ? '#5CE1FF' : '#1A73E8', 'line-width': navigationMode ? 9 : 6 } });

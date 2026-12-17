@@ -30,6 +30,12 @@ const NIGHT = {
   text: '#C9D4EC', halo: '#1B2740', placeTxt: '#A8B6D6', cityTxt: '#E3E9F7', waterTxt: '#6F95C4', poiTxt: '#E9B57A', houseTxt: '#8392B3',
 };
 
+/** Building height expression. Buildings are scaled down at a distance and grow as you zoom in; k (0..1) drives the rise-in animation. */
+export const buildingHeight = (k = 1): any => {
+  const h: any = ['coalesce', ['get', 'render_height'], 6];
+  return ['interpolate', ['linear'], ['zoom'], 15, ['*', h, 0.3 * k], 16.5, ['*', h, 0.6 * k], 18, ['*', h, 0.8 * k]];
+};
+
 export function zanaStyle(tilesUrl: string, glyphsUrl: string, night = false): StyleSpecification {
   const C = night ? NIGHT : DAY;
   const W = (a: number, b: number): any => ['interpolate', ['exponential', 1.5], ['zoom'], 10, a, 18, b];
@@ -81,9 +87,10 @@ export function zanaStyle(tilesUrl: string, glyphsUrl: string, night = false): S
       { id: 'buildings-3d', type: 'fill-extrusion', source: 'zana', 'source-layer': 'building', minzoom: 15,
         paint: {
           'fill-extrusion-color': ['interpolate', ['linear'], ['zoom'], 15, C.b1, 18, C.b2],
-          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': 0.92,
+          'fill-extrusion-height': buildingHeight(0),
+          'fill-extrusion-base': 0,
+          'fill-extrusion-vertical-gradient': true,
+          'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 15, 0.55, 17, 0.85],
         } },
       // Labels
       label('water-name', { top: { 'source-layer': 'water_name', minzoom: 10 },
