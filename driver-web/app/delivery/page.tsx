@@ -153,7 +153,7 @@ function ActiveDeliveryContent() {
     const stop = watchPosition(c => {
       if (c) {
         setCoords(c);
-        updateDriverLocation(c.lat, c.lng).catch(() => {});
+        updateDriverLocation(c.lat, c.lng, c.accuracy).catch(() => {});
       }
     });
     return stop;

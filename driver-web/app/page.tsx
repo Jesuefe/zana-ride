@@ -455,7 +455,7 @@ export default function DriverHome() {
     const stop = watchPosition(c => {
       if (c) {
         setCoords(c);
-        if (online) updateDriverLocation(c.lat, c.lng).catch((e: any) => {
+        if (online) updateDriverLocation(c.lat, c.lng, c.accuracy).catch((e: any) => {
           if (e?.message === 'SESSION_SUPERSEDED') handleSessionSuperseded();
         });
       }
@@ -480,7 +480,7 @@ export default function DriverHome() {
       getCurrentPosition().then(c => {
         if (c) {
           setCoords(c);
-          updateDriverLocation(c.lat, c.lng).catch((e: any) => {
+          updateDriverLocation(c.lat, c.lng, c.accuracy).catch((e: any) => {
             if (e?.message === 'SESSION_SUPERSEDED') handleSessionSuperseded();
           });
         }

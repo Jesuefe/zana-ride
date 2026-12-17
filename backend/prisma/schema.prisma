@@ -2402,3 +2402,19 @@ model TrafficCell {
   @@id([cell, dow, hour])
   @@index([updatedAt])
 }
+
+// Per road segment, weekday and hour: aggregated speeds only. No driver, trip or GPS trace is stored.
+// Kept for 180 days, then deleted automatically.
+model TrafficSegmentHour {
+  segId     String
+  dow       Int
+  hour      Int
+  wayId     String
+  freeKmh   Float
+  samples   Int      @default(0)
+  speedSum  Float    @default(0)
+  updatedAt DateTime @default(now())
+
+  @@id([segId, dow, hour])
+  @@index([updatedAt])
+}

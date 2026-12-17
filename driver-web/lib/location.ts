@@ -1,6 +1,6 @@
 'use client';
 
-export type Coords = { lat: number; lng: number; speed?: number | null; heading?: number | null };
+export type Coords = { lat: number; lng: number; speed?: number | null; heading?: number | null; accuracy?: number | null };
 
 // Gets a single fresh GPS reading. Used on load and as a fallback.
 export function getCurrentPosition(): Promise<Coords | null> {
@@ -30,7 +30,7 @@ export function watchPosition(onUpdate: (coords: Coords) => void): () => void {
   if (typeof window === 'undefined' || !navigator.geolocation) return () => {};
 
   const watchId = navigator.geolocation.watchPosition(
-    (pos) => onUpdate({ lat: pos.coords.latitude, lng: pos.coords.longitude, speed: pos.coords.speed, heading: pos.coords.heading }),
+    (pos) => onUpdate({ lat: pos.coords.latitude, lng: pos.coords.longitude, speed: pos.coords.speed, heading: pos.coords.heading, accuracy: pos.coords.accuracy }),
     () => {},
     { enableHighAccuracy: true },
   );

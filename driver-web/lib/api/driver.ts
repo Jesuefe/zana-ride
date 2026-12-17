@@ -86,7 +86,7 @@ export async function triggerSOS(tripId?: string, coords?: { lat: number; lng: n
 // entirely — every other API call in the app is untouched and keeps using
 // plain fetch, so this doesn't risk the wider regressions some Capacitor
 // versions have had when native HTTP is patched in globally.
-export async function updateDriverLocation(lat: number, lng: number) {
+export async function updateDriverLocation(lat: number, lng: number, accuracy?: number | null) {
   // Identifies this specific device's session to the backend — if a
   // second device has since gone online on the same account, this
   // value is now stale there, and the ping below gets rejected. See
@@ -106,7 +106,7 @@ export async function updateDriverLocation(lat: number, lng: number) {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        data: { lat, lng, sessionId },
+        data: { lat, lng, sessionId, accuracy: accuracy ?? undefined },
       });
       if (response.status === 403) throw new ApiError('SESSION_SUPERSEDED', 403);
       return;
@@ -116,7 +116,7 @@ export async function updateDriverLocation(lat: number, lng: number) {
     // Fall through to the normal path below — a browser tab (no native
     // bridge available at all) is expected to land here every time.
   }
-  return api.post('/driver/location', { lat, lng, sessionId });
+  return api.post('/driver/location', { lat, lng, sessionId, accuracy: accuracy ?? undefined });
 }
 
 export async function fetchSearchingTrips() {

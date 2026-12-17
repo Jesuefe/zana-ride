@@ -3,6 +3,7 @@ import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { TrafficService } from './traffic.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 
@@ -31,7 +32,7 @@ export function toPlaceFeatures(merchants: any[], branches: any[]): { type: 'Fea
 @Controller('maps')
 @SkipThrottle({ short: true, long: true }) // tiles come in bursts; the app throttlers are named short/long
 export class MapsController {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private traffic: TrafficService) {}
 
   private placesCache: { at: number; data: any } | null = null;
 
@@ -106,6 +107,24 @@ export class MapsController {
         geometry: { type: 'Point', coordinates: [Math.round(d.lastLng! * 1e4) / 1e4, Math.round(d.lastLat! * 1e4) / 1e4] },
       })),
     };
+  }
+
+  /** Live traffic colours around a point. Built only from Zana driver GPS. Grey means too little recent data, never "clear". */
+  @Get('traffic')
+  @UseGuards(JwtAuthGuard)
+  @SkipThrottle({ short: false, long: false })
+  @Throttle({ short: { limit: 5, ttl: 1000 }, long: { limit: 30, ttl: 60000 } })
+  trafficLayer(@Query('lat') lat: string, @Query('lng') lng: string, @Query('radiusKm') radiusKm: string) {
+    const la = Number(lat), ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return { type: 'FeatureCollection', features: [] };
+    return this.traffic.layer(la, ln, Math.min(Math.max(Number(radiusKm) || 3, 0.5), 6));
+  }
+
+  /** Counts only (no locations): how the traffic pipeline is doing. */
+  @Get('traffic/health')
+  @UseGuards(JwtAuthGuard)
+  trafficHealth() {
+    return this.traffic.health();
   }
 
   @Get('health')

@@ -49,9 +49,9 @@ export class DriversController {
   }
 
   @Post('location')
-  async updateLocation(@CurrentUser() user: JwtPayload, @Body() body: { lat: number; lng: number; sessionId?: string }) {
+  async updateLocation(@CurrentUser() user: JwtPayload, @Body() body: { lat: number; lng: number; sessionId?: string; accuracy?: number }) {
     const driver = await this.driversService.findByUserId(user.sub);
-    return this.driversService.updateLocation(driver.id, body.lat, body.lng, body.sessionId);
+    return this.driversService.updateLocation(driver.id, body.lat, body.lng, body.sessionId, typeof body.accuracy === 'number' ? body.accuracy : undefined);
   }
 
   @Get('earnings')

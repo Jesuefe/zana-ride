@@ -1,4 +1,5 @@
-import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { TrafficService } from './traffic.service';
 
 export type NavStep = { instruction: string; distance: number; name: string; type: string; modifier: string | null; lat: number; lng: number };
 export type NavRoute = { distance: number; duration: number; geometry: [number, number][]; steps: NavStep[] };
@@ -81,7 +82,16 @@ export class NavigationService {
 
   private base = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
 
-  async route(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<NavRoute> {
+  constructor(@Optional() private traffic?: TrafficService) {}
+
+  /** Route with the time adjusted for confirmed slow traffic (Zana drivers only). No data means no change. */
+  async route(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<NavRoute & { baseDuration?: number; trafficDelay?: number }> {
+    const r = await this.routeBase(from, to);
+    const delay = Math.round(this.traffic?.delayFor(r.geometry, r.duration) ?? 0);
+    return delay > 0 ? { ...r, duration: r.duration + delay, baseDuration: r.duration, trafficDelay: delay } : r;
+  }
+
+  private async routeBase(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<NavRoute> {
     for (const p of [from, to]) {
       if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng) || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) {
         throw new BadRequestException('Invalid coordinates');
