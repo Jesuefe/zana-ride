@@ -80,6 +80,21 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
   const step = route?.steps[idx];
   const toTurn = route && step && position ? meters(position, step) : null;
 
+  // Phones only let a page speak after the user has touched it once. Unlock on the first touch
+  // (a silent utterance), so turn directions are audible from then on.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try { window.speechSynthesis.getVoices(); } catch { /* ignore */ }
+    const unlock = () => {
+      try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch { /* ignore */ }
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('touchstart', unlock, true);
+    };
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('touchstart', unlock, true);
+    return () => { window.removeEventListener('pointerdown', unlock, true); window.removeEventListener('touchstart', unlock, true); };
+  }, []);
+
   // Voice: once when a turn is about 200 m away and once right at it.
   useEffect(() => {
     if (!voice || !step || toTurn == null || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -89,12 +104,13 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     if (spoken.current === key) return;
     spoken.current = key;
     const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : (lang === 'en' ? `Your destination is ${say(toTurn)} ahead` : tt('Your destination is ahead', lang))) : stage === 'soon' ? `In ${say(toTurn)}, ${withStreet(step)}` : withStreet(step);
-    try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text);
+    try { window.speechSynthesis.cancel(); window.speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(text); u.volume = 1; u.rate = 1;
       const want = lang === 'rw' ? 'rw' : lang === 'fr' ? 'fr' : 'en';
       const have = window.speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(want));
       if (have) u.lang = want === 'rw' ? 'rw-RW' : want === 'fr' ? 'fr-FR' : 'en-US';
       else if (lang !== 'en') { u.lang = 'en-US'; u.text = navText(step, 'en'); } // no voice for this language on the phone: speak English
-      window.speechSynthesis.speak(u); } catch { /* voice is a bonus */ }
+      // A beat after cancel(): speaking in the same tick as cancel() is dropped by some phones.
+      setTimeout(() => { try { window.speechSynthesis.speak(u); } catch { /* voice is a bonus */ } }, 80); } catch { /* voice is a bonus */ }
   }, [toTurn != null ? Math.floor(toTurn / 20) : null, idx, voice]);
 
   const next = route?.steps[idx + 1];
@@ -110,7 +126,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
               <p className="text-3xl font-black leading-none">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
               <p className="mt-1 line-clamp-2 text-base font-bold leading-tight">{headline}</p>
             </div>
-            <button type="button" onClick={() => setVoice(v => !v)} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
+            <button type="button" onClick={() => { const turningOn = !voice; setVoice(turningOn); if (turningOn) { try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(lang === 'fr' ? 'Guidage vocal activé' : lang === 'rw' ? 'Ijwi ryafunguye' : 'Voice guidance on'); window.speechSynthesis.speak(u); } catch { /* ignore */ } } }} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
               {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
           </div>
