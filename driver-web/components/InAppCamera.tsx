@@ -26,22 +26,56 @@ export default function InAppCamera({
     stop(); setStarting(true); setError('');
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera is not available on this device.');
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 1280 } },
-        audio: false,
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 1280 } },
+          audio: false,
+        });
+      } catch (first: any) {
+        if (first?.name === 'NotAllowedError' || first?.name === 'SecurityError') throw first;
+        // Some phones reject the size/facing hints: retry with the plainest request.
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
     } catch (e: any) {
-      setError(e?.name === 'NotAllowedError' ? 'Zana needs camera access to take this photo.' : 'Could not open the camera. Try again.');
+      setError(e?.name === 'NotAllowedError' || e?.name === 'SecurityError'
+        ? 'Camera access is blocked. Allow the camera for Zana in your phone settings, or use "Take with phone camera" below.'
+        : 'Could not open the camera. Try again, or use "Take with phone camera" below.');
     } finally { setStarting(false); }
   };
 
   useEffect(() => { start(); return stop; }, [facing]);
 
+  const fileRef = useRef<HTMLInputElement>(null);
+  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 1024;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        stop();
+        setError('');
+        setPreview(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const capture = () => {
     const video = videoRef.current;
-    if (!video || video.videoWidth === 0) return;
+    if (!video) return;
+    if (video.videoWidth === 0) { setError('The camera is not showing a picture yet. Try again, or use "Take with phone camera" below.'); return; }
     const max = 1024;
     const scale = Math.min(1, max / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement('canvas');
@@ -79,8 +113,9 @@ export default function InAppCamera({
       <div className="px-6 py-6 bg-black flex items-center justify-between">
         <button onClick={() => setFacing(f => f === 'environment' ? 'user' : 'environment')} className="w-12 h-12 rounded-full bg-white/15 text-white flex items-center justify-center" aria-label="Switch camera"><RotateCcw size={21}/></button>
         <button onClick={capture} disabled={starting || !!error} className="w-20 h-20 rounded-full border-4 border-white bg-[#00A082] flex items-center justify-center disabled:opacity-40" aria-label="Take photo"><Camera size={30} className="text-white"/></button>
-        <div className="w-12" />
+        <button onClick={() => fileRef.current?.click()} className="w-12 h-12 rounded-full bg-white/15 text-white flex items-center justify-center text-[10px] font-bold leading-tight text-center" aria-label="Take with phone camera">Phone cam</button>
       </div>
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile} />
     </div>
   );
 }

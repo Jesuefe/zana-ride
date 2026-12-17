@@ -13,7 +13,12 @@ import android.os.Looper;
 import android.graphics.Color;
 import android.view.View;
 import android.view.Window;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.webkit.PermissionRequest;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import java.util.ArrayList;
 
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -22,6 +27,20 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 
 public class MainActivity extends BridgeActivity {
+
+    private PermissionRequest pendingWebPermission;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != 7421 || pendingWebPermission == null) return;
+        PermissionRequest req = pendingWebPermission;
+        pendingWebPermission = null;
+        boolean cameraOk = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        try {
+            if (cameraOk) req.grant(req.getResources()); else req.deny();
+        } catch (Exception ignored) { }
+    }
 
     private static final String BASE_URL = "https://app.zanaride.rw";
 
@@ -52,7 +71,28 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(() -> request.grant(request.getResources()));
+                runOnUiThread(() -> {
+                    // Granting the web permission is not enough: Android also needs
+                    // the app's own CAMERA / microphone permission, or the camera
+                    // opens black. Ask for it first, then grant the web request.
+                    ArrayList<String> missing = new ArrayList<>();
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                                && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                            missing.add(Manifest.permission.CAMERA);
+                        }
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                                && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            missing.add(Manifest.permission.RECORD_AUDIO);
+                        }
+                    }
+                    if (missing.isEmpty()) {
+                        request.grant(request.getResources());
+                    } else {
+                        pendingWebPermission = request;
+                        ActivityCompat.requestPermissions(MainActivity.this, missing.toArray(new String[0]), 7421);
+                    }
+                });
             }
         });
     }
