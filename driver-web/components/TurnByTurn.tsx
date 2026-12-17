@@ -16,6 +16,7 @@ export function meters(a: LatLng, b: LatLng) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 const say = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
+const withStreet = (st: Step) => (st.name && st.type !== 'arrive' && !st.instruction.toLowerCase().includes(st.name.toLowerCase()) ? `${st.instruction} onto ${st.name}` : st.instruction);
 const OFF_ROUTE_M = 80;
 const ADVANCE_M = 25;
 
@@ -84,12 +85,12 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     const key = `${idx}:${stage}`;
     if (spoken.current === key) return;
     spoken.current = key;
-    const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : `Your destination is ${say(toTurn)} ahead`) : stage === 'soon' ? `In ${say(toTurn)}, ${step.instruction}` : step.instruction;
+    const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : `Your destination is ${say(toTurn)} ahead`) : stage === 'soon' ? `In ${say(toTurn)}, ${withStreet(step)}` : withStreet(step);
     try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch { /* voice is a bonus */ }
   }, [toTurn != null ? Math.floor(toTurn / 20) : null, idx, voice]);
 
   const next = route?.steps[idx + 1];
-  const headline = step ? (step.type === 'arrive' && toTurn != null && toTurn > 40 ? 'Your destination is ahead' : step.instruction) : '';
+  const headline = step ? (step.type === 'arrive' && toTurn != null && toTurn > 40 ? 'Your destination is ahead' : withStreet(step)) : '';
   if (!target) return null;
   return (
     <div className="pointer-events-none absolute left-3 right-20 top-3 z-40 flex justify-center">
@@ -115,7 +116,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
           <div className="flex items-center gap-2 bg-black/25 px-4 py-1.5 text-xs font-semibold">
             <span className="opacity-80">Then</span>
             <span className="shrink-0"><Icon step={next} /></span>
-            <span className="truncate">{next.instruction}</span>
+            <span className="truncate">{withStreet(next)}</span>
           </div>
         )}
       </div>
