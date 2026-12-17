@@ -32,23 +32,17 @@ export function ZanaWordmark({
   color,
   className = '',
 }: { size?: number; color?: string; className?: string }) {
-  // The artwork's own letters are white, which vanishes on light backgrounds,
-  // so render type there and fall back to the artwork on dark.
-  if (color && color.toUpperCase() !== '#FFFFFF') {
+  // On light backgrounds use the official dark-lettered wordmark artwork (the standard one has white
+  // letters, which vanish on light surfaces). A custom colour other than white means a light surface.
+  const onLight = !!color && color.toUpperCase() !== '#FFFFFF';
+  if (onLight) {
     return (
-      <span
-        className={className}
-        style={{
-          fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-          fontSize: size,
-          fontWeight: 800,
-          letterSpacing: '-0.02em',
-          lineHeight: 1,
-          color,
-        }}
-      >
-        z<span style={{ color: ZANA_GREEN }}>a</span>na
-      </span>
+      <img
+        src="/zana-wordmark-light.png"
+        alt="Zana"
+        className={`object-contain ${className}`}
+        style={{ height: size * 1.1, width: 'auto' }}
+      />
     );
   }
 
