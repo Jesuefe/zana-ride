@@ -21,7 +21,9 @@ export function loadGoogleMaps(): Promise<void> {
       existing.addEventListener('error', () => { clearInterval(poll); finish(new Error('Google Maps script failed to download.')); }, { once: true });
       return;
     }
-    const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    // Browser key (public by design, restricted by referrer in Google Cloud). Falls back to it because the
+    // Cloudflare build does not receive the NEXT_PUBLIC variable, which left every admin map blank.
+    const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyD4o-fXIpmGozrClaP1niC407cgRCrzSTI';
     if (!key) { finish(new Error('Google Maps key is not configured. Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY for the admin build.')); return; }
     const script = document.createElement('script');
     script.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&libraries=geometry,places&loading=async&callback=' + callbackName + '&v=3';
