@@ -78,6 +78,9 @@ export default function ZanaMap({
   const targetMarkerRef = useRef<any>(null);
   const latestPosRef = useRef<DriverPosition | null>(null);
   const fetchedRef = useRef(false);
+  const offRouteRef = useRef(0);
+  const lastRerouteAtRef = useRef(0);
+  const smoothKmhRef = useRef<number | null>(null);
   const prevPosRef = useRef<LatLng | null>(null);
   const headingRef = useRef(0);
   const compassRef = useRef<number | null>(null);
@@ -182,7 +185,15 @@ export default function ZanaMap({
       const dist = haversineM(d, path[i]);
       if (dist < bestD) { bestD = dist; best = i; }
     }
-    if (bestD > 60) return;
+    if (bestD > 60) {
+      // Off the line: after a few fixes in a row (and not more than every 15 s) ask for a fresh route from here.
+      offRouteRef.current += 1;
+      if (offRouteRef.current >= 3 && Date.now() - lastRerouteAtRef.current > 15000) {
+        offRouteRef.current = 0; lastRerouteAtRef.current = Date.now(); fetchedRef.current = false;
+      }
+      return;
+    }
+    offRouteRef.current = 0;
     pathIdxRef.current = best;
     setLine([{ lat: d.lat, lng: d.lng }, ...path.slice(best + 1)]);
 
@@ -361,7 +372,11 @@ export default function ZanaMap({
   useEffect(() => {
     if (!position) return;
     const raw = position.speed != null && position.speed >= 0 ? position.speed * 3.6 : null;
-    const shown = raw == null ? null : raw < 6 ? 0 : Math.round(raw);
+    // Smooth the speed so the readout and the speed-based zoom do not pump on a jittery feed.
+    if (raw == null) smoothKmhRef.current = null;
+    else smoothKmhRef.current = smoothKmhRef.current == null ? raw : smoothKmhRef.current + (raw - smoothKmhRef.current) * 0.2;
+    const sm = smoothKmhRef.current;
+    const shown = sm == null ? null : sm < 6 ? 0 : Math.round(sm);
     speedRef.current = shown ?? 0;
     setSpeedKmh(shown);
     if (position.heading != null && !Number.isNaN(position.heading) && (position.speed ?? 0) > 2.5) {
