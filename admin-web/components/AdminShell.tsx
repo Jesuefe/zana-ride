@@ -40,6 +40,7 @@ const SENIOR_NAV = [
   { label: 'Customer retention', href: '/dashboard/retention', icon: HeartHandshake, group: 'Operations' },
   { label: 'Retention campaigns', href: '/dashboard/campaigns', icon: HeartHandshake, group: 'Operations' },
   { label: 'Invite-a-friend', href: '/dashboard/referrals', icon: HeartHandshake, group: 'Operations' },
+  { label: 'Security centre', href: '/dashboard/security', icon: ShieldCheck, group: 'Operations' },
   { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
   { label: 'Cancellations', href: '/dashboard/cancellations', icon: Ban, group: 'Operations' },
   { label: 'Zana Maps', href: '/dashboard/maps', icon: MapPin, group: 'Operations' },
@@ -218,7 +219,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             const financePaths = ['/dashboard/financial', '/dashboard/impact-funds', '/dashboard/expenses', '/dashboard/finance-controls'];
             if (pathname === '/dashboard' || !financePaths.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard/financial');
           } else {
-            const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones'];
+            const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones', '/dashboard/security'];
             if (adminOnly.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
             // Any page outside this staff type's menu sends them back to the start page.
             const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', ...ALL_WORKER_NAV.filter(i => (STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS).includes(i.label)).map(i => i.href)];

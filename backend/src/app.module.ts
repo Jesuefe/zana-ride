@@ -34,6 +34,8 @@ import { StaffPerformanceModule } from './staff-performance/staff-performance.mo
 import { RetentionModule } from './retention/retention.module';
 import { ReferralsModule } from './referrals/referrals.module';
 import { TripLiveModule } from './trip-live/trip-live.module';
+import { SecurityModule } from './security/security.module';
+import { SecurityThrottlerGuard } from './security/security.guard';
 import { NavigationModule } from './navigation/navigation.module';
 import { RoadReportsModule } from './road-reports/road-reports.module';
 import { PlacesModule } from './places/places.module';
@@ -92,6 +94,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     RetentionModule,
     ReferralsModule,
     TripLiveModule,
+    SecurityModule,
     AccountDeletionModule,
     CancellationsModule,
     NavigationModule,
@@ -104,7 +107,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     ZanaAiModule,
     DownloadsModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: SecurityThrottlerGuard }],
   controllers: [HealthController, ServiceAreasController, CustomerSupportController, SupportWhatsappController, CustomerSupportChatsController, AdminSupportChatsController, AdminCustomerSummaryController, RiderRegistrationController, MerchantRegistrationController],
 })
 export class AppModule {}
