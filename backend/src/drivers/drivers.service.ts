@@ -609,7 +609,13 @@ export class DriversService {
     'Insurance certificate',
   ];
 
-  async uploadDocument(userId: string, label: string, imageBase64: string, vehicleId?: string, expiresAt?: string) {
+  static vehiclePhotoLabels(vehicleType: string) {
+    const sides = ['Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side'];
+    return vehicleType === 'MOTORCYCLE' ? sides : [...sides, 'Vehicle photo - interior', 'Vehicle photo - dashboard'];
+  }
+
+  // `by` is set when a staff member uploads for the driver, so the audit trail names them.
+  async uploadDocument(userId: string, label: string, imageBase64: string, vehicleId?: string, expiresAt?: string, by?: { actorId: string; source: string }) {
     const driver = await this.findByUserId(userId);
     if (!driver) throw new NotFoundException('Driver profile not found');
 
@@ -659,11 +665,11 @@ export class DriversService {
         },
       });
       await tx.auditLog.create({ data: {
-        actorId: userId, action: existing ? 'DRIVER_DOCUMENT_REPLACED' : 'DRIVER_DOCUMENT_UPLOADED',
+        actorId: by?.actorId ?? userId, action: existing ? 'DRIVER_DOCUMENT_REPLACED' : 'DRIVER_DOCUMENT_UPLOADED',
         entityType: 'DriverDocument', entityId: created.id,
         beforeJson: existing ? JSON.stringify({ id: existing.id, label: existing.label, reviewStatus: existing.reviewStatus }) : null,
         afterJson: JSON.stringify({ id: created.id, label, vehicleId: vehicleId ?? null, reviewStatus: 'PENDING' }),
-        metadataJson: JSON.stringify({ source: 'DRIVER_APP' }),
+        metadataJson: JSON.stringify({ source: by?.source ?? 'DRIVER_APP' }),
       } });
       if (vehicleId) {
         const vehicle = await tx.driverVehicle.findUnique({ where: { id: vehicleId } });
@@ -918,9 +924,7 @@ export class DriversService {
         this.prisma.driverDocument.findMany({ where: { driverId, vehicleId, supersededAt: null } }),
       ]);
       const missingDriverDocs = DriversService.REQUIRED_DOCUMENTS.filter(label => !driverDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
-      const photoLabels = current.vehicleType === 'MOTORCYCLE'
-        ? ['Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side']
-        : ['Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side', 'Vehicle photo - interior', 'Vehicle photo - dashboard'];
+      const photoLabels = DriversService.vehiclePhotoLabels(current.vehicleType);
       const requiredVehicleLabels = [...DriversService.REQUIRED_VEHICLE_DOCUMENTS, ...photoLabels];
       const missingVehicleDocs = requiredVehicleLabels.filter(label => !vehicleDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
       if (missingDriverDocs.length || missingVehicleDocs.length) {

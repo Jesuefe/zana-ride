@@ -91,7 +91,8 @@ export class RolesGuard implements CanActivate {
         /^\/admin\/drivers\/[^/]+\/(approve|reject|suspend)$/,
       ];
       // Helping a driver sign up is part of the job; merchants are not.
-      const onboarding = method === 'POST' && (path === '/admin/onboarding/driver' || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path));
+      const onboarding = (method === 'POST' && (path === '/admin/onboarding/driver' || /^\/admin\/onboarding\/driver\/[^/]+\/documents$/.test(path) || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path))) ||
+        (readOnly && /^\/admin\/onboarding\/(pending\/driver|driver\/[^/]+)$/.test(path));
       return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(['/admin/drivers', '/admin/drivers/']))) ||
         onboarding ||
         (method === 'PATCH' && driverWriteRoutes.some(route => route.test(path)));
@@ -112,6 +113,8 @@ export class RolesGuard implements CanActivate {
       ];
       const reads = ['/admin/products', '/admin/packaging', '/admin/merchant-leads', '/admin/merchants'];
       return (readOnly && (matches(commonReads) || matches(operationReads) || matches(reads))) ||
+        (readOnly && /^\/admin\/onboarding\/(pending\/merchant|merchant\/[^/]+(\/file\/[a-z]+)?)$/.test(path)) ||
+        (method === 'POST' && /^\/admin\/onboarding\/merchant\/[^/]+\/documents$/.test(path)) ||
         (method === 'POST' && (path === '/admin/onboarding/merchant' || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path))) ||
         ((method === 'PATCH' || method === 'POST') && merchantWrites.some(r => r.test(path)));
     }

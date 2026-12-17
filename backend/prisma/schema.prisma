@@ -1191,6 +1191,9 @@ model RiderRegistration {
   powerType   String
   location    String
   status      String   @default("NEW")
+  // Set once the applicant has been turned into a driver account.
+  convertedUserId String?
+  convertedAt     DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
