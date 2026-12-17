@@ -1,5 +1,6 @@
 'use client';
 
+import { say as speakNav, chime } from '../lib/navVoice';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, CornerUpLeft, CornerUpRight, Flag, Navigation, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../lib/api/client';
@@ -41,6 +42,9 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
   const [idx, setIdx] = useState(1); // step 0 is "depart"; the first manoeuvre to show is step 1
   const [error, setError] = useState(false);
   const [voice, setVoice] = useState(true);
+  const [rerouting, setRerouting] = useState(false);
+  const voiceRef = useRef(true);
+  voiceRef.current = voice;
   const lastFetch = useRef(0);
   const fetching = useRef(false);
   const offCount = useRef(0);
@@ -50,11 +54,12 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
   const load = async (from: LatLng, to: LatLng) => {
     if (fetching.current) return;
     fetching.current = true; lastFetch.current = Date.now();
+    setTimeout(() => setRerouting(false), 6000); // never leave the notice up if the request hangs
     try {
       const r = await api.get<Route>(`/driver/navigation/route?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${to.lat}&toLng=${to.lng}`);
       setRoute(r); setIdx(Math.min(1, Math.max(0, r.steps.length - 1))); setError(false); spoken.current = '';
     } catch { setError(true); }
-    finally { fetching.current = false; }
+    finally { fetching.current = false; setRerouting(false); }
   };
 
   // New destination: get a fresh route.
@@ -73,7 +78,14 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     let min = Infinity;
     for (const [lng, lat] of route.geometry) { const d = meters(position, { lat, lng }); if (d < min) min = d; }
     offCount.current = min > OFF_ROUTE_M ? offCount.current + 1 : 0;
-    if (offCount.current >= 2 && Date.now() - lastFetch.current > 15000) { offCount.current = 0; void load(position, target); }
+    if (offCount.current >= 2 && Date.now() - lastFetch.current > 10000) {
+      offCount.current = 0;
+      // Tell the driver straight away that they left the route, then fetch a new one.
+      setRerouting(true);
+      if (voiceRef.current) speakNav(lang === 'fr' ? 'Recalcul de l’itinéraire' : lang === 'rw' ? 'Turimo gushaka indi nzira' : 'Rerouting', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'offroute');
+      else chime('offroute');
+      void load(position, target);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position?.lat, position?.lng]);
 
@@ -97,28 +109,33 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
 
   // Voice: once when a turn is about 200 m away and once right at it.
   useEffect(() => {
-    if (!voice || !step || toTurn == null || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (!voice || !step || toTurn == null || typeof window === 'undefined' ) return;
     const stage = toTurn < 40 ? 'now' : toTurn < 220 ? 'soon' : '';
     if (!stage) return;
     const key = `${idx}:${stage}`;
     if (spoken.current === key) return;
     spoken.current = key;
     const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : (lang === 'en' ? `Your destination is ${say(toTurn)} ahead` : tt('Your destination is ahead', lang))) : stage === 'soon' ? `In ${say(toTurn)}, ${withStreet(step)}` : withStreet(step);
-    try { window.speechSynthesis.cancel(); window.speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(text); u.volume = 1; u.rate = 1;
-      const want = lang === 'rw' ? 'rw' : lang === 'fr' ? 'fr' : 'en';
-      const have = window.speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(want));
-      if (have) u.lang = want === 'rw' ? 'rw-RW' : want === 'fr' ? 'fr-FR' : 'en-US';
-      else if (lang !== 'en') { u.lang = 'en-US'; u.text = navText(step, 'en'); } // no voice for this language on the phone: speak English
-      // A beat after cancel(): speaking in the same tick as cancel() is dropped by some phones.
-      setTimeout(() => { try { window.speechSynthesis.speak(u); } catch { /* voice is a bonus */ } }, 80); } catch { /* voice is a bonus */ }
+    const want = lang === 'rw' ? 'rw' : lang === 'fr' ? 'fr' : 'en';
+    let tag = want === 'rw' ? 'rw-RW' : want === 'fr' ? 'fr-FR' : 'en-US';
+    let spokenText = text;
+    try {
+      const have = 'speechSynthesis' in window && window.speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(want));
+      if (!have && lang !== 'en') { tag = 'en-US'; spokenText = navText(step, 'en'); } // no voice for this language: speak English
+    } catch { /* ignore */ }
+    speakNav(spokenText, tag, 'turn');
   }, [toTurn != null ? Math.floor(toTurn / 20) : null, idx, voice]);
 
   const next = route?.steps[idx + 1];
+  const reroutingLabel = lang === 'fr' ? 'Hors itinéraire — recalcul…' : lang === 'rw' ? 'Wavuye mu nzira — turashaka indi…' : 'Off route — finding a new way…';
   const headline = step ? (step.type === 'arrive' && toTurn != null && toTurn > 40 ? tt('Your destination is ahead', lang) : withStreet(step)) : '';
   if (!target) return null;
   return (
     <div className="pointer-events-none absolute left-3 right-20 top-3 z-40 flex justify-center">
       <div className="pointer-events-auto w-full max-w-md overflow-hidden rounded-2xl bg-[#0F5C52] text-white shadow-xl">
+        {rerouting && (
+          <div className="bg-[#B45309] px-4 py-2 text-center text-sm font-extrabold">{reroutingLabel}</div>
+        )}
         {step ? (
           <div className="flex items-center gap-3 px-4 py-3">
             <span className="shrink-0 scale-125"><Icon step={step} /></span>
@@ -126,7 +143,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
               <p className="text-3xl font-black leading-none">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
               <p className="mt-1 line-clamp-2 text-base font-bold leading-tight">{headline}</p>
             </div>
-            <button type="button" onClick={() => { const turningOn = !voice; setVoice(turningOn); if (turningOn) { try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(lang === 'fr' ? 'Guidage vocal activé' : lang === 'rw' ? 'Ijwi ryafunguye' : 'Voice guidance on'); window.speechSynthesis.speak(u); } catch { /* ignore */ } } }} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
+            <button type="button" onClick={() => { const turningOn = !voice; setVoice(turningOn); if (turningOn) speakNav(lang === 'fr' ? 'Guidage vocal activé' : lang === 'rw' ? 'Ijwi ryafunguye' : 'Voice guidance on', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'turn'); }} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
               {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
           </div>
