@@ -2451,3 +2451,23 @@ model RoadReportVote {
 
   @@unique([reportId, driverId])
 }
+
+// Zana's own verified places: landmarks and designated pickup points (merchants stay in their own tables).
+// Drivers can suggest a place; it appears on maps only after an admin approves it.
+model ZanaPlace {
+  id           String   @id @default(uuid())
+  name         String
+  category     String
+  lat          Float
+  lng          Float
+  instructions String?
+  status       String   @default("PENDING")
+  createdBy    String
+  createdByRole String  @default("DRIVER")
+  reviewedBy   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, category])
+  @@index([lat, lng])
+}

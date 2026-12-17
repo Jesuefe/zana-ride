@@ -16,3 +16,8 @@ export const ICON: Record<string, string> = Object.fromEntries(REPORT_GROUPS.fla
 export const fetchReports = (lat: number, lng: number) => api.get<RoadReport[]>(`/driver/reports?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}&radiusKm=4`);
 export const sendReport = (kind: string, lat: number, lng: number) => api.post<any>('/driver/reports', { kind, lat, lng });
 export const voteReport = (id: string, vote: 'CONFIRM' | 'GONE' | 'WRONG') => api.post<any>(`/driver/reports/${id}/vote`, { vote });
+
+export const PLACE_KINDS: { kind: string; icon: string }[] = [
+  { kind: 'PICKUP_POINT', icon: '📍' }, { kind: 'LANDMARK', icon: '🏛️' }, { kind: 'PARKING', icon: '🅿️' }, { kind: 'FUEL', icon: '⛽' }, { kind: 'PHARMACY', icon: '💊' },
+];
+export const suggestPlace = (name: string, category: string, lat: number, lng: number) => api.post<any>('/driver/places', { name, category, lat, lng });

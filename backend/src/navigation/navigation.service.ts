@@ -1,5 +1,7 @@
 import { BadGatewayException, BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { TrafficService } from './traffic.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { assess } from '../road-reports/reports.logic';
 
 export type NavStep = { instruction: string; distance: number; name: string; type: string; modifier: string | null; lat: number; lng: number };
 export type NavRoute = { distance: number; duration: number; geometry: [number, number][]; steps: NavStep[] };
@@ -82,7 +84,22 @@ export class NavigationService {
 
   private base = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
 
-  constructor(@Optional() private traffic?: TrafficService) {}
+  constructor(@Optional() private traffic?: TrafficService, @Optional() private prisma?: PrismaService) {}
+
+  /** Locations of confirmed road closures near this trip, so the router can avoid them. */
+  private async closuresNear(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<{ lat: number; lon: number }[]> {
+    if (!this.prisma) return [];
+    try {
+      const pad = 0.03;
+      const rows = await this.prisma.roadReport.findMany({
+        where: { kind: 'CLOSURE', status: 'ACTIVE', expiresAt: { gt: new Date() }, lat: { gte: Math.min(from.lat, to.lat) - pad, lte: Math.max(from.lat, to.lat) + pad }, lng: { gte: Math.min(from.lng, to.lng) - pad, lte: Math.max(from.lng, to.lng) + pad } },
+        include: { votes: true }, take: 20,
+      });
+      return rows
+        .filter((r) => assess(r.votes.filter((v) => v.vote === 'CONFIRM').length, r.votes.filter((v) => v.vote === 'GONE').length, r.votes.filter((v) => v.vote === 'WRONG').length).verification === 'CONFIRMED')
+        .slice(0, 8).map((r) => ({ lat: r.lat, lon: r.lng }));
+    } catch { return []; }
+  }
 
   /** Route with the time adjusted for confirmed slow traffic (Zana drivers only). No data means no change. */
   async route(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<NavRoute & { baseDuration?: number; trafficDelay?: number }> {
@@ -131,18 +148,23 @@ export class NavigationService {
   }
 
   private async viaValhalla(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<NavRoute> {
-    const body = {
+    const body: any = {
       locations: [{ lat: from.lat, lon: from.lng }, { lat: to.lat, lon: to.lng }],
       costing: 'motor_scooter',
       directions_options: { units: 'kilometers', language: 'en-US' },
     };
+    const closures = await this.closuresNear(from, to);
+    if (closures.length) body.exclude_locations = closures;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 6000);
     try {
-      const res = await fetch(`${this.valhalla}/route`, {
-        method: 'POST', signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      });
+      const call = (b: any) => fetch(`${this.valhalla}/route`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+      let res = await call(body);
+      if (!res.ok && body.exclude_locations) {
+        // avoiding the closure left no route (for example a closure at the destination): route normally rather than fail
+        delete body.exclude_locations;
+        res = await call(body);
+      }
       if (!res.ok) throw new Error(`Valhalla ${res.status}`);
       const leg = ((await res.json()) as any)?.trip?.legs?.[0];
       if (!leg?.shape) throw new Error('No route');

@@ -645,3 +645,15 @@ Object.assign(TRIP_UI, {
   'report.CONSTRUCTION': { en: 'Construction', fr: 'Travaux', rw: 'Imirimo y’umuhanda' },
   'report.RESTRICTED_ACCESS': { en: 'Restricted access', fr: 'Accès restreint', rw: 'Kwinjira birabujijwe' },
 });
+
+Object.assign(TRIP_UI, {
+  'Add a place here': { en: 'Add a place here', fr: 'Ajouter un lieu ici', rw: 'Ongeraho ahantu hano' },
+  'Name of the place': { en: 'Name of the place', fr: 'Nom du lieu', rw: 'Izina ry’ahantu' },
+  'Suggest place': { en: 'Suggest place', fr: 'Proposer le lieu', rw: 'Tanga icyifuzo' },
+  'Thank you. Zana will check it before it shows on the map.': { en: 'Thank you. Zana will check it before it shows on the map.', fr: 'Merci. Zana le vérifiera avant de l’afficher sur la carte.', rw: 'Murakoze. Zana irabanza kubisuzuma mbere yo kubigaragaza ku ikarita.' },
+  'place.PICKUP_POINT': { en: 'Pickup point', fr: 'Point de ramassage', rw: 'Aho gutwarira abagenzi' },
+  'place.LANDMARK': { en: 'Landmark', fr: 'Point de repère', rw: 'Ikimenyetso' },
+  'place.PARKING': { en: 'Parking', fr: 'Parking', rw: 'Aho guhagarara' },
+  'place.FUEL': { en: 'Fuel station', fr: 'Station-service', rw: 'Sitasiyo ya essence' },
+  'place.PHARMACY': { en: 'Pharmacy', fr: 'Pharmacie', rw: 'Farumasi' },
+});

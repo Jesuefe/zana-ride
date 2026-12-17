@@ -36,6 +36,7 @@ import { ReferralsModule } from './referrals/referrals.module';
 import { TripLiveModule } from './trip-live/trip-live.module';
 import { NavigationModule } from './navigation/navigation.module';
 import { RoadReportsModule } from './road-reports/road-reports.module';
+import { PlacesModule } from './places/places.module';
 import { CancellationsModule } from './cancellations/cancellations.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
@@ -95,6 +96,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     CancellationsModule,
     NavigationModule,
     RoadReportsModule,
+    PlacesModule,
     WebhooksModule,
     BusinessModule,
     CallsModule,
