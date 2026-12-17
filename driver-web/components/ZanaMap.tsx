@@ -124,7 +124,7 @@ export default function ZanaMap({
     });
   };
 
-  const updateCamera = useCallback((d: DriverPosition) => {
+  const updateCamera = useCallback((d: DriverPosition, instant = false) => {
     const map = mapRef.current;
     if (!map || !followingRef.current) return;
     cameraMovedAt.current = Date.now();
@@ -138,7 +138,9 @@ export default function ZanaMap({
       const ahead = (car ? 55 : 40) + Math.min(kmh, 80) * 1.1;
       // Padding keeps the vehicle in the part of the map not covered by the banner and the bottom panel.
       const h = containerRef.current?.clientHeight ?? 700;
-      map.easeTo({ center: pointAhead(d, d.heading, ahead), bearing: northUpRef.current ? 0 : d.heading, pitch, zoom, duration: 900, essential: true, padding: { top: Math.round(h * 0.16), bottom: Math.round(h * 0.3), left: 0, right: 0 } });
+      const cam = { center: pointAhead(d, d.heading, ahead), bearing: northUpRef.current ? 0 : d.heading, pitch, zoom, padding: { top: Math.round(h * 0.16), bottom: Math.round(h * 0.3), left: 0, right: 0 } };
+      // Per-frame glide updates jump the camera (no stacked easings); one-off updates ease.
+      if (instant) map.jumpTo(cam); else map.easeTo({ ...cam, duration: 900, essential: true });
     } else {
       map.easeTo({ center: [d.lng, d.lat], duration: 600 });
     }
@@ -234,12 +236,33 @@ export default function ZanaMap({
     el.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3A1FF0" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyphFor(st.modifier)}</svg>${bubble}`;
   };
 
+  // Smooth driving: GPS fixes arrive about once a second, so the vehicle and the camera glide
+  // from the last drawn spot to each new fix instead of jumping, and the heading turns the short way round.
+  const glideRef = useRef<{ raf: number; shown: DriverPosition | null; lastFixAt: number }>({ raf: 0, shown: null, lastFixAt: 0 });
   const onGpsUpdate = useCallback((d: DriverPosition) => {
     latestPosRef.current = d;
-    updateMarker(d);
-    updateCamera(d);
     trimRoute(d);
     updateManeuver(d);
+    const g = glideRef.current;
+    const now = performance.now();
+    const from = g.shown;
+    const dur = g.lastFixAt ? Math.min(1500, Math.max(250, now - g.lastFixAt)) : 0;
+    g.lastFixAt = now;
+    if (g.raf) cancelAnimationFrame(g.raf);
+    if (!from || dur === 0 || haversineM(from, d) > 300) {
+      g.shown = d; updateMarker(d); updateCamera(d); return;
+    }
+    const dh = (((d.heading - from.heading) % 360) + 540) % 360 - 180;
+    const t0 = now;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur);
+      const cur: DriverPosition = { lat: from.lat + (d.lat - from.lat) * k, lng: from.lng + (d.lng - from.lng) * k, heading: (from.heading + dh * k + 360) % 360 };
+      g.shown = cur;
+      updateMarker(cur);
+      updateCamera(cur, true);
+      if (k < 1) g.raf = requestAnimationFrame(step); else g.raf = 0;
+    };
+    g.raf = requestAnimationFrame(step);
   }, [updateMarker, updateCamera]);
 
   // Map setup: tiles are checked first, so a missing tile server hands over to the Google map.
