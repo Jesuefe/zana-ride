@@ -6,6 +6,7 @@ import { api } from '../lib/api/client';
 import { fetchMyDriverProfile } from '../lib/api/driver';
 import { API_BASE_URL } from '../lib/api/client';
 import { zanaStyle, isNightInKigali } from '../lib/zanaStyle';
+import { getStoredLang, tt } from '../lib/lang';
 
 type LatLng = { lat: number; lng: number };
 type DriverPosition = { lat: number; lng: number; heading: number };
@@ -479,7 +480,7 @@ export default function ZanaMap({
 
       {navigationMode && turnAround && (
         <div style={{ position: 'absolute', bottom: 236, left: 80, right: 80, zIndex: 11, textAlign: 'center', background: '#F59E0B', color: '#1F1300', fontWeight: 800, fontSize: 14, padding: '10px 12px', borderRadius: 14, boxShadow: '0 2px 10px rgba(0,0,0,.35)' }}>
-          Route is behind you. Turn around
+          {tt('Route is behind you. Turn around', getStoredLang())}
         </div>
       )}
 

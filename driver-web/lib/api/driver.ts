@@ -214,3 +214,11 @@ export async function acceptDelivery(id: string) {
 export async function answerStop(tripId: string, action: 'accept' | 'decline' | 'arrive' | 'depart') {
   return api.post<DriverTrip>(`/driver/rides/${tripId}/stop/${action}`);
 }
+
+export async function fetchTrafficSharing() {
+  return api.get<{ enabled: boolean; since: string | null }>('/driver/traffic-sharing');
+}
+
+export async function saveTrafficSharing(enabled: boolean) {
+  return api.post<{ enabled: boolean; since: string | null }>('/driver/traffic-sharing', { enabled });
+}
