@@ -612,6 +612,7 @@ Object.assign(TRIP_UI, {
 
 Object.assign(TRIP_UI, {
   'Report': { en: 'Report', fr: 'Signaler', rw: 'Tanga raporo' },
+  'More': { en: 'More', fr: 'Plus', rw: 'Ibindi' },
   'What is on the road?': { en: 'What is on the road?', fr: 'Que se passe-t-il sur la route ?', rw: 'Mu muhanda hari iki?' },
   'Report here?': { en: 'Report here?', fr: 'Signaler ici ?', rw: 'Utange raporo hano?' },
   'Send report': { en: 'Send report', fr: 'Envoyer', rw: 'Ohereza' },
