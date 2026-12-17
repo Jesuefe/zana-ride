@@ -38,6 +38,8 @@ import { SecurityModule } from './security/security.module';
 import { SecurityThrottlerGuard } from './security/security.guard';
 import { NavigationModule } from './navigation/navigation.module';
 import { RoadReportsModule } from './road-reports/road-reports.module';
+import { JobsModule } from './jobs/jobs.module';
+import { MerchantPlacesModule } from './merchant-places/merchant-places.module';
 import { PlacesModule } from './places/places.module';
 import { CancellationsModule } from './cancellations/cancellations.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
@@ -99,6 +101,8 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     CancellationsModule,
     NavigationModule,
     RoadReportsModule,
+    JobsModule,
+    MerchantPlacesModule,
     PlacesModule,
     WebhooksModule,
     BusinessModule,
