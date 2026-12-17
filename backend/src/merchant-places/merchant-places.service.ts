@@ -39,19 +39,23 @@ export class MerchantPlacesService implements OnModuleInit {
     if (!isValidCoordinate(lat, lng) || !isWithinServiceBounds(lat as number, lng as number)) throw new BadRequestException('That point is outside Rwanda — check the pin');
   }
 
-  private link(ref?: string | null, evidenceId?: string, size = 'thumb') {
+  // Token link when a protected pull zone is configured; otherwise an API path (relative to /api/v1)
+  // the app fetches with its own login. Riders get no fallback path — they only see token links.
+  private link(ref?: string | null, evidenceId?: string, size = 'thumb', scope: 'merchant' | 'admin' | 'rider' = 'merchant') {
     if (!ref) return null;
-    return this.storage.signedUrl(ref, 600) ?? `/api/v1/merchant/place/media/${evidenceId}?size=${size}`;
+    const signed = this.storage.signedUrl(ref, 600);
+    if (signed || scope === 'rider') return signed;
+    return scope === 'admin' ? `/admin/merchant-places/media/${evidenceId}?size=${size}` : `/merchant/place/media/${evidenceId}?size=${size}`;
   }
 
-  private shape(place: any) {
+  private shape(place: any, scope: 'merchant' | 'admin' = 'merchant') {
     return {
       ...place,
       geom: undefined,
       evidence: (place.evidence ?? []).map((e: any) => ({
         id: e.id, kind: e.kind, state: e.state, createdAt: e.createdAt,
-        thumbUrl: e.state === 'READY' ? this.link(e.thumbRef, e.id, 'thumb') : null,
-        imageUrl: e.state === 'READY' ? this.link(e.imageRef, e.id, 'full') : null,
+        thumbUrl: e.state === 'READY' ? this.link(e.thumbRef, e.id, 'thumb', scope) : null,
+        imageUrl: e.state === 'READY' ? this.link(e.imageRef, e.id, 'full', scope) : null,
       })),
     };
   }
@@ -232,7 +236,7 @@ export class MerchantPlacesService implements OnModuleInit {
       name: place.name, lat: place.lat, lng: place.lng, buildingName: place.buildingName, floor: place.floor, landmarks: place.landmarks,
       entrances: place.entranceState === 'VERIFIED' ? place.entrances.map((e) => ({ kind: e.kind, lat: e.lat, lng: e.lng, description: e.description })) : [],
       access: place.accessState === 'VERIFIED' ? place.accessRoutes.map((r) => ({ description: r.description, vehicleTypes: r.vehicleTypes, notes: r.notes })) : [],
-      photos: place.evidenceState === 'VERIFIED' ? place.evidence.map((e) => ({ kind: e.kind, thumbUrl: this.link(e.thumbRef, e.id, 'thumb') })) : [],
+      photos: place.evidenceState === 'VERIFIED' ? place.evidence.map((e) => ({ kind: e.kind, thumbUrl: this.link(e.thumbRef, e.id, 'thumb', 'rider') })) : [],
     };
   }
 
@@ -250,7 +254,7 @@ export class MerchantPlacesService implements OnModuleInit {
     const place = await this.prisma.merchantPlace.findUnique({ where: { id }, include: this.include });
     if (!place) throw new NotFoundException();
     const merchant = await this.prisma.merchant.findUnique({ where: { id: place.merchantId }, select: { id: true, businessName: true, businessAddress: true, businessLat: true, businessLng: true, locationStatus: true } });
-    return { merchant, place: this.shape(place) };
+    return { merchant, place: this.shape(place, 'admin') };
   }
 
   /** Approve or reject each track on its own. When all four are VERIFIED the version becomes VERIFIED and the merchant's discovery coordinates are updated. */
