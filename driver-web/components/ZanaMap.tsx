@@ -7,6 +7,8 @@ import { fetchMyDriverProfile } from '../lib/api/driver';
 import { API_BASE_URL } from '../lib/api/client';
 import { zanaStyle, isNightInKigali } from '../lib/zanaStyle';
 import { getStoredLang, tt } from '../lib/lang';
+import ReportSheet from './ReportSheet';
+import { ICON, fetchReports, voteReport, type RoadReport } from '../lib/roadReports';
 
 type LatLng = { lat: number; lng: number };
 type DriverPosition = { lat: number; lng: number; heading: number };
@@ -100,6 +102,12 @@ export default function ZanaMap({
   const lastEtaAtRef = useRef(0);
   const wrongWayRef = useRef(0);
   const [turnAround, setTurnAround] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reports, setReports] = useState<RoadReport[]>([]);
+  const [card, setCard] = useState<{ r: RoadReport; dist: number | null } | null>(null);
+  const reportMarkersRef = useRef<Map<string, any>>(new Map());
+  const seenAlertRef = useRef<Set<string>>(new Set());
+  const pullReportsRef = useRef<() => void>(() => {});
   const stepIdxRef = useRef(1);
   const turnMarkerRef = useRef<any>(null);
   const northUpRef = useRef(false);
@@ -369,6 +377,63 @@ export default function ZanaMap({
     return () => { stop = true; clearInterval(t); };
   }, [ready]);
 
+  // Road reports from other drivers: pulled every 20 s, drawn as small markers, with a warning when one is ahead.
+  useEffect(() => {
+    if (!ready || !navigationMode) return;
+    let stop = false;
+    const pull = async () => {
+      const d = latestPosRef.current;
+      if (stop || !d || (typeof document !== 'undefined' && document.hidden)) return;
+      try { const list = await fetchReports(d.lat, d.lng); if (!stop && Array.isArray(list)) setReports(list); } catch { /* optional layer */ }
+    };
+    pullReportsRef.current = () => void pull();
+    void pull();
+    const t = setInterval(pull, 20000);
+    return () => { stop = true; clearInterval(t); };
+  }, [ready, navigationMode]);
+
+  useEffect(() => {
+    const map = mapRef.current, lib = libRef.current;
+    if (!map || !lib) return;
+    const keep = new Set(reports.map((r) => r.id));
+    for (const [id, m] of reportMarkersRef.current) if (!keep.has(id)) { m.remove(); reportMarkersRef.current.delete(id); }
+    for (const r of reports) {
+      let m = reportMarkersRef.current.get(r.id);
+      if (!m) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.style.cssText = 'width:34px;height:34px;border-radius:50%;background:#fff;font-size:18px;line-height:30px;text-align:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.4)';
+        el.onclick = (e) => { e.stopPropagation(); setCard({ r, dist: null }); };
+        m = new lib.Marker({ element: el }).setLngLat([r.lng, r.lat]).addTo(map);
+        reportMarkersRef.current.set(r.id, m);
+      }
+      const el: HTMLElement = m.getElement();
+      el.textContent = ICON[r.kind] ?? '⚠️';
+      el.style.border = `3px solid ${r.verification === 'CONFIRMED' ? '#16A34A' : '#F59E0B'}`;
+      el.onclick = (e) => { e.stopPropagation(); setCard({ r, dist: null }); };
+    }
+  }, [reports, ready]);
+
+  useEffect(() => {
+    if (!position || !reports.length || card) return;
+    const heading = headingRef.current;
+    let best: { r: RoadReport; dist: number } | null = null;
+    for (const r of reports) {
+      if (r.mine || r.myVote || seenAlertRef.current.has(r.id)) continue;
+      const dist = haversineM({ lat: position.lat, lng: position.lng }, { lat: r.lat, lng: r.lng });
+      if (dist > 350) continue;
+      const diff = Math.abs((((calcBearing({ lat: position.lat, lng: position.lng }, { lat: r.lat, lng: r.lng }) - heading) % 360) + 540) % 360 - 180);
+      if (diff > 70) continue;
+      if (!best || dist < best.dist) best = { r, dist };
+    }
+    if (best) { seenAlertRef.current.add(best.r.id); setCard({ r: best.r, dist: Math.round(best.dist / 10) * 10 }); }
+  }, [position?.lat, position?.lng, reports, card]);
+
+  const answer = async (r: RoadReport, vote: 'CONFIRM' | 'GONE') => {
+    setCard(null);
+    try { await voteReport(r.id, vote); pullReportsRef.current(); } catch { /* ignore */ }
+  };
+
   // Phone compass: when the rider is stopped or slow, GPS heading is stale, so face the way the phone faces.
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -476,6 +541,36 @@ export default function ZanaMap({
         <button onClick={recenter} style={{ position: 'absolute', bottom: navigationMode ? 236 : 12, right: 12, zIndex: 10, background: 'white', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', fontSize: 13, fontWeight: 700, color: '#00A082', display: 'flex', alignItems: 'center', gap: 6 }}>
           📍 Recenter
         </button>
+      )}
+
+      {navigationMode && (
+        <button type="button" aria-label={tt('Report', getStoredLang())} onClick={() => setReportOpen(true)}
+          style={{ position: 'absolute', top: 142, right: 12, zIndex: 10, width: 44, height: 44, borderRadius: 999, border: 'none', cursor: 'pointer', background: nightRef.current ? '#0B1220' : 'white', boxShadow: '0 2px 8px rgba(0,0,0,0.3)', fontSize: 20 }}>
+          ⚠️
+        </button>
+      )}
+
+      {card && (
+        <div style={{ position: 'absolute', top: 168, left: 12, right: 70, zIndex: 36, background: '#111827', color: 'white', borderRadius: 16, padding: '10px 12px', boxShadow: '0 4px 14px rgba(0,0,0,.45)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 26 }}>{ICON[card.r.kind] ?? '⚠️'}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 15 }}>{tt(`report.${card.r.kind}`, getStoredLang())}{card.dist != null ? ` · ${card.dist} m ${tt('ahead', getStoredLang())}` : ''}</div>
+              <div style={{ fontSize: 11, opacity: 0.7 }}>{card.r.verification === 'CONFIRMED' ? '✔ ' : ''}{card.r.confirms > 0 ? `${card.r.confirms} ✔` : ''}</div>
+            </div>
+            <button onClick={() => setCard(null)} aria-label="Close" style={{ background: 'transparent', color: 'white', border: 'none', fontSize: 18, opacity: 0.7 }}>✕</button>
+          </div>
+          {!card.r.mine && (
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <button onClick={() => answer(card.r, 'GONE')} style={{ flex: 1, padding: '8px 0', borderRadius: 10, border: 'none', background: '#374151', color: 'white', fontWeight: 700, fontSize: 13 }}>{tt('Not there', getStoredLang())}</button>
+              <button onClick={() => answer(card.r, 'CONFIRM')} style={{ flex: 1, padding: '8px 0', borderRadius: 10, border: 'none', background: '#16A34A', color: 'white', fontWeight: 700, fontSize: 13 }}>{tt('Still there', getStoredLang())}</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {reportOpen && (
+        <ReportSheet position={latestPosRef.current ? { lat: latestPosRef.current.lat, lng: latestPosRef.current.lng } : null} speedKmh={speedKmh ?? 0} onClose={() => setReportOpen(false)} onSent={() => pullReportsRef.current()} />
       )}
 
       {navigationMode && turnAround && (
