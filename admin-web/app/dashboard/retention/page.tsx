@@ -34,9 +34,9 @@ export default function RetentionPage() {
     {!d ? <p className="p-8 text-center text-sm text-slate-500">Loading…</p> : <>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {kpi('Customers', d.customers, `${d.kpis.everUsed} have completed something`)}
-        {kpi('Active in 30 days', d.kpis.active30Pct == null ? '—' : `${d.kpis.active30Pct}%`, `${d.kpis.active30} customers`)}
-        {kpi('Came back (2+)', d.kpis.repeatPct == null ? '—' : `${d.kpis.repeatPct}%`, 'Repeat rate')}
-        {kpi('Use 2+ services', d.kpis.multiProductPct == null ? '—' : `${d.kpis.multiProductPct}%`, 'Rides, orders, parcels')}
+        {kpi('Active in 30 days', d.customers ? `${Math.round((d.kpis.active30 / d.customers) * 100)}%` : '—', `${d.kpis.active30} of ${d.customers} customers`)}
+        {kpi('Came back (2+)', d.kpis.repeatPct == null ? '—' : `${Math.round((d.kpis.repeatPct * d.kpis.everUsed) / 100)} of ${d.kpis.everUsed}`, 'Customers who have used Zana')}
+        {kpi('Use 2+ services', d.kpis.multiProductPct == null ? '—' : `${Math.round((d.kpis.multiProductPct * d.kpis.everUsed) / 100)} of ${d.kpis.everUsed}`, 'Rides, orders, parcels')}
         {kpi('At high risk', d.kpis.atRiskTotal, `${d.kpis.atRiskReachable} can be messaged (opted in)`)}
       </div>
       <div className={box + ' mb-4 p-4'}><p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Customer segments</p>

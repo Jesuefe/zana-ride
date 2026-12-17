@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Clock3, Crosshair, MapPin, Navigation, RefreshCw, Search, Users } from 'lucide-react';
 import { api, getToken } from '../../../lib/api/client';
 import { io } from 'socket.io-client';
-import { loadGoogleMaps } from '../../../lib/mapsLoader';
+import { addDot, createZanaMap, type Dot } from '../../../lib/zanaMap';
 
 type Trip = {
   id: string; status: string; serviceType: string; requestedAt: string;
@@ -33,13 +33,14 @@ const km = (a:number,b:number,c:number,d:number) => {
   return 6371*2*Math.asin(Math.sqrt(h));
 };
 const money = (n?:number) => (n ?? 0).toLocaleString('en-RW') + ' RWF';
+const esc = (v:unknown) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const name = (u?:{firstName?:string|null;lastName?:string|null}) => [u?.firstName,u?.lastName].filter(Boolean).join(' ') || 'Unknown';
 
 export default function RideMonitorPage() {
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
-  const markers = useRef<Map<string,any>>(new Map());
-  const info = useRef<any>(null);
+  const markers = useRef<Map<string,Dot>>(new Map());
+  const lib = useRef<any>(null);
   const [rides,setRides] = useState<Trip[]>([]);
   const [drivers,setDrivers] = useState<Driver[]>([]);
   const [filter,setFilter] = useState<RideFilter>('ALL');
@@ -77,18 +78,14 @@ export default function RideMonitorPage() {
 
   useEffect(() => {
     let cancelled=false;
-    loadGoogleMaps().then(() => {
-      if(cancelled || !mapEl.current) return;
-      const g=(window as any).google;
-      map.current=new g.maps.Map(mapEl.current,{
-        center:{lat:-1.9441,lng:30.0619},zoom:13,mapTypeControl:false,streetViewControl:false,
-        fullscreenControl:true, clickableIcons:false,
-        styles:[{featureType:'poi',elementType:'labels',stylers:[{visibility:'off'}]}],
-      });
-      info.current=new g.maps.InfoWindow();
+    let created:any=null;
+    if(!mapEl.current) return;
+    createZanaMap(mapEl.current,{lat:-1.9441,lng:30.0619},13).then(r => {
+      if(cancelled){r.map.remove();return;}
+      created=r.map; map.current=r.map; lib.current=r.lib;
       setMapReady(true);
-    }).catch(()=>setMapError('Google Maps could not load. Check the Maps API key and network.'));
-    return()=>{cancelled=true;};
+    }).catch((e:Error)=>setMapError(e.message));
+    return()=>{cancelled=true;created?.remove();map.current=null;markers.current.clear();};
   },[]);
 
   const activeRides=useMemo(()=>rides.filter(r=>ACTIVE.has(r.status)),[rides]);
@@ -103,31 +100,30 @@ export default function RideMonitorPage() {
 
   useEffect(()=>{
     if(!mapReady || !map.current) return;
-    const g=(window as any).google;
     const next=new Set<string>();
     const add=(id:string,position:{lat:number,lng:number},title:string,color:string,detail:string)=>{
       next.add(id);
       let marker=markers.current.get(id);
       if(!marker){
-        marker=new g.maps.Marker({map:map.current,position,title,icon:{path:g.maps.SymbolPath.CIRCLE,scale:8,fillColor:color,fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
-        marker.addListener('click',()=>{info.current.setContent(detail);info.current.open({map:map.current,anchor:marker});});
+        marker=addDot(lib.current,map.current,position,{color,size:16,title});
         markers.current.set(id,marker);
-      } else { marker.setPosition(position); marker.setTitle(title); }
+      } else { marker.move(position); marker.title(title); }
+      marker.popup(detail);
     };
     drivers.filter(d=>d.onlineStatus==='ONLINE'&&d.lastLat!=null&&d.lastLng!=null&&fresh(d.lastLocationAt)).forEach(d=>{
-      add('driver:'+d.id,{lat:d.lastLat!,lng:d.lastLng!},'Driver · '+name(d.user),'#00A082',`<div style="font:13px sans-serif"><b>${name(d.user)}</b><br/>${d.vehicle??'Driver'} · ${d.plate??''}<br/>Online · live location</div>`);
+      add('driver:'+d.id,{lat:d.lastLat!,lng:d.lastLng!},'Driver · '+name(d.user),'#00A082',`<div style="font:13px sans-serif"><b>${esc(name(d.user))}</b><br/>${esc(d.vehicle??'Driver')} · ${esc(d.plate)}<br/>Online · live location</div>`);
     });
     rides.filter(r=>ACTIVE.has(r.status)).forEach(r=>{
-      add('ride:'+r.id,{lat:r.pickupLat,lng:r.pickupLng},'Pickup · '+name(r.customer),'#F59E0B',`<div style="font:13px sans-serif"><b>Ride ${r.id.slice(0,8)}</b><br/>${STATUS[r.status]??r.status}<br/>${r.pickupAddress}</div>`);
+      add('ride:'+r.id,{lat:r.pickupLat,lng:r.pickupLng},'Pickup · '+name(r.customer),'#F59E0B',`<div style="font:13px sans-serif"><b>Ride ${r.id.slice(0,8)}</b><br/>${STATUS[r.status]??r.status}<br/>${esc(r.pickupAddress)}</div>`);
       if(r.driver?.lastLat!=null&&r.driver?.lastLng!=null&&fresh(r.driver.lastLocationAt))
-        add('assigned:'+r.id,{lat:r.driver.lastLat,lng:r.driver.lastLng},'Assigned · '+name(r.driver.user),'#2563EB',`<div style="font:13px sans-serif"><b>${name(r.driver.user)}</b><br/>Assigned driver · ${STATUS[r.status]??r.status}</div>`);
+        add('assigned:'+r.id,{lat:r.driver.lastLat,lng:r.driver.lastLng},'Assigned · '+name(r.driver.user),'#2563EB',`<div style="font:13px sans-serif"><b>${esc(name(r.driver.user))}</b><br/>Assigned driver · ${STATUS[r.status]??r.status}</div>`);
     });
-    markers.current.forEach((m,id)=>{if(!next.has(id)){m.setMap(null);markers.current.delete(id);}});
+    markers.current.forEach((m,id)=>{if(!next.has(id)){m.remove();markers.current.delete(id);}});
   },[mapReady,drivers,rides]);
 
   const focus=(ride:Trip)=>{
     setSelected(ride.id);
-    if(map.current){map.current.panTo({lat:ride.pickupLat,lng:ride.pickupLng});map.current.setZoom(16);}
+    if(map.current){map.current.easeTo({center:[ride.pickupLng,ride.pickupLat],zoom:16});}
   };
   const filters: {id:RideFilter;label:string}[]=[
     {id:'ALL',label:'All rides'},{id:'SEARCHING_DRIVER',label:'Searching'},
