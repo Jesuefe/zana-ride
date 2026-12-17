@@ -61,3 +61,77 @@ export function say(text: string, langTag: string, fallback: 'turn' | 'offroute'
     setTimeout(() => { if (!started) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } chime(fallback); } }, 1300);
   } catch { chime(fallback); }
 }
+
+// ---- Recorded voice (English) ---------------------------------------------------------------
+// Short pre-made clips in /voice/en, decoded once and played through the same audio context as the
+// chimes (which works inside the Android app). Returns false when a clip is missing, so the caller
+// can fall back to speech or a chime.
+const CLIPS = ['in_50','in_100','in_150','in_200','in_300','in_400','in_500','in_800','in_1km','in_2km','turn_left','turn_right','slight_left','slight_right','sharp_left','sharp_right','uturn','straight','roundabout_enter','roundabout_exit','merge','arrived','rerouting','destination_ahead','voice_on','off_route'];
+const buffers: Record<string, AudioBuffer> = {};
+let loading: Promise<void> | null = null;
+let playing: AudioBufferSourceNode[] = [];
+
+export function preloadClips(): Promise<void> {
+  if (loading) return loading;
+  const a = audio();
+  if (!a) return Promise.resolve();
+  loading = Promise.all(CLIPS.map(async (n) => {
+    try {
+      const r = await fetch(`/voice/en/${n}.mp3`);
+      if (!r.ok) return;
+      buffers[n] = await a.decodeAudioData(await r.arrayBuffer());
+    } catch { /* a missing clip just means a fallback */ }
+  })).then(() => undefined);
+  return loading;
+}
+
+export function hasClips(names: string[]): boolean { return names.length > 0 && names.every((n) => !!buffers[n]); }
+
+/** Plays the clips one after another. Returns false (and plays nothing) if any clip is not loaded. */
+export function playClips(names: string[]): boolean {
+  const a = audio();
+  if (!a || !hasClips(names)) return false;
+  try {
+    playing.forEach((s) => { try { s.stop(); } catch { /* ignore */ } });
+    playing = [];
+    let t = a.currentTime + 0.05;
+    for (const n of names) {
+      const src = a.createBufferSource();
+      src.buffer = buffers[n];
+      src.connect(a.destination);
+      src.start(t);
+      playing.push(src);
+      t += buffers[n].duration + 0.12;
+    }
+    return true;
+  } catch { return false; }
+}
+
+/** Distance clip for "in about N meters" (nearest set we recorded). */
+export function distanceClip(m: number): string {
+  const set: [number, string][] = [[50,'in_50'],[100,'in_100'],[150,'in_150'],[200,'in_200'],[300,'in_300'],[400,'in_400'],[500,'in_500'],[800,'in_800'],[1000,'in_1km'],[2000,'in_2km']];
+  let best = set[0];
+  for (const c of set) if (Math.abs(c[0] - m) < Math.abs(best[0] - m)) best = c;
+  return best[1];
+}
+
+/** Action clip for a routing step. */
+export function actionClip(type: string, modifier: string | null): string | null {
+  if (type === 'arrive') return 'arrived';
+  if (type === 'roundabout' || type === 'rotary') return 'roundabout_enter';
+  if (type === 'exit roundabout' || type === 'exit rotary') return 'roundabout_exit';
+  if (type === 'merge') return 'merge';
+  if (type === 'turn' || type === 'continue' || type === 'end of road' || type === 'fork' || type === 'on ramp' || type === 'off ramp') {
+    switch (modifier) {
+      case 'left': return 'turn_left';
+      case 'right': return 'turn_right';
+      case 'slight left': return 'slight_left';
+      case 'slight right': return 'slight_right';
+      case 'sharp left': return 'sharp_left';
+      case 'sharp right': return 'sharp_right';
+      case 'uturn': return 'uturn';
+      default: return 'straight';
+    }
+  }
+  return null;
+}
