@@ -2420,3 +2420,34 @@ model TrafficSegmentHour {
   @@id([segId, dow, hour])
   @@index([updatedAt])
 }
+
+// Driver road reports (jam, accident, closure...). Shown to drivers without any reporter identity.
+// reporterDriverId is for admin review only and is never sent to apps. Reports are deleted after 90 days.
+model RoadReport {
+  id               String           @id @default(uuid())
+  kind             String
+  lat              Float
+  lng              Float
+  segId            String?
+  reporterDriverId String
+  status           String           @default("ACTIVE")
+  dismissReason    String?
+  createdAt        DateTime         @default(now())
+  expiresAt        DateTime
+  votes            RoadReportVote[]
+
+  @@index([status, expiresAt])
+  @@index([lat, lng])
+  @@index([reporterDriverId, createdAt])
+}
+
+model RoadReportVote {
+  id        String     @id @default(uuid())
+  reportId  String
+  driverId  String
+  vote      String
+  createdAt DateTime   @default(now())
+  report    RoadReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, driverId])
+}
