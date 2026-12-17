@@ -1,18 +1,18 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assignRideToRider, getRideDispatchCandidates, getRideDispatchOverview } from '../../../lib/api/admin';
-import { loadGoogleMaps } from '../../../lib/mapsLoader';
+import { addDot, createZanaMap, type Dot } from '../../../lib/zanaMap';
 import { AlertTriangle, CheckCircle2, MapPin, Phone, RefreshCw, Users, X } from 'lucide-react';
 
 const KIGALI = { lat: -1.9536, lng: 30.0605 };
-const dot = (fill: string, size = 14) => ({ path: 0 as any, scale: size / 2, fillColor: fill, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 });
 const mins = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
 
 export default function RideDispatchPage() {
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
-  const riderMarkers = useRef<Map<string, any>>(new Map());
-  const reqMarkers = useRef<Map<string, any>>(new Map());
+  const lib = useRef<any>(null);
+  const riderMarkers = useRef<Map<string, Dot>>(new Map());
+  const reqMarkers = useRef<Map<string, Dot>>(new Map());
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState('');
@@ -31,13 +31,14 @@ export default function RideDispatchPage() {
 
   useEffect(() => {
     let cancelled = false;
-    loadGoogleMaps().then(() => {
-      if (cancelled || !mapEl.current || map.current) return;
-      const G = (window as any).google.maps;
-      map.current = new G.Map(mapEl.current, { center: KIGALI, zoom: 12, streetViewControl: false, clickableIcons: false, gestureHandling: 'greedy' });
+    let created: any = null;
+    if (!mapEl.current) return;
+    createZanaMap(mapEl.current, KIGALI, 12).then((r) => {
+      if (cancelled) { r.map.remove(); return; }
+      created = r.map; map.current = r.map; lib.current = r.lib;
       setReady(true);
-    }).catch((e: any) => setError(e?.message ?? 'Google Maps could not be loaded'));
-    return () => { cancelled = true; };
+    }).catch((e: any) => setError(e?.message ?? 'Zana Maps could not be loaded'));
+    return () => { cancelled = true; created?.remove(); map.current = null; riderMarkers.current.clear(); reqMarkers.current.clear(); };
   }, []);
 
   const requests: any[] = data?.requests ?? [];
@@ -60,8 +61,6 @@ export default function RideDispatchPage() {
   // Markers
   useEffect(() => {
     if (!ready || !map.current || !data) return;
-    const G = (window as any).google.maps;
-    const circle = G.SymbolPath.CIRCLE;
     const seenR = new Set<string>();
     riders.forEach((r) => {
       if (r.lat == null || r.lng == null) return;
@@ -70,26 +69,25 @@ export default function RideDispatchPage() {
       const color = r.status === 'BUSY' ? '#F59E0B' : '#00A082';
       let m = riderMarkers.current.get(r.id);
       if (!m) {
-        m = new G.Marker({ map: map.current, position: pos, title: `${r.name} · ${r.status}`, icon: { ...dot(color, 16), path: circle }, zIndex: 10 });
+        m = addDot(lib.current, map.current, pos, { color, size: 16, title: `${r.name} · ${r.status}`, zIndex: 2 });
         riderMarkers.current.set(r.id, m);
-      } else { m.setPosition(pos); m.setIcon({ ...dot(color, 16), path: circle }); }
+      } else { m.move(pos); m.style(color, 16); }
     });
-    riderMarkers.current.forEach((m, id) => { if (!seenR.has(id)) { m.setMap(null); riderMarkers.current.delete(id); } });
+    riderMarkers.current.forEach((m, id) => { if (!seenR.has(id)) { m.remove(); riderMarkers.current.delete(id); } });
 
     const seenQ = new Set<string>();
     requests.forEach((q) => {
       seenQ.add(q.id);
       const pos = { lat: Number(q.pickupLat), lng: Number(q.pickupLng) };
       const color = q.needsAttention ? '#DC2626' : '#2563EB';
-      const icon = { ...dot(color, q.id === selectedId ? 28 : 22), path: circle };
+      const size = q.id === selectedId ? 28 : 22;
       let m = reqMarkers.current.get(q.id);
       if (!m) {
-        m = new G.Marker({ map: map.current, position: pos, title: `${q.customerName} · waiting ${mins(q.waitingSeconds)}`, icon, zIndex: 100 });
-        m.addListener('click', () => setSelectedId(q.id));
+        m = addDot(lib.current, map.current, pos, { color, size, title: `${q.customerName} · waiting ${mins(q.waitingSeconds)}`, zIndex: 5, onClick: () => setSelectedId(q.id) });
         reqMarkers.current.set(q.id, m);
-      } else { m.setPosition(pos); m.setIcon(icon); }
+      } else { m.move(pos); m.style(color, size); }
     });
-    reqMarkers.current.forEach((m, id) => { if (!seenQ.has(id)) { m.setMap(null); reqMarkers.current.delete(id); } });
+    reqMarkers.current.forEach((m, id) => { if (!seenQ.has(id)) { m.remove(); reqMarkers.current.delete(id); } });
   }, [data, ready, selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load nearest riders for the selected ride and keep them fresh.
@@ -105,7 +103,7 @@ export default function RideDispatchPage() {
 
   const pick = (q: any) => {
     setSelectedId(q.id);
-    if (map.current) { map.current.panTo({ lat: Number(q.pickupLat), lng: Number(q.pickupLng) }); map.current.setZoom(14); }
+    if (map.current) { map.current.easeTo({ center: [Number(q.pickupLng), Number(q.pickupLat)], zoom: 14 }); }
   };
 
   const assign = async (rider: any) => {
