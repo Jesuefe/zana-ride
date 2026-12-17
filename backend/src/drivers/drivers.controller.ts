@@ -13,6 +13,16 @@ import { DriverApprovalStatus, DriverOnlineStatus, ServiceType } from '@prisma/c
 export class DriversController {
   constructor(private driversService: DriversService) {}
 
+  @Get('traffic-sharing')
+  trafficSharing(@CurrentUser() user: JwtPayload) {
+    return this.driversService.getTrafficSharing(user.sub);
+  }
+
+  @Post('traffic-sharing')
+  setTrafficSharing(@CurrentUser() user: JwtPayload, @Body() body: { enabled?: boolean }) {
+    return this.driversService.setTrafficSharing(user.sub, body?.enabled === true);
+  }
+
   @Get('me')
   me(@CurrentUser() user: JwtPayload) {
     return this.driversService.findByUserId(user.sub);

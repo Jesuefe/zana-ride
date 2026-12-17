@@ -1,5 +1,6 @@
 'use client';
 
+import TrafficConsent from '../components/TrafficConsent';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Menu, Bell, MapPin, Navigation, ChevronRight, X, AlertTriangle } from 'lucide-react';
@@ -796,6 +797,7 @@ export default function DriverHome() {
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
+      <TrafficConsent />
       {sessionSupersededNotice && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-6">
           <div className="bg-white rounded-2xl p-6 max-w-sm text-center">

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, CornerUpLeft, CornerUpRight, Flag, Navigation, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../lib/api/client';
+import { getStoredLang, tt } from '../lib/lang';
+import { navText } from '../lib/navText';
 
 type LatLng = { lat: number; lng: number };
 type Step = { instruction: string; distance: number; name: string; type: string; modifier: string | null; lat: number; lng: number };
@@ -16,7 +18,6 @@ export function meters(a: LatLng, b: LatLng) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 const say = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
-const withStreet = (st: Step) => (st.name && st.type !== 'arrive' && !st.instruction.toLowerCase().includes(st.name.toLowerCase()) ? `${st.instruction} onto ${st.name}` : st.instruction);
 const OFF_ROUTE_M = 80;
 const ADVANCE_M = 25;
 
@@ -34,6 +35,8 @@ function Icon({ step }: { step: Step }) {
  * the next turn is announced by voice, and a new route is fetched if the driver leaves it.
  */
 export default function TurnByTurn({ position, target }: { position: LatLng | null; target: LatLng | null }) {
+  const lang = getStoredLang();
+  const withStreet = (st: Step) => navText(st, lang);
   const [route, setRoute] = useState<Route | null>(null);
   const [idx, setIdx] = useState(1); // step 0 is "depart"; the first manoeuvre to show is step 1
   const [error, setError] = useState(false);
@@ -85,12 +88,17 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     const key = `${idx}:${stage}`;
     if (spoken.current === key) return;
     spoken.current = key;
-    const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : `Your destination is ${say(toTurn)} ahead`) : stage === 'soon' ? `In ${say(toTurn)}, ${withStreet(step)}` : withStreet(step);
-    try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch { /* voice is a bonus */ }
+    const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : (lang === 'en' ? `Your destination is ${say(toTurn)} ahead` : tt('Your destination is ahead', lang))) : stage === 'soon' ? `In ${say(toTurn)}, ${withStreet(step)}` : withStreet(step);
+    try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text);
+      const want = lang === 'rw' ? 'rw' : lang === 'fr' ? 'fr' : 'en';
+      const have = window.speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(want));
+      if (have) u.lang = want === 'rw' ? 'rw-RW' : want === 'fr' ? 'fr-FR' : 'en-US';
+      else if (lang !== 'en') { u.lang = 'en-US'; u.text = navText(step, 'en'); } // no voice for this language on the phone: speak English
+      window.speechSynthesis.speak(u); } catch { /* voice is a bonus */ }
   }, [toTurn != null ? Math.floor(toTurn / 20) : null, idx, voice]);
 
   const next = route?.steps[idx + 1];
-  const headline = step ? (step.type === 'arrive' && toTurn != null && toTurn > 40 ? 'Your destination is ahead' : withStreet(step)) : '';
+  const headline = step ? (step.type === 'arrive' && toTurn != null && toTurn > 40 ? tt('Your destination is ahead', lang) : withStreet(step)) : '';
   if (!target) return null;
   return (
     <div className="pointer-events-none absolute left-3 right-20 top-3 z-40 flex justify-center">
@@ -102,19 +110,19 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
               <p className="text-3xl font-black leading-none">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
               <p className="mt-1 line-clamp-2 text-base font-bold leading-tight">{headline}</p>
             </div>
-            <button type="button" onClick={() => setVoice(v => !v)} aria-label={voice ? 'Mute voice' : 'Unmute voice'} className="shrink-0 self-start rounded-full bg-white/20 p-2">
+            <button type="button" onClick={() => setVoice(v => !v)} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
               {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
           </div>
         ) : (
           <div className="flex items-center gap-3 px-4 py-3">
             <Navigation size={26} className="shrink-0" />
-            <p className="flex-1 text-sm font-semibold">{error ? 'Directions unavailable. Use the map line.' : 'Finding the best route…'}</p>
+            <p className="flex-1 text-sm font-semibold">{error ? tt('Directions unavailable. Use the map line.', lang) : tt('Finding the best route…', lang)}</p>
           </div>
         )}
         {next && step?.type !== 'arrive' && (
           <div className="flex items-center gap-2 bg-black/25 px-4 py-1.5 text-xs font-semibold">
-            <span className="opacity-80">Then</span>
+            <span className="opacity-80">{tt('Then', lang)}</span>
             <span className="shrink-0"><Icon step={next} /></span>
             <span className="truncate">{withStreet(next)}</span>
           </div>

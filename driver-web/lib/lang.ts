@@ -584,3 +584,28 @@ Object.assign(DRIVER_UI, {
   'See original': { en: 'See original', fr: 'Voir l’original', rw: 'Reba ubutumwa bw’umwimerere' },
   'Hide original': { en: 'Hide original', fr: 'Masquer l’original', rw: 'Hisha ubutumwa bw’umwimerere' },
 });
+
+Object.assign(TRIP_UI, {
+  'Then': { en: 'Then', fr: 'Puis', rw: 'Hanyuma' },
+  'Your destination is ahead': { en: 'Your destination is ahead', fr: 'Votre destination est devant', rw: 'Aho ugiye hari imbere' },
+  'Finding the best route…': { en: 'Finding the best route…', fr: "Recherche du meilleur itinéraire…", rw: 'Turimo gushaka inzira nziza…' },
+  'Directions unavailable. Use the map line.': { en: 'Directions unavailable. Use the map line.', fr: 'Itinéraire indisponible. Suivez la ligne sur la carte.', rw: 'Icyerekezo ntikiboneka. Kurikira umurongo uri ku ikarita.' },
+  'Route is behind you. Turn around': { en: 'Route is behind you. Turn around', fr: "L'itinéraire est derrière vous. Faites demi-tour", rw: 'Inzira iri inyuma yawe. Subira inyuma' },
+  'Mute voice': { en: 'Mute voice', fr: 'Couper la voix', rw: 'Hagarika ijwi' },
+  'Unmute voice': { en: 'Unmute voice', fr: 'Activer la voix', rw: 'Garura ijwi' },
+  'Help Zana show traffic': { en: 'Help Zana show traffic', fr: 'Aidez Zana à afficher le trafic', rw: 'Fasha Zana kwerekana umuvundo w’ibinyabiziga' },
+  'While you are online, Zana can use your speed and the road you drive on to show traffic on the map. Your name, phone number and trips are never stored with it. The data cannot be linked to you, and you can switch it off at any time in Profile.': {
+    en: 'While you are online, Zana can use your speed and the road you drive on to show traffic on the map. Your name, phone number and trips are never stored with it. The data cannot be linked to you, and you can switch it off at any time in Profile.',
+    fr: "Quand vous êtes en ligne, Zana peut utiliser votre vitesse et la route empruntée pour afficher le trafic sur la carte. Votre nom, votre numéro et vos courses ne sont jamais enregistrés avec ces données. Elles ne peuvent pas être reliées à vous, et vous pouvez les désactiver à tout moment dans Profil.",
+    rw: 'Iyo uri online, Zana ishobora gukoresha umuvuduko wawe n’umuhanda unyuramo kugira ngo yerekane umuvundo ku ikarita. Izina ryawe, nimero ya telefoni n’ingendo zawe ntibibikwa hamwe n’aya makuru. Ntashobora guhuzwa nawe, kandi ushobora kubihagarika igihe cyose muri Profile.',
+  },
+  'I agree': { en: 'I agree', fr: "J'accepte", rw: 'Ndabyemeye' },
+  'Not now': { en: 'Not now', fr: 'Pas maintenant', rw: 'Si ubu' },
+  'Share anonymous road speed': { en: 'Share anonymous road speed', fr: 'Partager la vitesse routière anonyme', rw: 'Sangiza umuvuduko utagaragaza uwo uri we' },
+  'On: Zana uses your speed on roads to show traffic, without your name or trips. Off: nothing is used.': {
+    en: 'On: Zana uses your speed on roads to show traffic, without your name or trips. Off: nothing is used.',
+    fr: "Activé : Zana utilise votre vitesse sur la route pour afficher le trafic, sans votre nom ni vos courses. Désactivé : rien n'est utilisé.",
+    rw: 'Bifunguye: Zana ikoresha umuvuduko wawe mu muhanda kugira ngo yerekane umuvundo, nta zina ryawe cyangwa ingendo zawe. Bifunze: nta kintu gikoreshwa.',
+  },
+  'Traffic': { en: 'Traffic', fr: 'Trafic', rw: 'Umuvundo' },
+});

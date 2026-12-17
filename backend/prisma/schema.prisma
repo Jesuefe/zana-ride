@@ -88,6 +88,8 @@ model Driver {
   lastLat          Float?
   lastLng          Float?
   lastLocationAt   DateTime?
+  // Set when the driver agrees to share anonymous road speed for Zana traffic; null means nothing is used.
+  trafficConsentAt DateTime?
   activeSessionId  String?
   testOverrideLat  Float?
   testOverrideLng  Float?

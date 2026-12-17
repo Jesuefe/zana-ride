@@ -145,8 +145,20 @@ export class DriversService {
   // by a newer one is rejected outright, so the app can detect this
   // and force that device offline rather than keep working invisibly
   // alongside another active session.
+  /** Whether this driver has agreed to share anonymous road speed for traffic. */
+  async getTrafficSharing(userId: string) {
+    const d = await this.prisma.driver.findUnique({ where: { userId }, select: { trafficConsentAt: true } });
+    return { enabled: !!d?.trafficConsentAt, since: d?.trafficConsentAt ?? null };
+  }
+
+  /** Turning it on records the time of consent; turning it off clears it, and nothing more is used from that moment. */
+  async setTrafficSharing(userId: string, enabled: boolean) {
+    const d = await this.prisma.driver.update({ where: { userId }, data: { trafficConsentAt: enabled ? new Date() : null }, select: { trafficConsentAt: true } });
+    return { enabled: !!d.trafficConsentAt, since: d.trafficConsentAt };
+  }
+
   async updateLocation(driverId: string, lat: number, lng: number, sessionId?: string, accuracy?: number) {
-    const driver = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { activeSessionId: true, testOverrideLat: true, testOverrideLng: true, lastLat: true, lastLng: true, lastLocationAt: true, onlineStatus: true } });
+    const driver = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { activeSessionId: true, testOverrideLat: true, testOverrideLng: true, lastLat: true, lastLng: true, lastLocationAt: true, onlineStatus: true, trafficConsentAt: true } });
     if (sessionId && driver?.activeSessionId && driver.activeSessionId !== sessionId) {
       throw new ForbiddenException('SESSION_SUPERSEDED');
     }
@@ -164,12 +176,12 @@ export class DriversService {
 
     // Quiet traffic sample from the ping before this one (no ids are kept).
     try {
-      if (!driver?.testOverrideLat && driver?.lastLat != null && driver.lastLng != null && driver.lastLocationAt && driver.onlineStatus !== DriverOnlineStatus.OFFLINE) {
+      if (driver?.trafficConsentAt && !driver?.testOverrideLat && driver?.lastLat != null && driver.lastLng != null && driver.lastLocationAt && driver.onlineStatus !== DriverOnlineStatus.OFFLINE) {
         const kmh = speedBetween({ lat: driver.lastLat, lng: driver.lastLng, at: driver.lastLocationAt.getTime() }, { lat: finalLat, lng: finalLng, at: Date.now() });
         if (kmh != null) this.traffic?.record(finalLat, finalLng, kmh);
       }
       // Live road-segment traffic: driver pings only, kept in memory, matched to roads every 30 s.
-      if (!driver?.testOverrideLat && driver?.onlineStatus !== DriverOnlineStatus.OFFLINE) this.traffic?.ingest(driverId, { lat: finalLat, lng: finalLng, accuracy });
+      if (driver?.trafficConsentAt && !driver?.testOverrideLat && driver?.onlineStatus !== DriverOnlineStatus.OFFLINE) this.traffic?.ingest(driverId, { lat: finalLat, lng: finalLng, accuracy });
     } catch { /* never let a statistic break a location update */ }
 
     // Every accepted driver location update is also a live tracking event.

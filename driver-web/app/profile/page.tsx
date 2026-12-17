@@ -9,7 +9,8 @@ import { ArrowLeft, Star, Car, Truck, TrendingUp, Calendar, AlertTriangle, Check
 import { api, clearToken } from '../../lib/api/client';
 import { goOffline } from '../../lib/api/driver';
 import { useLang } from '../../lib/LangContext';
-import { fetchMyDriverProfile } from '../../lib/api/driver';
+import { fetchMyDriverProfile, fetchTrafficSharing, saveTrafficSharing } from '../../lib/api/driver';
+import { getStoredLang, tt } from '../../lib/lang';
 
 type DriverStats = {
   rating: number; totalTrips: number; totalDeliveries: number;
@@ -25,6 +26,15 @@ export default function DriverProfilePage() {
   const [stats, setStats] = useState<DriverStats | null>(null);
   const [debt, setDebt] = useState<Debt | null>(null);
   const [profile, setProfile] = useState<any>(null);
+  const [sharing, setSharing] = useState<boolean | null>(null);
+  const uiLang = getStoredLang();
+  useEffect(() => { fetchTrafficSharing().then((s) => setSharing(s.enabled)).catch(() => {}); }, []);
+  const toggleSharing = async () => {
+    if (sharing == null) return;
+    const next = !sharing;
+    setSharing(next);
+    try { await saveTrafficSharing(next); } catch { setSharing(!next); }
+  };
 
   useEffect(() => {
     fetchMyDriverProfile().then(async p => {
@@ -53,6 +63,18 @@ export default function DriverProfilePage() {
     <div className="min-h-screen bg-gray-50 pb-8">
       <div className="px-4 pt-4">
         <SupportLink className="mb-3" />
+        {sharing != null && (
+          <div className="mb-3 flex items-start gap-3 rounded-2xl bg-white px-4 py-3.5 shadow-sm">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-gray-900">{tt('Share anonymous road speed', uiLang)}</p>
+              <p className="mt-1 text-xs leading-relaxed text-gray-500">{tt('On: Zana uses your speed on roads to show traffic, without your name or trips. Off: nothing is used.', uiLang)}</p>
+            </div>
+            <button type="button" role="switch" aria-checked={sharing} onClick={toggleSharing}
+              className={`relative mt-1 h-7 w-12 shrink-0 rounded-full transition-colors ${sharing ? 'bg-zana-primary' : 'bg-gray-300'}`}>
+              <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${sharing ? 'left-[22px]' : 'left-0.5'}`} />
+            </button>
+          </div>
+        )}
         <button
           onClick={() => router.push('/documents')}
           className="w-full flex items-center justify-between bg-white rounded-2xl px-4 py-3.5 shadow-sm"
