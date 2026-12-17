@@ -82,7 +82,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
       offCount.current = 0;
       // Tell the driver straight away that they left the route, then fetch a new one.
       setRerouting(true);
-      if (voiceRef.current && lang === 'en' && playClips(['rerouting'])) { /* recorded voice */ }
+      if (voiceRef.current && playClips(['rerouting'], lang)) { /* recorded voice */ }
       else if (voiceRef.current) speakNav(lang === 'fr' ? 'Recalcul de l’itinéraire' : lang === 'rw' ? 'Turimo gushaka indi nzira' : 'Rerouting', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'offroute');
       else chime('offroute');
       void load(position, target);
@@ -95,7 +95,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
 
   // Phones only let a page speak after the user has touched it once. Unlock on the first touch
   // (a silent utterance), so turn directions are audible from then on.
-  useEffect(() => { if (lang === 'en') void preloadClips(); }, []);
+  useEffect(() => { void preloadClips(lang); }, [lang]);
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try { window.speechSynthesis.getVoices(); } catch { /* ignore */ }
@@ -117,15 +117,15 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
     const key = `${idx}:${stage}`;
     if (spoken.current === key) return;
     spoken.current = key;
-    // Recorded English voice first; speech / chime only if a clip is missing.
-    if (lang === 'en') {
+    // Recorded voice (English; Kinyarwanda test set) first; speech / chime only if a clip is missing.
+    if (lang === 'en' || lang === 'rw') {
       const act = actionClip(step.type, step.modifier);
       let clips: string[] = [];
       if (act) {
         if (step.type === 'arrive') clips = stage === 'now' ? ['arrived'] : ['destination_ahead'];
         else clips = stage === 'now' ? [act] : [distanceClip(stage === 'far' ? 500 : 200), act];
       }
-      if (clips.length && playClips(clips)) return;
+      if (clips.length && playClips(clips, lang)) return;
     }
     if (stage === 'far') return; // the spoken fallback only handles the 200 m and at-the-turn calls
     const text = step.type === 'arrive' ? (stage === 'now' ? step.instruction : (lang === 'en' ? `Your destination is ${say(toTurn)} ahead` : tt('Your destination is ahead', lang))) : stage === 'soon' ? `In ${say(toTurn)}, ${withStreet(step)}` : withStreet(step);
@@ -156,7 +156,7 @@ export default function TurnByTurn({ position, target }: { position: LatLng | nu
               <p className="text-3xl font-black leading-none">{toTurn != null ? say(toTurn) : say(step.distance)}</p>
               <p className="mt-1 line-clamp-2 text-base font-bold leading-tight">{headline}</p>
             </div>
-            <button type="button" onClick={() => { const turningOn = !voice; setVoice(turningOn); if (turningOn && lang === 'en' && playClips(['voice_on'])) { /* recorded voice */ } else if (turningOn) speakNav(lang === 'fr' ? 'Guidage vocal activé' : lang === 'rw' ? 'Ijwi ryafunguye' : 'Voice guidance on', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'turn'); }} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
+            <button type="button" onClick={() => { const turningOn = !voice; setVoice(turningOn); if (turningOn && playClips(['voice_on'], lang)) { /* recorded voice */ } else if (turningOn) speakNav(lang === 'fr' ? 'Guidage vocal activé' : lang === 'rw' ? 'Ijwi ryafunguye' : 'Voice guidance on', lang === 'rw' ? 'rw-RW' : lang === 'fr' ? 'fr-FR' : 'en-US', 'turn'); }} aria-label={voice ? tt('Mute voice', lang) : tt('Unmute voice', lang)} className="shrink-0 self-start rounded-full bg-white/20 p-2">
               {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
           </div>

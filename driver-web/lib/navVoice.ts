@@ -67,41 +67,45 @@ export function say(text: string, langTag: string, fallback: 'turn' | 'offroute'
 // chimes (which works inside the Android app). Returns false when a clip is missing, so the caller
 // can fall back to speech or a chime.
 const CLIPS = ['in_50','in_100','in_150','in_200','in_300','in_400','in_500','in_800','in_1km','in_2km','turn_left','turn_right','slight_left','slight_right','sharp_left','sharp_right','uturn','straight','roundabout_enter','roundabout_exit','merge','arrived','rerouting','destination_ahead','voice_on','off_route'];
-const buffers: Record<string, AudioBuffer> = {};
-let loading: Promise<void> | null = null;
+const buffers: Record<string, Record<string, AudioBuffer>> = {};
+const loadingByLang: Record<string, Promise<void>> = {};
+export const CLIP_LANGS = ['en', 'rw'];
 let playing: AudioBufferSourceNode[] = [];
 
-export function preloadClips(): Promise<void> {
-  if (loading) return loading;
+export function preloadClips(lang: string = 'en'): Promise<void> {
+  if (!CLIP_LANGS.includes(lang)) return Promise.resolve();
+  if (lang in loadingByLang) return loadingByLang[lang];
   const a = audio();
   if (!a) return Promise.resolve();
-  loading = Promise.all(CLIPS.map(async (n) => {
+  buffers[lang] = buffers[lang] ?? {};
+  loadingByLang[lang] = Promise.all(CLIPS.map(async (n) => {
     try {
-      const r = await fetch(`/voice/en/${n}.mp3`);
+      const r = await fetch(`/voice/${lang}/${n}.mp3`);
       if (!r.ok) return;
-      buffers[n] = await a.decodeAudioData(await r.arrayBuffer());
+      buffers[lang][n] = await a.decodeAudioData(await r.arrayBuffer());
     } catch { /* a missing clip just means a fallback */ }
   })).then(() => undefined);
-  return loading;
+  return loadingByLang[lang];
 }
 
-export function hasClips(names: string[]): boolean { return names.length > 0 && names.every((n) => !!buffers[n]); }
+export function hasClips(names: string[], lang: string = 'en'): boolean { const b = buffers[lang]; return !!b && names.length > 0 && names.every((n) => !!b[n]); }
 
 /** Plays the clips one after another. Returns false (and plays nothing) if any clip is not loaded. */
-export function playClips(names: string[]): boolean {
+export function playClips(names: string[], lang: string = 'en'): boolean {
   const a = audio();
-  if (!a || !hasClips(names)) return false;
+  if (!a || !hasClips(names, lang)) return false;
+  const b = buffers[lang];
   try {
     playing.forEach((s) => { try { s.stop(); } catch { /* ignore */ } });
     playing = [];
     let t = a.currentTime + 0.05;
     for (const n of names) {
       const src = a.createBufferSource();
-      src.buffer = buffers[n];
+      src.buffer = b[n];
       src.connect(a.destination);
       src.start(t);
       playing.push(src);
-      t += buffers[n].duration + 0.12;
+      t += b[n].duration + 0.12;
     }
     return true;
   } catch { return false; }
