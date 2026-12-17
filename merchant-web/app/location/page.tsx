@@ -58,6 +58,7 @@ export default function LocationPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const apply = useCallback((p: any) => {
+    if (!p || p.empty) { setPlace(null); return; }
     setPlace(p);
     if (p) setForm({ lat: String(p.lat), lng: String(p.lng), accuracyM: p.accuracyM != null ? String(Math.round(p.accuracyM)) : '', addressText: p.addressText ?? '', buildingName: p.buildingName ?? '', floor: p.floor ?? '', landmarks: p.landmarks ?? '' });
   }, []);

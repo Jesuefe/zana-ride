@@ -66,7 +66,7 @@ export class MerchantPlacesService implements OnModuleInit {
   async current(userId: string) {
     const merchantId = await this.merchantIdFor(userId);
     const place = await this.prisma.merchantPlace.findFirst({ where: { merchantId, branchId: null, isCurrent: true }, include: this.include });
-    return place ? this.shape(place) : null;
+    return place ? this.shape(place) : { empty: true };
   }
 
   async history(userId: string) {
@@ -231,7 +231,7 @@ export class MerchantPlacesService implements OnModuleInit {
       where: { merchantId, branchId: null, isCurrent: true, status: 'VERIFIED' },
       include: { entrances: true, accessRoutes: true, evidence: { where: { state: 'READY', kind: { in: ['ENTRANCE', 'STOREFRONT'] } }, take: 2 } },
     });
-    if (!place) return null;
+    if (!place) return { empty: true };
     return {
       name: place.name, lat: place.lat, lng: place.lng, buildingName: place.buildingName, floor: place.floor, landmarks: place.landmarks,
       entrances: place.entranceState === 'VERIFIED' ? place.entrances.map((e) => ({ kind: e.kind, lat: e.lat, lng: e.lng, description: e.description })) : [],
