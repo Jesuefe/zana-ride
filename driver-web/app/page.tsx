@@ -9,7 +9,7 @@ import { useLang } from '../lib/LangContext';
 import {
   fetchMyDriverProfile, fetchDriverZone, acceptTrip,
   goOnline, goOffline, updateDriverLocation, updateDriverMode,
-  fetchPendingDeliveries, acceptDelivery, fetchEarnings, fetchMyActiveTrip,
+  fetchPendingDeliveries, acceptDelivery, declineDelivery, fetchEarnings, fetchMyActiveTrip,
   fetchRecentlyCompletedRide, logRecoveryEvent,
   fetchMyOffers, declineOffer, triggerSOS, RideOffer,
   DriverProfile, DriverTrip, PendingDelivery, DriverZone,
@@ -439,13 +439,34 @@ export default function DriverHome() {
   const deliveryPollRef = useRef({ coords: null as Coords | null, busy: false });
   deliveryPollRef.current.coords = coords;
   deliveryPollRef.current.busy = offers.length > 0 || !!incomingDelivery;
+  const incomingIdRef = useRef<string | null>(null);
+  const offersCountRef = useRef(0);
+  offersCountRef.current = offers.length;
+  const acceptingDeliveryRef = useRef(false);
+  acceptingDeliveryRef.current = acceptingDelivery;
+  incomingIdRef.current = incomingDelivery?.id ?? null;
   const hasCoords = !!coords;
   useEffect(() => {
     if (!online || !hasCoords || driverMode === 'RIDES') return;
     let stopped = false;
     const check = async () => {
       const { coords: c, busy } = deliveryPollRef.current;
-      if (stopped || busy || !c || document.visibilityState === 'hidden') return;
+      if (stopped || !c || document.visibilityState === 'hidden') return;
+      // While a delivery pop-up is open, make sure that job is still on offer:
+      // if the customer or shop cancelled it, or someone else took it, close it.
+      if (incomingIdRef.current && offersCountRef.current === 0) {
+        try {
+          const live = await fetchPendingDeliveries(c.lat, c.lng);
+          const id = incomingIdRef.current;
+          if (!stopped && id && !acceptingDeliveryRef.current && !live.some(d => d.id === id)) {
+            setIncomingDelivery(null);
+            setTopBannerError(dt('That delivery is no longer available.'));
+            setTimeout(() => setTopBannerError(''), 4000);
+          }
+        } catch {}
+        return;
+      }
+      if (busy) return;
       try {
         const dels = await fetchPendingDeliveries(c.lat, c.lng);
         const nd = dels.find(d => !seenIds.current.has(d.id));
@@ -601,7 +622,9 @@ export default function DriverHome() {
       // say so instead of failing silently, and drop the stale card.
       setIncomingDelivery(null);
       setTopBannerError(
-        e?.message?.includes('404') || e?.message?.includes('already') || e?.message?.includes('taken')
+        e?.message?.includes('DELIVERY_NO_LONGER_AVAILABLE')
+          ? dt('That delivery is no longer available.')
+          : e?.message?.includes('404') || e?.message?.includes('already') || e?.message?.includes('taken')
           ? dt('Someone else already took this delivery.')
           : dt('Could not accept — check your connection and try again.')
       );
@@ -1155,7 +1178,7 @@ export default function DriverHome() {
               <p className="text-xs text-gray-400">{incomingDelivery.distanceKm} {dt('km away')}</p>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setIncomingDelivery(null)}
+              <button onClick={() => { const id = incomingDelivery.id; setIncomingDelivery(null); declineDelivery(id).catch(() => {}); }}
                 className="flex-1 border border-gray-200 text-gray-600 font-semibold py-3 rounded-xl text-sm">{dt("Decline")}</button>
             </div>
             <div className="mt-3">

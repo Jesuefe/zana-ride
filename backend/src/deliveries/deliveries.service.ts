@@ -3,6 +3,7 @@ import { debitWalletForPurchase } from '../wallet/service-charge.util';
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { assertCashAllowed } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
+import { RedisService } from '../redis/redis.service';
 import { Injectable, NotFoundException, BadRequestException, BadGatewayException, ForbiddenException, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { DeliveryStatus, PackageWeight } from '@prisma/client';
@@ -82,6 +83,7 @@ export class DeliveriesService {
     private driverMarket: DriverMarketService,
     private points: PointsService,
     private fares: FareService,
+    private redis: RedisService,
   ) {
     registerDeliveryRatesSource(this.prisma);
   }
@@ -723,6 +725,14 @@ export class DeliveriesService {
       },
     });
 
+    // Jobs this rider already said no to never come back to them.
+    const declined = new Set<string>();
+    if (driverId) {
+      await Promise.all(deliveries.map(async d => {
+        try { if (await this.redis.get(DeliveriesService.declinedKey(driverId, d.id))) declined.add(d.id); } catch { /* Redis down: show it */ }
+      }));
+    }
+
     const held = driverId
       ? await this.prisma.delivery.findMany({
           where: { driverId, status: { in: ['COURIER_ASSIGNED', 'PICKED_UP'] } },
@@ -733,6 +743,7 @@ export class DeliveriesService {
     const now = Date.now();
 
     return deliveries
+      .filter(d => !declined.has(d.id))
       .map(d => {
         const waitingMs = now - new Date(d.createdAt).getTime();
         const overdue = waitingMs > DeliveriesService.ACCEPT_TARGET_MS;
@@ -774,10 +785,21 @@ export class DeliveriesService {
   private static readonly MAX_CONCURRENT = 3;
   private static readonly MAX_DETOUR_KM = 3.5;
 
+  private static declinedKey(driverId: string, deliveryId: string) { return `delivery:declined:${driverId}:${deliveryId}`; }
+
+  /** The rider said no (or let the offer run out): this job is never shown to them again. */
+  async declineDelivery(deliveryId: string, driverId: string) {
+    try { await this.redis.set(DeliveriesService.declinedKey(driverId, deliveryId), '1', 24 * 60 * 60); } catch { /* best effort */ }
+    return { ok: true };
+  }
+
   async acceptDelivery(deliveryId: string, driverId: string) {
     const delivery = await this.prisma.delivery.findUnique({ where: { id: deliveryId } });
     if (!delivery) throw new NotFoundException('Delivery not found');
     if (delivery.driverId) throw new BadRequestException('ALREADY_ACCEPTED');
+    // A cancelled (or otherwise finished) delivery has no rider either, so without
+    // this it could be accepted and brought back to life.
+    if (delivery.status !== DeliveryStatus.REQUESTED) throw new BadRequestException('DELIVERY_NO_LONGER_AVAILABLE');
 
     // Cash is collected in person at dropoff, so there's nothing to
     // confirm up front. But a digital payment only ever had its charge
@@ -841,7 +863,7 @@ export class DeliveriesService {
     // built the same day. This only succeeds if the delivery is still
     // genuinely unclaimed at the moment of the actual write itself.
     const { count } = await this.prisma.delivery.updateMany({
-      where: { id: deliveryId, driverId: null },
+      where: { id: deliveryId, driverId: null, status: DeliveryStatus.REQUESTED },
       data: {
         driverId,
         status: 'COURIER_ASSIGNED',
