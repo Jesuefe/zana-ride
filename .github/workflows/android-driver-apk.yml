@@ -13,6 +13,14 @@ on:
         description: "Android version code"
         required: true
         default: "26121402"
+      notes:
+        description: "What's new (shown to people in the app store and in the update prompt)"
+        required: false
+        default: ""
+      mandatory:
+        description: "Force everyone on older builds to update (true/false)"
+        required: false
+        default: "false"
 
 jobs:
   build:
@@ -62,6 +70,23 @@ jobs:
           set -euo pipefail
           mkdir -p out
           cp native/driver/android/app/build/outputs/apk/release/app-release.apk "out/zana-driver-${{ inputs.versionName }}.apk"
+
+      - name: Publish to the Zana app store
+        env:
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+          APP_NAME: driver
+          V_NAME: ${{ inputs.versionName || '1.1.0' }}
+          V_CODE: ${{ inputs.versionCode || '26121402' }}
+          NOTES: ${{ inputs.notes }}
+          MANDATORY: ${{ inputs.mandatory }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_PUBLISH_TOKEN:-}" ]; then echo "RELEASE_PUBLISH_TOKEN is not set; skipping publish"; exit 0; fi
+          APK=$(ls out/*.apk | head -1)
+          Q=$(python3 -c 'import os,urllib.parse as u; print(u.urlencode({"versionName":os.environ["V_NAME"],"versionCode":os.environ["V_CODE"],"notes":os.environ.get("NOTES",""),"mandatory":os.environ.get("MANDATORY","false") or "false"}))')
+          curl --fail-with-body -sS -X PUT --max-time 600 \
+            -H "x-release-token: $RELEASE_PUBLISH_TOKEN" -H "Content-Type: application/octet-stream" \
+            --data-binary @"$APK" "https://zana.ajumalink.com/api/v1/downloads/$APP_NAME/publish?$Q"
 
       - name: Remove signing key
         if: always()

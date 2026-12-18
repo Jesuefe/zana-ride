@@ -2633,3 +2633,21 @@ model MerchantPlaceEvidence {
 
   @@index([placeId])
 }
+
+// A published Android build of one of the Zana apps (the Zana app store).
+model AppRelease {
+  id          String   @id @default(uuid())
+  app         String   // driver | merchant | customer | admin
+  versionName String
+  versionCode Int
+  fileName    String
+  sizeBytes   Int
+  sha256      String
+  notes       String?
+  mandatory   Boolean  @default(false)
+  active      Boolean  @default(true)
+  publishedAt DateTime @default(now())
+
+  @@unique([app, versionCode])
+  @@index([app, active])
+}

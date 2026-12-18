@@ -104,6 +104,31 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) { }
         }
 
+        // The installed build, so the web app can tell the driver when a newer one exists.
+        @JavascriptInterface
+        public int getVersionCode() {
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return (int) (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pi.getLongVersionCode() : pi.versionCode);
+            } catch (Exception e) { return 0; }
+        }
+
+        @JavascriptInterface
+        public String getVersionName() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
+
+        // Opens the new APK download in the system browser (which hands it to the installer).
+        @JavascriptInterface
+        public void openUrl(String url) {
+            try {
+                if (url == null || !url.startsWith("https://")) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception ignored) { }
+        }
+
         // A new request arrived while the app is in the background: show it.
         @JavascriptInterface
         public void bringToFront() {

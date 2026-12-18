@@ -6,7 +6,6 @@ const APP = 'https://app.zanaride.rw';
 const WAITLIST = `${APP}/signup`;
 const DRIVER = 'https://driver.zanaride.rw';
 const MERCHANT = '/merchants';
-const DOWNLOADS = 'https://cloud.173-212-255-134.sslip.io';
 
 const SERVICES = [
   { number: '01', icon: '↗', title: 'Delivery', text: 'Send parcels, documents and everyday items across Kigali with convenient pickup and delivery.', tag: 'Send anything', href: APP, tone: 'mint' },
@@ -55,8 +54,8 @@ export default function Landing() {
           <p className="hero-lede">A meal you love. Market essentials for the week. A parcel on its way or a gift for someone special. One simple way to get it there.</p>
           <div className="hero-actions">
             <a className="button button-primary" href={WAITLIST}>Join the waitlist <span aria-hidden="true">↗</span></a>
-            <a className="button button-dark" href={`${DOWNLOADS}/driver/zana-driver.apk`}>Get the Driver App <span aria-hidden="true">↓</span></a>
-            <a className="button button-light" href={`${DOWNLOADS}/merchant/zana-merchant.apk`}>Get the Merchant App <span aria-hidden="true">↓</span></a>
+            <a className="button button-dark" href="/apps">Get the Driver App <span aria-hidden="true">↓</span></a>
+            <a className="button button-light" href="/apps">Get the Merchant App <span aria-hidden="true">↓</span></a>
             <a className="text-link" href="#services">Explore Zana <span aria-hidden="true">↓</span></a>
           </div>
           <div className="hero-trust">
