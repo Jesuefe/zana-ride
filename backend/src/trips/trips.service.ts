@@ -382,7 +382,7 @@ export class TripsService {
         include: { driver: { select: { userId: true } } },
       });
       for (const offer of cancelled) {
-        this.gateway.sendToUser(offer.driver.userId, 'ride:offer-cancelled', { tripId });
+        this.gateway.sendToUser(offer.driver.userId, 'ride:offer-cancelled', { tripId, reason: 'TAKEN' });
       }
       this.gateway.sendToUser(
         (await this.prisma.driver.findUnique({ where: { id: driverId }, select: { userId: true } }))!.userId,
@@ -468,7 +468,7 @@ export class TripsService {
 
     try {
       for (const userId of cancelledOfferDrivers) {
-        this.gateway.sendToUser(userId, 'ride:offer-cancelled', { tripId });
+        this.gateway.sendToUser(userId, 'ride:offer-cancelled', { tripId, reason: 'TAKEN' });
       }
       // Tells the rider's app to open the ride straight away.
       this.gateway.sendToUser(driver.userId, 'ride:assigned', { tripId, byAdmin: true });
@@ -669,6 +669,7 @@ export class TripsService {
           requesterName: [trip.customer?.firstName, trip.customer?.lastName].filter(Boolean).join(' ') || 'Passenger',
           requesterRole: trip.customer?.role ?? 'CUSTOMER',
           expiresAt,
+          offeredToOthers: Math.max(0, pending.length + candidates.length - 1),
         });
       }
     });
@@ -848,7 +849,7 @@ export class TripsService {
           data: { status: 'CANCELLED', respondedAt: new Date() },
         });
         for (const o of pendingOffers) {
-          this.gateway.sendToUser(o.driver.userId, 'ride:offer-cancelled', { tripId });
+          this.gateway.sendToUser(o.driver.userId, 'ride:offer-cancelled', { tripId, reason: 'CANCELLED' });
         }
       }
     } catch {}
@@ -1015,14 +1016,24 @@ export class TripsService {
       }
     }
 
-    return this.prisma.rideOffer.findMany({
+    const mine = await this.prisma.rideOffer.findMany({
       where: { driverId, status: 'PENDING', expiresAt: { gte: now } },
       // Never send the whole customer row (password hash, emergency contact)
       // to a driver who hasn't even accepted the ride.
       include: { trip: { include: { customer: { select: { id: true, firstName: true, lastName: true, role: true } } } } },
       orderBy: { offeredAt: 'asc' },
-      take: 4,
+      take: 3,
     });
+    // How many other drivers are looking at each of these rides right now.
+    const others = mine.length
+      ? await this.prisma.rideOffer.groupBy({
+          by: ['tripId'],
+          where: { tripId: { in: mine.map((o) => o.tripId) }, driverId: { not: driverId }, status: 'PENDING', expiresAt: { gte: now } },
+          _count: { _all: true },
+        })
+      : [];
+    const othersByTrip = new Map(others.map((g) => [g.tripId, g._count._all]));
+    return mine.map((o) => ({ ...o, offeredToOthers: othersByTrip.get(o.tripId) ?? 0 }));
   }
 
   async declineOffer(offerId: string, driverId: string) {

@@ -17,7 +17,7 @@ import {
 import { io } from 'socket.io-client';
 import { getToken } from '../lib/api/client';
 import { getCurrentPosition, watchPosition, Coords } from '../lib/location';
-import { startRideAlert, stopRideAlert } from '../lib/rideAlert';
+import { startRideAlert, stopRideAlert, playNewOfferChime, playGoneTone } from '../lib/rideAlert';
 import { setNativeOnline, bringAppToFront } from '../lib/nativeBackground';
 import { api } from '../lib/api/client';
 import { loadGoogleMaps } from '../lib/mapsLoader';
@@ -176,6 +176,10 @@ export default function DriverHome() {
   // genuine, individually-tracked offer from the backend, not just
   // whatever happened to be first in a shared queue.
   const [offers, setOffers] = useState<RideOffer[]>([]);
+  // Requests that just went to another driver or were cancelled: kept on screen for a moment, greyed out.
+  const [goneOffers, setGoneOffers] = useState<{ offer: RideOffer; reason: 'TAKEN' | 'CANCELLED' }[]>([]);
+  const offersRef = useRef<RideOffer[]>([]);
+  offersRef.current = offers;
   const [now, setNow] = useState(Date.now());
   const [loading, setLoading] = useState(false);
   const [driverMode, setDriverMode] = useState<'RIDES' | 'DELIVERIES' | 'BOTH'>('BOTH');
@@ -389,8 +393,15 @@ export default function DriverHome() {
       // customer cancelling should clear it from view (and stop the
       // alert sounding for it) right away too, not leave it sitting
       // until its own 20s countdown happens to run out.
-      socket.on('ride:offer-cancelled', (data: { tripId: string }) => {
+      socket.on('ride:offer-cancelled', (data: { tripId: string; reason?: 'TAKEN' | 'CANCELLED' }) => {
+        const gone = offersRef.current.find(o => o.tripId === data.tripId);
         setOffers(prev => prev.filter(o => o.tripId !== data.tripId));
+        if (gone) {
+          const reason = data.reason === 'CANCELLED' ? 'CANCELLED' : 'TAKEN';
+          setGoneOffers(prev => [...prev.filter(g => g.offer.tripId !== data.tripId), { offer: gone, reason }]);
+          playGoneTone();
+          setTimeout(() => setGoneOffers(prev => prev.filter(g => g.offer.tripId !== data.tripId)), 2500);
+        }
       });
     }
 
@@ -399,6 +410,15 @@ export default function DriverHome() {
       socket?.disconnect();
     };
   }, [online, driverMode, router]);
+
+  // Every additional request that lands while others are already showing gets its own short
+  // chime (the first one starts the repeating alert below).
+  const chimedIds = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = offers.filter(o => !chimedIds.current.has(o.id));
+    fresh.forEach(o => chimedIds.current.add(o.id));
+    if (fresh.length > 0 && offers.length > fresh.length) playNewOfferChime();
+  }, [offers]);
 
   // One shared alert, tied purely to "is there at least one offer
   // waiting" rather than to the exact count — a second or third offer
@@ -1099,8 +1119,14 @@ export default function DriverHome() {
           scrollable list rather than each fixed independently, since more
           than one at the same screen position would just sit on top of
           each other. */}
-      {offers.length > 0 && (
+      {(offers.length > 0 || goneOffers.length > 0) && (
         <div className="fixed inset-x-4 bottom-28 z-40 max-h-[65vh] overflow-y-auto space-y-3">
+          {goneOffers.filter(g => !offers.some(o => o.tripId === g.offer.tripId)).map(({ offer, reason }) => (
+            <div key={'gone-' + offer.id} className="bg-gray-100 rounded-3xl p-4 opacity-80 animate-fade-slide-up">
+              <p className="text-sm font-black text-gray-700">{reason === 'TAKEN' ? dt('Taken by another driver') : dt('Cancelled by the rider')}</p>
+              <p className="text-xs text-gray-500 truncate mt-0.5">{offer.trip.pickupAddress} → {offer.trip.destinationAddress}</p>
+            </div>
+          ))}
           {offers.map(offer => {
             const secondsLeft = Math.max(0, Math.ceil((new Date(offer.expiresAt).getTime() - now) / 1000));
             const trip = offer.trip;
@@ -1130,6 +1156,11 @@ export default function DriverHome() {
                     </div>
                   </div>
 
+                  {(offer.offeredToOthers ?? 0) > 0 && (
+                    <p className="mb-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                      {dt('Also offered to')} {offer.offeredToOthers} {dt((offer.offeredToOthers ?? 0) === 1 ? 'other driver' : 'other drivers')}
+                    </p>
+                  )}
                   <div className="space-y-2 mb-3">
                     <div className="flex items-start gap-2">
                       <div className="w-2.5 h-2.5 rounded-full bg-zana-primary mt-1.5 shrink-0" />

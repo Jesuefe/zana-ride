@@ -129,6 +129,8 @@ export type RideOffer = {
   distanceKm: number;
   offeredAt: string;
   expiresAt: string;
+  /** How many other drivers can see this ride right now. */
+  offeredToOthers?: number;
   trip: DriverTrip;
 };
 
