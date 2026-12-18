@@ -12,6 +12,7 @@ import { Lang, LANG_LABELS } from '../../lib/lang';
 import Link from 'next/link';
 import { fetchMe, ApiUser } from '../../lib/api/auth';
 import { clearToken } from '../../lib/api/client';
+import { isAndroidApp, rateZanaNow } from '../../lib/storeReview';
 
 const LANGS: Lang[] = ['en', 'fr', 'rw'];
 
@@ -37,6 +38,8 @@ export default function ProfilePage() {
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [user, setUser] = useState<ApiUser | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [inAndroidApp, setInAndroidApp] = useState(false);
+  useEffect(() => { setInAndroidApp(isAndroidApp()); }, []);
   const router = useRouter();
 
   useEffect(() => {
@@ -148,6 +151,19 @@ export default function ProfilePage() {
             <ChevronRight size={17} className="text-[var(--zana-muted)]" />
           </button>
         </section>
+
+        {inAndroidApp && (
+          <section className="zana-profile-section">
+            <button type="button" onClick={() => { void rateZanaNow(); }} className="zana-profile-row w-full text-left">
+              <span className="zana-profile-row-icon"><Star size={19} strokeWidth={1.8} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-bold">{t('Rate Zana')}</span>
+                <span className="mt-0.5 block text-[11px] text-[var(--zana-muted)]">{t('Tell others about Zana on Google Play')}</span>
+              </span>
+              <ChevronRight size={17} className="text-[var(--zana-muted)]" />
+            </button>
+          </section>
+        )}
 
         <button type="button" onClick={handleLogout} disabled={loggingOut} className="zana-profile-logout">
           <LogOut size={17} />
