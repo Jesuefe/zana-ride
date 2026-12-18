@@ -1130,7 +1130,7 @@ export default function DriverHome() {
           than one at the same screen position would just sit on top of
           each other. */}
       {(offers.length > 0 || goneOffers.length > 0 || deliveryOffers.length > 0 || goneDeliveries.length > 0) && (
-        <div className="fixed inset-x-4 bottom-28 z-40 max-h-[65vh] overflow-y-auto space-y-3">
+        <div className="fixed inset-x-3 bottom-24 z-40 max-h-[74vh] overflow-y-auto space-y-2">
           {goneOffers.filter(g => !offers.some(o => o.tripId === g.offer.tripId)).map(({ offer, reason }) => (
             <div key={'gone-' + offer.id} className="bg-gray-100 rounded-3xl p-4 opacity-80 animate-fade-slide-up">
               <p className="text-sm font-black text-gray-700">{reason === 'TAKEN' ? dt('Taken by another driver') : dt('Cancelled by the rider')}</p>
@@ -1147,18 +1147,18 @@ export default function DriverHome() {
             const secondsLeft = Math.max(0, Math.ceil((new Date(offer.expiresAt).getTime() - now) / 1000));
             const trip = offer.trip;
             return (
-              <div key={offer.id} className="bg-white rounded-3xl shadow-2xl overflow-hidden">
+              <div key={offer.id} className="bg-white rounded-2xl shadow-xl overflow-hidden">
                 <div className="h-1 bg-gray-100">
                   <div
                     className="h-full bg-zana-primary transition-all duration-1000"
                     style={{ width: `${(secondsLeft / TIMEOUT) * 100}%` }}
                   />
                 </div>
-                <div className="p-4">
-                  <div className="flex items-center justify-between mb-3">
+                <div className="p-3">
+                  <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-zana-primary-light flex items-center justify-center">
-                        <MapPin size={14} className="text-zana-primary" />
+                      <div className="w-6 h-6 rounded-full bg-zana-primary-light flex items-center justify-center">
+                        <MapPin size={12} className="text-zana-primary" />
                       </div>
                       <div>
                         <p className="text-xs font-bold text-zana-primary uppercase tracking-wide">{dt("New ride request")}</p>
@@ -1167,8 +1167,8 @@ export default function DriverHome() {
                         )}
                       </div>
                     </div>
-                    <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
-                      <p className="text-sm font-black text-gray-700">{secondsLeft}</p>
+                    <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
+                      <p className="text-xs font-black text-gray-700">{secondsLeft}</p>
                     </div>
                   </div>
 
@@ -1177,7 +1177,7 @@ export default function DriverHome() {
                       {dt('Also offered to')} {offer.offeredToOthers} {dt((offer.offeredToOthers ?? 0) === 1 ? 'other driver' : 'other drivers')}
                     </p>
                   )}
-                  <div className="space-y-2 mb-3">
+                  <div className="space-y-0.5 mb-1.5">
                     <div className="flex items-start gap-2">
                       <div className="w-2.5 h-2.5 rounded-full bg-zana-primary mt-1.5 shrink-0" />
                       <p className="text-sm text-gray-700 truncate">{trip.pickupAddress}</p>
@@ -1188,9 +1188,9 @@ export default function DriverHome() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between mb-2">
                     <div>
-                      <p className="text-2xl font-black text-zana-primary">{(trip.estimatedFare ?? 0).toLocaleString()} RWF</p>
+                      <p className="text-xl font-black text-zana-primary">{(trip.estimatedFare ?? 0).toLocaleString()} RWF</p>
                       {Number((trip as any).surgeMultiplier ?? 1) > 1 && (
                         <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                           ×{(trip as any).surgeMultiplier} {dt('Surge fare')}
@@ -1211,13 +1211,13 @@ export default function DriverHome() {
             );
           })}
           {deliveryOffers.map(d => (
-            <div key={'del-' + d.id} className="bg-white rounded-3xl shadow-2xl overflow-hidden">
-              <div className="p-4">
+            <div key={'del-' + d.id} className="bg-white rounded-2xl shadow-xl overflow-hidden">
+              <div className="p-3">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs font-bold text-amber-600 uppercase tracking-wide">{t('Delivery Request')}</p>
                   <button
                     onClick={() => { declinedLocal.current.add(d.id); setDeliveryOffers(prev => prev.filter(x => x.id !== d.id)); declineDelivery(d.id).catch(() => {}); }}
-                    className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center"
+                    className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center"
                     aria-label={dt('Skip')}
                   >
                     <X size={14} className="text-gray-500" />
@@ -1230,8 +1230,8 @@ export default function DriverHome() {
                 )}
                 <p className="font-bold text-gray-900">{d.itemDescription}</p>
                 <p className="text-xs text-gray-400 mt-0.5 mb-3 truncate">{d.pickupAddress}</p>
-                <div className="flex items-center justify-between mb-4">
-                  <p className="text-2xl font-black text-zana-primary">{(d.fee ?? 0).toLocaleString()} RWF</p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xl font-black text-zana-primary">{(d.fee ?? 0).toLocaleString()} RWF</p>
                   <p className="text-xs text-gray-400">{d.distanceKm} {dt('km away')}</p>
                 </div>
                 <SlideToConfirm
