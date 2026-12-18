@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Package, MapPin, AlertTriangle, Clock, Layers } from 'lucide-react';
 import { api } from '../../lib/api/client';
 import DriverBottomNav from '../../components/DriverBottomNav';
+import SlideToConfirm from '../../components/SlideToConfirm';
 import { useLang } from '../../lib/LangContext';
 import { weightLabel, cashDue } from '../../lib/deliveryInfo';
 
@@ -69,15 +70,16 @@ export default function DeliveryPoolPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  const accept = async (id: string) => {
+  const accept = async (id: string): Promise<boolean> => {
     setAccepting(id);
     setError('');
     try {
       const firstOne = active.length === 0;
       await api.post(`/driver/deliveries/${id}/accept`);
       // First parcel: go straight to it. Adding to a run: stay in the pool.
-      if (firstOne) { router.push('/delivery'); return; }
+      if (firstOne) { router.push('/delivery'); return true; }
       load();
+      return true;
     } catch (e: any) {
       const msg = e?.message ?? '';
       if (msg.includes('TOO_MANY_ACTIVE')) {
@@ -92,6 +94,7 @@ export default function DeliveryPoolPage() {
       } else {
         setError(dt('Could not accept that delivery.'));
       }
+      return false;
     } finally {
       setAccepting(null);
     }
@@ -230,13 +233,12 @@ export default function DeliveryPoolPage() {
             </div>
 
             {d.canAccept ? (
-              <button
-                onClick={() => accept(d.id)}
-                disabled={accepting === d.id}
-                className="w-full bg-zana-primary text-white font-bold py-3 rounded-xl disabled:opacity-50"
-              >
-                {accepting === d.id ? dt('Accepting…') : dt('Accept delivery')}
-              </button>
+              <SlideToConfirm
+                label={dt('Slide to accept delivery')}
+                successLabel={dt('Delivery accepted')}
+                busyLabel={dt('Accepting…')}
+                onComplete={() => accept(d.id)}
+              />
             ) : (
               <div className="w-full bg-gray-50 rounded-xl py-3 text-center">
                 <p className="text-xs font-semibold text-gray-400">

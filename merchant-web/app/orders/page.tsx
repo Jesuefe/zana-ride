@@ -2,15 +2,16 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { fetchMyOrders, updateOrderStatus, declineOrder, fetchMerchantEarnings, MerchantEarnings } from '../../lib/api/merchant';
-import { Package, ChevronRight, Truck } from 'lucide-react';
+import { Package, Truck } from 'lucide-react';
 import { useLang } from '../../lib/LangContext';
+import SlideToConfirm from '../../components/SlideToConfirm';
 
 // Merchant only handles: PENDING → CONFIRMED → PREPARING → READY_FOR_PICKUP
 // After READY_FOR_PICKUP, Zana dispatches a driver automatically
-const MERCHANT_NEXT: Record<string, { label: string; next: string }> = {
-  PENDING:     { label: 'Confirm order', next: 'CONFIRMED' },
-  CONFIRMED:   { label: 'Start preparing', next: 'PREPARING' },
-  PREPARING:   { label: 'Ready for pickup', next: 'READY_FOR_PICKUP' },
+const MERCHANT_NEXT: Record<string, { label: string; next: string; slide: string; done: string }> = {
+  PENDING:     { label: 'Confirm order', next: 'CONFIRMED', slide: 'Slide to confirm order', done: 'Order confirmed' },
+  CONFIRMED:   { label: 'Start preparing', next: 'PREPARING', slide: 'Slide to start preparing', done: 'Preparing started' },
+  PREPARING:   { label: 'Ready for pickup', next: 'READY_FOR_PICKUP', slide: 'Slide: order is ready', done: 'Marked ready for pickup' },
 };
 
 const STATUS_STYLE: Record<string, string> = {
@@ -64,10 +65,10 @@ export default function OrdersPage() { const {t}=useLang();
     return () => clearInterval(i);
   }, []);
 
-  const advance = async (id: string, next: string) => {
+  const advance = async (id: string, next: string): Promise<boolean> => {
     setAdvancing(id); setError('');
-    try { await updateOrderStatus(id, next); await load(); }
-    catch (e: any) { setError(e?.message ?? 'Could not update the order.'); }
+    try { await updateOrderStatus(id, next); await load(); return true; }
+    catch (e: any) { setError(e?.message ?? 'Could not update the order.'); return false; }
     finally { setAdvancing(null); }
   };
 
@@ -221,17 +222,12 @@ export default function OrdersPage() { const {t}=useLang();
 
                 {/* Action button — only for merchant-controlled statuses */}
                 {action && !isDone && (
-                  <button
-                    onClick={() => advance(o.id, action.next)}
-                    disabled={advancing === o.id}
-                    className="w-full bg-zana-primary text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {advancing === o.id ? (
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <><ChevronRight size={15} /> {t(action.label)}</>
-                    )}
-                  </button>
+                  <SlideToConfirm
+                    key={o.id + o.status}
+                    label={t(action.slide)}
+                    successLabel={t(action.done)}
+                    onComplete={() => advance(o.id, action.next)}
+                  />
                 )}
 
                 {o.status === 'PENDING' && (

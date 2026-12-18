@@ -17,6 +17,7 @@ import { getToken } from '../../lib/api/client';
 import DeliveryChatPanel from '../../components/DeliveryChatPanel';
 import InAppCamera from '../../components/InAppCamera';
 import MarketRunPanel from '../../components/MarketRunPanel';
+import SlideToConfirm, { haptic, showTick } from '../../components/SlideToConfirm';
 import { weightLabel, cashDue, formatDistanceShort } from '../../lib/deliveryInfo';
 
 // Straight-line distance in meters — same small, self-contained pattern
@@ -253,6 +254,8 @@ function ActiveDeliveryContent() {
       setActing(false);
       return;
     }
+    haptic([35, 45, 90]);
+    showTick(dt('Pickup confirmed'));
     const updated = await api.get<ActiveDelivery | null>('/driver/deliveries/active').catch(() => null);
     setDelivery(updated);
     setActing(false);
@@ -272,6 +275,8 @@ function ActiveDeliveryContent() {
     // home, even with more packages still waiting in the same batch. Pickup
     // already correctly stayed on this page and advanced to the next stop;
     // completion needs the exact same check before it can bounce home.
+    haptic([35, 45, 90]);
+    showTick(dt('Delivered'));
     const next = await api.get<ActiveDelivery | null>('/driver/deliveries/active').catch(() => null);
     setActing(false);
     if (next) {
@@ -282,8 +287,10 @@ function ActiveDeliveryContent() {
   };
 
   // Both stages ask for a photo first.
-  const handlePickup = () => runCapture('pickup');
-  const handleComplete = () => runCapture('dropoff');
+  // Sliding opens the photo step; the tick and buzz come once the photo is
+  // uploaded and the server has accepted the pickup or the delivery.
+  const handlePickup = () => { runCapture('pickup'); return false; };
+  const handleComplete = () => { runCapture('dropoff'); return false; };
 
   if (loading) return (
     <div className="flex items-center justify-center h-screen">
@@ -586,18 +593,21 @@ function ActiveDeliveryContent() {
               </p>
             )}
             {isPickup && (
-              <button onClick={handlePickup} disabled={acting || !closeEnough}
-                className="w-full bg-amber-500 text-white font-black py-4 rounded-2xl text-base flex items-center justify-center gap-2 disabled:opacity-50">
-                {acting ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check size={18} />}
-                {dt('Confirm Pickup')}
-              </button>
+              <SlideToConfirm
+                label={dt('Slide to confirm pickup')}
+                successLabel={dt('Pickup confirmed')}
+                color="#E6A82E"
+                disabled={!closeEnough}
+                onComplete={() => handlePickup()}
+              />
             )}
             {!isPickup && (
-              <button onClick={handleComplete} disabled={acting || !closeEnough}
-                className="w-full bg-zana-primary text-white font-black py-4 rounded-2xl text-base flex items-center justify-center gap-2 disabled:opacity-50">
-                {acting ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check size={18} />}
-                {dt('Confirm Delivery')}
-              </button>
+              <SlideToConfirm
+                label={dt('Slide to confirm delivery')}
+                successLabel={dt('Delivered')}
+                disabled={!closeEnough}
+                onComplete={() => handleComplete()}
+              />
             )}
           </div>
         </div>

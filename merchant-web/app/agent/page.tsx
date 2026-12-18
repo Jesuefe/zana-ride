@@ -11,6 +11,7 @@ import { fetchAgentEarnings } from '../../lib/api/merchant';
 import DeliveryChatPanel from '../../components/DeliveryChatPanel';
 import { t } from '../../lib/lang';
 import { useLang } from '../../lib/LangContext';
+import SlideToConfirm from '../../components/SlideToConfirm';
 import { useRouter } from 'next/navigation';
 
 const money = (n: any) => Number(n || 0).toLocaleString() + ' RWF';
@@ -151,7 +152,7 @@ export default function AgentPage() {
     finally { setBusy(null); }
   };
 
-  const status = async (id: string, next: string) => {
+  const status = async (id: string, next: string): Promise<boolean> => {
     setBusy(id); setError('');
     try {
       const o = orders.find(x => x.id === id);
@@ -163,14 +164,14 @@ export default function AgentPage() {
         await api.post('/agent/purchase-funds/' + id + '/accept', {});
         await load();
         if (selected?.id === id) await openOrder(id);
-        return;
+        return true;
       }
 
       const fund = purchaseFunds.find(f => f.orderId === id);
       if (next === 'PREPARING' && fund?.status === 'AVAILABLE') {
         await api.post('/agent/purchase-funds/' + id + '/withdraw', {});
         await load();
-        return;
+        return true;
       }
 
       const actualPrices: Record<string, number> = {};
@@ -193,7 +194,8 @@ export default function AgentPage() {
       await api.patch('/agent/orders/' + id + '/status', { status: next, ...(Object.keys(actualPrices).length ? { actualPrices } : {}) });
       await load();
       if (selected?.id === id) await openOrder(id);
-    } catch (e: any) { setError(e?.message ?? 'Could not update order'); }
+      return true;
+    } catch (e: any) { setError(e?.message ?? 'Could not update order'); return false; }
     finally { setBusy(null); }
   };
 
@@ -326,7 +328,7 @@ function OrderCard({order,fund,onOpen,onUnavailable,onStatus,onWithdraw,busy,lan
   <div className="flex justify-between gap-3 mb-3"><button onClick={onOpen} className="text-left flex-1"><p className="font-mono text-xs font-bold text-zana-primary">{order.trackingCode||order.id.slice(0,8)}</p><p className="font-bold text-sm">{(order.items||[]).length} items</p><p className="text-[11px] text-gray-400">{new Date(order.createdAt).toLocaleString()}</p></button><span className="h-fit px-2.5 py-1 rounded-full bg-gray-100 text-[10px] font-bold uppercase">{label(order.status)}</span></div>
   <div className="space-y-2 border-y border-gray-50 py-3">{(order.items||[]).map((i:any)=><div key={i.id} className="flex items-center gap-2"><div className="flex-1"><p className={['REFUNDED','REMOVED'].includes(i.status)?'line-through text-gray-400':'text-sm font-medium'}>{i.product?.name} ×{i.quantity}</p><p className="text-[10px] text-gray-400">{i.status==='UNAVAILABLE_PENDING'?'Waiting for customer choice':i.status==='REFUNDED'?t('Refunded to customer',lang):i.status==='REMOVED'?'Removed · refunded to wallet':i.status==='REPLACED'?'Replaced with this item':money(Number(i.purchaseCost||0)*Number(i.quantity||0))}</p></div>{i.status==='AVAILABLE'&&['PENDING','CONFIRMED','PREPARING'].includes(order.status)&&<button disabled={busy===i.id} onClick={()=>onUnavailable(order.id,i.id)} className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-1.5 rounded-lg">Unavailable</button>}</div>)}</div>
   {fund&&<div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3"><div className="flex justify-between items-center"><div><p className="text-[10px] font-bold uppercase text-emerald-700">{t('Shopping funds',lang)}</p><p className="text-lg font-black text-emerald-900">{money(fund.authorizedAmount)}</p></div><span className="text-[10px] font-bold uppercase text-emerald-700">{label(fund.status)}</span></div><div className="grid grid-cols-2 gap-2 mt-3 text-[10px]"><div><span className="block text-gray-500">{t('Authorized',lang)}</span><b>{money(fund.authorizedAmount)}</b></div><div><span className="block text-gray-500">{t('Actual spend',lang)}</span><b>{fund.actualSpend==null?'—':money(fund.actualSpend)}</b></div></div>{fund.remainingAmount>0&&<p className="text-[10px] text-red-700 mt-2">{t('Unused funds returned',lang)}: {money(fund.remainingAmount)}</p>}{fund.status==='AVAILABLE'&&<button disabled={busy==='withdraw:'+order.id} onClick={()=>onWithdraw(order.id)} className="w-full mt-3 bg-zana-primary text-white text-xs font-bold px-4 py-3 rounded-xl">{busy==='withdraw:'+order.id?'Processing…':t('Withdraw',lang)+' '+money(fund.authorizedAmount)}</button>}</div>}
-  <div className="mt-3 flex items-center gap-2"><div className="flex-1"><p className="font-black">{money(order.purchaseBudget)}</p><p className="text-[10px] text-gray-500">Shopping budget · delivery handled by Zana</p></div>{next?<button disabled={busy===order.id} onClick={()=>onStatus(order.id,next)} className="bg-zana-primary text-white text-xs font-bold px-4 py-2.5 rounded-xl">{busy===order.id?'Saving…':next==='PREPARING'?t('Start shopping',lang):t('Mark ready for pickup',lang)}</button>:order.status==='READY_FOR_PICKUP'?<span className="text-xs font-bold text-zana-primary">{t('Waiting for rider',lang)}</span>:null}</div>
+  <div className="mt-3 flex items-center gap-2"><div className="flex-1"><p className="font-black">{money(order.purchaseBudget)}</p><p className="text-[10px] text-gray-500">Shopping budget · delivery handled by Zana</p></div>{next?<div className="w-52"><SlideToConfirm key={order.id+order.status} label={next==='PREPARING'?t('Slide to start shopping',lang):t('Slide: ready for pickup',lang)} successLabel={next==='PREPARING'?t('Shopping started',lang):t('Marked ready',lang)} onComplete={()=>onStatus(order.id,next)} /></div>:order.status==='READY_FOR_PICKUP'?<span className="text-xs font-bold text-zana-primary">{t('Waiting for rider',lang)}</span>:null}</div>
  </div>
 }
 
