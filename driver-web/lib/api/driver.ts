@@ -211,6 +211,11 @@ export async function acceptDelivery(id: string) {
   return api.post(`/driver/deliveries/${id}/accept`);
 }
 
+// The rider said no: the server keeps this job from ever coming back to them.
+export async function declineDelivery(id: string) {
+  return api.post(`/driver/deliveries/${id}/decline`);
+}
+
 export async function answerStop(tripId: string, action: 'accept' | 'decline' | 'arrive' | 'depart') {
   return api.post<DriverTrip>(`/driver/rides/${tripId}/stop/${action}`);
 }

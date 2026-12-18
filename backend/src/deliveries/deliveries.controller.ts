@@ -169,6 +169,13 @@ export class DriverDeliveriesController {
     return this.deliveriesService.acceptDelivery(id, driver.id);
   }
 
+  @Post(':id/decline')
+  async decline(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    const driver = await this.prisma.driver.findUnique({ where: { userId: user.sub } });
+    if (!driver) throw new Error('Driver profile not found');
+    return this.deliveriesService.declineDelivery(id, driver.id);
+  }
+
   // The one the rider should be working on right now
   @Get('active')
   async active(@CurrentUser() user: JwtPayload) {

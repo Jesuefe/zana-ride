@@ -88,6 +88,9 @@ export default function DeliveryPoolPage() {
       } else if (msg.includes('OFF_ROUTE')) {
         const p = msg.split(':');
         setError(`${dt('That job is')} ${p[1]} ${dt('km off your current route. Only jobs within')} ${p[2]} ${dt('km can be added.')}`);
+      } else if (msg.includes('DELIVERY_NO_LONGER_AVAILABLE')) {
+        setError(dt('That delivery is no longer available.'));
+        load();
       } else if (msg.includes('ALREADY_ACCEPTED')) {
         setError(dt('Another rider took that one.'));
         load();
