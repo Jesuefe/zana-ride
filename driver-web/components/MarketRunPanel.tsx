@@ -1,5 +1,6 @@
 'use client';
 
+import SlideToConfirm from './SlideToConfirm';
 import { useEffect, useState } from 'react';
 import { ShoppingBasket, Check, Bike, MapPin } from 'lucide-react';
 import { api } from '../lib/api/client';
@@ -53,13 +54,14 @@ export default function MarketRunPanel({ deliveryId }: { deliveryId: string }) {
   const load = () => api.get<Run>(`/driver-market/runs/${deliveryId}`).then(setRun).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, [deliveryId]);
 
-  const act = async (fn: () => Promise<any>) => {
+  const act = async (fn: () => Promise<any>): Promise<boolean> => {
     setBusy(true); setErr('');
-    try { setRun(await fn()); }
+    try { setRun(await fn()); return true; }
     catch (e: any) {
       const m = String(e?.message ?? '');
       const key = Object.keys(ERRORS).find(k => m.includes(k));
       setErr(key ? ERRORS[key] : m.includes('NOT_AT_MARKET') ? 'You must be at the market to get the shopping money.' : 'Something went wrong. Try again.');
+      return false;
     } finally { setBusy(false); }
   };
 
@@ -98,11 +100,12 @@ export default function MarketRunPanel({ deliveryId }: { deliveryId: string }) {
             {dt('Shopping money')}: <b>{money(run.shoppingMoney)}</b> — {dt('sent to your MoMo once you are at the market. Never use your own money.')}
           </div>
           <ApproachTrack distance={run.distanceToMarketM} fence={run.geofenceM} atMarket={run.atMarket} dt={dt} />
-          <button disabled={busy || !run.atMarket || run.shoppingMoney <= 0}
-            onClick={() => act(() => api.post<Run>(`/driver-market/runs/${deliveryId}/float/withdraw`))}
-            className="w-full bg-zana-primary text-white font-black py-3 rounded-xl disabled:opacity-50">
-            {run.atMarket ? dt('Send shopping money to my MoMo') : dt('Unlocks when you arrive')}
-          </button>
+          <SlideToConfirm
+            disabled={!run.atMarket || run.shoppingMoney <= 0}
+            label={run.atMarket ? dt('Slide to get shopping money') : dt('Unlocks when you arrive')}
+            successLabel={dt('Shopping money sent')}
+            onComplete={() => act(() => api.post<Run>(`/driver-market/runs/${deliveryId}/float/withdraw`))}
+          />
         </>
       )}
 
@@ -111,11 +114,12 @@ export default function MarketRunPanel({ deliveryId }: { deliveryId: string }) {
           <p className="text-xs text-gray-600">{dt('Received')}: <b>{money(fund!.withdrawnAmount)}</b>. {dt('After shopping, enter what you actually spent. Any unused money goes back to the customer.')}</p>
           <input inputMode="numeric" value={spend} onChange={e => setSpend(e.target.value.replace(/\D/g, ''))}
             placeholder={dt('Total spent (RWF)')} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-base" />
-          <button disabled={busy || spend === ''}
-            onClick={() => act(() => api.post<Run>(`/driver-market/runs/${deliveryId}/float/reconcile`, { actualSpend: Number(spend) }))}
-            className="w-full bg-zana-primary text-white font-black py-3 rounded-xl disabled:opacity-50">
-            {dt('I finished shopping')}
-          </button>
+          <SlideToConfirm
+            disabled={spend === ''}
+            label={dt('Slide: I finished shopping')}
+            successLabel={dt('Shopping done')}
+            onComplete={() => act(() => api.post<Run>(`/driver-market/runs/${deliveryId}/float/reconcile`, { actualSpend: Number(spend) }))}
+          />
         </div>
       )}
 

@@ -24,148 +24,10 @@ import { loadGoogleMaps } from '../lib/mapsLoader';
 import { ZANA_MAP_STYLE } from '../lib/mapStyle';
 import CashLimitBanner from '../components/CashLimitBanner';
 import { useSurgeMap, surgeColour } from '../lib/useSurgeMap';
+import SlideToConfirm from '../components/SlideToConfirm';
+const SlideAction = SlideToConfirm;
 
 const TIMEOUT = 20;
-
-// A deliberately stable, production-grade slide control.
-// Uses Pointer Events + pointer capture so the thumb cannot jitter, jump,
-// or lose the gesture when the finger moves outside the track.
-function SlideAction({
-  label,
-  busyLabel,
-  successLabel,
-  onComplete,
-  color = '#00A082',
-  disabled = false,
-}: {
-  label: string;
-  busyLabel: string;
-  successLabel: string;
-  onComplete: () => Promise<void> | void;
-  color?: string;
-  disabled?: boolean;
-}) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [completed, setCompleted] = useState(false);
-  const pointerId = useRef<number | null>(null);
-  const startX = useRef(0);
-  const startOffset = useRef(0);
-
-  const THUMB = 52;
-  const EDGE = 6;
-  const getMax = () => Math.max(0, (trackRef.current?.clientWidth ?? 320) - THUMB - EDGE * 2);
-
-  const reset = () => {
-    setDragging(false);
-    setOffset(0);
-    pointerId.current = null;
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || busy || completed) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-
-    pointerId.current = e.pointerId;
-    startX.current = e.clientX;
-    startOffset.current = offset;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    setDragging(true);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging || pointerId.current !== e.pointerId) return;
-    const max = getMax();
-    const next = Math.max(0, Math.min(max, startOffset.current + e.clientX - startX.current));
-    setOffset(next);
-  };
-
-  const handlePointerUp = async (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging || pointerId.current !== e.pointerId) return;
-
-    const max = getMax();
-    const threshold = Math.max(48, max * 0.82);
-    setDragging(false);
-    pointerId.current = null;
-
-    if (offset >= threshold) {
-      setOffset(max);
-      setBusy(true);
-      try {
-        await onComplete();
-        setCompleted(true);
-      } catch {
-        setBusy(false);
-        setOffset(0);
-      }
-    } else {
-      setOffset(0);
-    }
-  };
-
-  const handlePointerCancel = () => {
-    if (!busy && !completed) reset();
-  };
-
-  return (
-    <div
-      ref={trackRef}
-      role="button"
-      aria-disabled={disabled || busy || completed}
-      aria-label={busy ? busyLabel : completed ? successLabel : label}
-      className="relative h-[60px] rounded-full select-none touch-none overflow-hidden border-2 shadow-sm"
-      style={{
-        borderColor: disabled ? '#E5E7EB' : color,
-        background: disabled ? '#F3F4F6' : '#FFFFFF',
-        opacity: disabled ? 0.65 : 1,
-      }}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerCancel}
-      onLostPointerCapture={handlePointerCancel}
-    >
-      <div
-        className="absolute inset-0 flex items-center justify-center pointer-events-none"
-        style={{ color: disabled ? '#9CA3AF' : color }}
-      >
-        <span className="text-[13px] font-extrabold tracking-wide">
-          {busy ? busyLabel : completed ? successLabel : label}
-        </span>
-      </div>
-
-      {!busy && !completed && (
-        <div
-          className="absolute left-[6px] top-[6px] bottom-[6px] rounded-full pointer-events-none"
-          style={{
-            width: offset + THUMB,
-            background: `${color}16`,
-            transition: dragging ? 'none' : 'width 180ms ease-out',
-          }}
-        />
-      )}
-
-      <div
-        className="absolute top-[4px] left-[4px] w-[52px] h-[52px] rounded-full z-10 flex items-center justify-center shadow-lg border-2 border-white"
-        style={{
-          transform: `translateX(${offset}px)`,
-          background: disabled ? '#9CA3AF' : color,
-          transition: dragging ? 'none' : 'transform 180ms cubic-bezier(.2,.8,.2,1)',
-        }}
-      >
-        {busy ? (
-          <span className="w-5 h-5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-        ) : completed ? (
-          <span className="text-white text-lg font-black">✓</span>
-        ) : (
-          <ChevronRight size={24} color="white" strokeWidth={3} />
-        )}
-      </div>
-    </div>
-  );
-}
 
 export default function DriverHome() {
   const router = useRouter();
@@ -726,13 +588,14 @@ export default function DriverHome() {
     }
   };
 
-  const handleAcceptDelivery = async (d: PendingDelivery) => {
-    if (acceptingDelivery) return;
+  const handleAcceptDelivery = async (d: PendingDelivery): Promise<boolean> => {
+    if (acceptingDelivery) return false;
     setAcceptingDelivery(true);
     try {
       await acceptDelivery(d.id);
       setIncomingDelivery(null);
       router.push('/delivery');
+      return true;
     } catch (e: any) {
       // Someone else was faster, or the request did not reach the server:
       // say so instead of failing silently, and drop the stale card.
@@ -743,6 +606,7 @@ export default function DriverHome() {
           : dt('Could not accept — check your connection and try again.')
       );
       setTimeout(() => setTopBannerError(''), 4000);
+      return false;
     } finally {
       setAcceptingDelivery(false);
     }
@@ -1271,7 +1135,7 @@ export default function DriverHome() {
                     </button>
                   </div>
 
-                  <SlideAction label={dt("Slide to accept ride")} busyLabel={dt("Accepting…")} successLabel={dt("Accepted!")} onComplete={() => handleAcceptOffer(offer)} color="#00A082" />
+                  <SlideAction label={dt("Slide to accept ride")} busyLabel={dt("Accepting…")} successLabel={dt("Ride accepted")} onComplete={() => handleAcceptOffer(offer)} color="#00A082" />
                 </div>
               </div>
             );
@@ -1293,8 +1157,14 @@ export default function DriverHome() {
             <div className="flex gap-2">
               <button onClick={() => setIncomingDelivery(null)}
                 className="flex-1 border border-gray-200 text-gray-600 font-semibold py-3 rounded-xl text-sm">{dt("Decline")}</button>
-              <button disabled={acceptingDelivery} onClick={() => handleAcceptDelivery(incomingDelivery)}
-                className="flex-1 bg-zana-primary text-white font-bold py-3 rounded-xl text-sm disabled:opacity-60">{acceptingDelivery ? dt("Accepting…") : dt("Accept")}</button>
+            </div>
+            <div className="mt-3">
+              <SlideToConfirm
+                label={dt('Slide to accept delivery')}
+                successLabel={dt('Delivery accepted')}
+                busyLabel={dt('Accepting…')}
+                onComplete={() => handleAcceptDelivery(incomingDelivery)}
+              />
             </div>
           </div>
         </div>

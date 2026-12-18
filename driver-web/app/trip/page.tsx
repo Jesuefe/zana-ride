@@ -14,6 +14,7 @@ import { fetchMyActiveTrip, arriveAtPickup, answerStop, startTrip, completeTrip,
 import { getCurrentPosition, watchPosition, Coords } from '../../lib/location';
 import DriverMap from '../../components/DriverMap';
 import { Browser } from '@capacitor/browser';
+import SlideToConfirm from '../../components/SlideToConfirm';
 
 const STATUS_KEYS: Record<string, string> = {
   DRIVER_ASSIGNED: 'Heading to pickup',
@@ -252,8 +253,8 @@ function TripContent() {
     }
   };
 
-  const handleAction = async () => {
-    if (!trip) return;
+  const handleAction = async (): Promise<boolean> => {
+    if (!trip) return false;
     setActing(true);
     try {
       if (trip.status === 'DRIVER_ASSIGNED') {
@@ -265,7 +266,7 @@ function TripContent() {
           setTrip(updated);
         } catch (e: any) {
           // Passenger has a 4-digit pickup PIN: ask for it before starting.
-          if (String(e?.message).includes('PIN_REQUIRED')) { setPin(''); setPinError(''); setPinOpen(true); }
+          if (String(e?.message).includes('PIN_REQUIRED')) { setPin(''); setPinError(''); setPinOpen(true); return false; }
           else throw e;
         }
       } else if (trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ACCEPTED') {
@@ -282,6 +283,7 @@ function TripContent() {
           router.replace('/');
         }
       }
+      return true;
     } finally {
       setActing(false);
     }
@@ -363,14 +365,24 @@ function TripContent() {
 
   const buttonLabel =
     trip.status === 'DRIVER_ASSIGNED'
-      ? dt("I've Arrived", lang)
+      ? dt("Slide: I've arrived", lang)
       : trip.status === 'DRIVER_ARRIVED'
-        ? dt('Start Trip', lang)
+        ? dt('Slide to start trip', lang)
         : trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ACCEPTED'
-          ? "I've arrived at the stop"
+          ? "Slide: I've arrived at the stop"
           : trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ARRIVED'
-            ? 'Continue to destination'
-            : dt('Complete Trip', lang);
+            ? 'Slide to continue to destination'
+            : dt('Slide to end ride', lang);
+  const doneLabel =
+    trip.status === 'DRIVER_ASSIGNED'
+      ? dt('Arrived at pickup', lang)
+      : trip.status === 'DRIVER_ARRIVED'
+        ? dt('Trip started', lang)
+        : trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ACCEPTED'
+          ? 'Arrived at the stop'
+          : trip.status === 'RIDE_IN_PROGRESS' && trip.stopStatus === 'ARRIVED'
+            ? 'Heading to destination'
+            : dt('Ride ended', lang);
 
   // Navigate toward pickup until trip starts, then toward destination.
   // Keep showing the pickup during DRIVER_ARRIVED so the map stays active.
@@ -427,10 +439,10 @@ function TripContent() {
             <p className="text-xs text-zana-muted">{tt('Ready to continue?', lang)}</p>
           </div>
           <button
-            onClick={() => { setShowReturnPrompt(false); handleAction(); }}
+            onClick={() => setShowReturnPrompt(false)}
             className="bg-zana-primary text-white text-sm font-semibold px-4 py-2 rounded-xl shrink-0"
           >
-            {buttonLabel}
+            OK
           </button>
           <button
             onClick={() => setShowReturnPrompt(false)}
@@ -565,22 +577,25 @@ function TripContent() {
                   onClick={async () => { setActing(true); try { setTrip(await answerStop(trip.id, 'decline')); } finally { setActing(false); } }}
                   className="flex-1 rounded-xl bg-white py-2.5 text-sm font-semibold text-gray-800 ring-1 ring-gray-200"
                 >Decline</button>
-                <button
-                  disabled={acting}
-                  onClick={async () => { setActing(true); try { setTrip(await answerStop(trip.id, 'accept')); } finally { setActing(false); } }}
-                  className="flex-1 rounded-xl bg-zana-primary py-2.5 text-sm font-semibold text-white"
-                >Accept</button>
+              </div>
+              <div className="mt-2">
+                <SlideToConfirm
+                  label="Slide to accept the stop"
+                  successLabel="Stop accepted"
+                  onComplete={async () => { setActing(true); try { setTrip(await answerStop(trip.id, 'accept')); } finally { setActing(false); } }}
+                />
               </div>
             </div>
           )}
 
-          <button
-            onClick={handleAction}
-            disabled={acting}
-            className="w-full mt-3 bg-zana-primary text-white font-semibold py-3.5 rounded-xl disabled:opacity-50 transition-transform active:scale-[0.98]"
-          >
-            {acting ? '…' : buttonLabel}
-          </button>
+          <div className="mt-3">
+            <SlideToConfirm
+              label={buttonLabel}
+              successLabel={doneLabel}
+              onComplete={handleAction}
+              color={trip.status === 'RIDE_IN_PROGRESS' && !trip.stopStatus ? '#E6A82E' : '#00A082'}
+            />
+          </div>
 
           {detailsOpen && trip.status !== 'RIDE_COMPLETED' && (
             <button
