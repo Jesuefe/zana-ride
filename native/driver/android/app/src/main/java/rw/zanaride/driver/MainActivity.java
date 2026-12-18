@@ -162,9 +162,23 @@ public class MainActivity extends BridgeActivity {
 
     // Keep the web app's timers and socket running while a driver is online
     // and the screen is off or another app is in front.
+    // True while the app is on screen; the web app plays its own sounds then.
+    static volatile boolean inForeground = false;
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        inForeground = true;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(ZanaMessagingService.REQUEST_NOTIFICATION_ID);
+        } catch (Exception ignored) { }
+    }
+
     @Override
     public void onPause() {
         super.onPause();
+        inForeground = false;
         if (driverOnline) {
             try { getBridge().getWebView().resumeTimers(); } catch (Exception ignored) { }
         }
