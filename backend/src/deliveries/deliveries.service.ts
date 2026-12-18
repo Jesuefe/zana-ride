@@ -5,7 +5,7 @@ import { assertCashAllowed } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { RedisService } from '../redis/redis.service';
 import { Optional, Injectable, NotFoundException, BadRequestException, BadGatewayException, ForbiddenException, Logger } from '@nestjs/common';
-import { Interval, Cron, CronExpression } from '@nestjs/schedule';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { DeliveryStatus, PackageWeight } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
@@ -675,7 +675,7 @@ export class DeliveriesService {
    * first time a delivery becomes available. The app's own 4-second check only runs
    * while the screen is on, so without this a driver would miss it.
    */
-  @Interval(6000)
+  @Cron('*/6 * * * * *')
   async pushNewDeliveries() {
     if (!this.push) return;
     try {
