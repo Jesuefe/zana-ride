@@ -1167,42 +1167,40 @@ export default function DriverHome() {
                         )}
                       </div>
                     </div>
-                    <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
-                      <p className="text-xs font-black text-gray-700">{secondsLeft}</p>
+                    <div className="flex items-center gap-1.5">
+                      <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
+                        <p className="text-xs font-black text-gray-700">{secondsLeft}</p>
+                      </div>
+                      <button onClick={() => handleDeclineOffer(offer)} aria-label={dt('Skip')} className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
+                        <X size={14} className="text-gray-500" />
+                      </button>
                     </div>
                   </div>
 
                   {(offer.offeredToOthers ?? 0) > 0 && (
-                    <p className="mb-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                    <p className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
                       {dt('Also offered to')} {offer.offeredToOthers} {dt((offer.offeredToOthers ?? 0) === 1 ? 'other driver' : 'other drivers')}
                     </p>
                   )}
-                  <div className="space-y-0.5 mb-1.5">
-                    <div className="flex items-start gap-2">
-                      <div className="w-2.5 h-2.5 rounded-full bg-zana-primary mt-1.5 shrink-0" />
-                      <p className="text-sm text-gray-700 truncate">{trip.pickupAddress}</p>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <div className="w-2.5 h-2.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
-                      <p className="text-sm text-gray-700 truncate">{trip.destinationAddress}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between mb-2">
-                    <div>
-                      <p className="text-xl font-black text-zana-primary">{(trip.estimatedFare ?? 0).toLocaleString()} RWF</p>
+                  <p className="mb-1 flex items-center gap-1.5 text-xs text-gray-700">
+                    <span className="w-2 h-2 rounded-full bg-zana-primary shrink-0" />
+                    <span className="truncate">{trip.pickupAddress}</span>
+                    <span className="text-gray-400 shrink-0">→</span>
+                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                    <span className="truncate">{trip.destinationAddress}</span>
+                  </p>
+                  <div className="flex items-baseline justify-between mb-1.5">
+                    <p className="text-xl font-black text-zana-primary">
+                      {(trip.estimatedFare ?? 0).toLocaleString()} RWF
                       {Number((trip as any).surgeMultiplier ?? 1) > 1 && (
-                        <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          ×{(trip as any).surgeMultiplier} {dt('Surge fare')}
+                        <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 align-middle">
+                          ×{(trip as any).surgeMultiplier}
                         </span>
                       )}
-                      <p className="text-xs text-gray-400">
-                        {trip.serviceType} · {dt((trip as any).paymentMethod ?? 'Cash')} · {offer.distanceKm} {dt('km away')}
-                      </p>
-                    </div>
-                    <button onClick={() => handleDeclineOffer(offer)} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-                      <X size={16} className="text-gray-500" />
-                    </button>
+                    </p>
+                    <p className="text-[11px] text-gray-400">
+                      {trip.serviceType} · {dt((trip as any).paymentMethod ?? 'Cash')} · {offer.distanceKm} {dt('km away')}
+                    </p>
                   </div>
 
                   <SlideAction label={dt("Slide to accept ride")} busyLabel={dt("Accepting…")} successLabel={dt("Ride accepted")} onComplete={() => handleAcceptOffer(offer)} color="#00A082" />
@@ -1224,12 +1222,12 @@ export default function DriverHome() {
                   </button>
                 </div>
                 {(d.offeredToOthers ?? 0) > 0 && (
-                  <p className="mb-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                  <p className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
                     {dt('Also offered to')} {d.offeredToOthers} {dt(d.offeredToOthers === 1 ? 'other driver' : 'other drivers')}
                   </p>
                 )}
-                <p className="font-bold text-gray-900">{d.itemDescription}</p>
-                <p className="text-xs text-gray-400 mt-0.5 mb-3 truncate">{d.pickupAddress}</p>
+                <p className="text-sm font-bold text-gray-900 truncate">{d.itemDescription}</p>
+                <p className="text-xs text-gray-400 mb-1 truncate">{d.pickupAddress}</p>
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xl font-black text-zana-primary">{(d.fee ?? 0).toLocaleString()} RWF</p>
                   <p className="text-xs text-gray-400">{d.distanceKm} {dt('km away')}</p>
