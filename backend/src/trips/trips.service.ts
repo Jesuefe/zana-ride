@@ -1,11 +1,12 @@
 import { assertCashAllowed, loadFinanceConfig, serviceChargeFor, SERVICE_CHARGE_REF } from '../finance/finance-control.service';
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Optional, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CommissionDebtService } from './commission-debt.service';
 import { PointsService } from './points.service';
 import { CancellationService } from './cancellation.service';
+import { PushService } from '../push/push.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { TripStopService } from './trip-stop.service';
 import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
@@ -44,6 +45,7 @@ export class TripsService {
     private receipts: ReceiptsService,
     private business: BusinessService,
     private tripStops: TripStopService,
+    @Optional() private push?: PushService,
   ) {}
 
   private async roadRoute(pickup: LatLng, destination: LatLng) {
@@ -671,6 +673,13 @@ export class TripsService {
           expiresAt,
           offeredToOthers: Math.max(0, pending.length + candidates.length - 1),
         });
+        // Wakes the phone if the app is in the background or the screen is off.
+        this.push?.sendCallToUser(d.userId, {
+          type: 'new_request',
+          kind: 'ride',
+          title: 'New ride request',
+          body: `${trip.pickupAddress ?? 'Pickup'} → ${trip.destinationAddress ?? 'Destination'} · ${Number(trip.estimatedFare ?? 0).toLocaleString()} RWF`,
+        }, 20).catch(() => {});
       }
     });
     } finally {

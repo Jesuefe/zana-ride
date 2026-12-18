@@ -4,14 +4,15 @@ import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.
 import { assertCashAllowed } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
 import { RedisService } from '../redis/redis.service';
-import { Injectable, NotFoundException, BadRequestException, BadGatewayException, ForbiddenException, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Optional, Injectable, NotFoundException, BadRequestException, BadGatewayException, ForbiddenException, Logger } from '@nestjs/common';
+import { Interval, Cron, CronExpression } from '@nestjs/schedule';
 import { DeliveryStatus, PackageWeight } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { EversendPaymentAdapter } from '../wallet/eversend-payment.adapter';
 import { LocationCodeService } from './location-code.service';
+import { PushService } from '../push/push.service';
 import { haversineKm, estimateDurationMinutes } from '../trips/fare.util';
 import { CommissionDebtService } from '../trips/commission-debt.service';
 import { assertValidDeliveryTransition } from './delivery-state-machine';
@@ -84,6 +85,7 @@ export class DeliveriesService {
     private points: PointsService,
     private fares: FareService,
     private redis: RedisService,
+    @Optional() private push?: PushService,
   ) {
     registerDeliveryRatesSource(this.prisma);
   }
@@ -666,6 +668,54 @@ export class DeliveriesService {
   }
 
   // and clears out location codes that were never redeemed.
+  private static readonly pushed = new Map<string, number>();
+
+  /**
+   * Wakes the phones of nearby online drivers (screen off / app in the background) the
+   * first time a delivery becomes available. The app's own 4-second check only runs
+   * while the screen is on, so without this a driver would miss it.
+   */
+  @Interval(6000)
+  async pushNewDeliveries() {
+    if (!this.push) return;
+    try {
+      const now = Date.now();
+      for (const [id, ts] of DeliveriesService.pushed) if (now - ts > 15 * 60_000) DeliveriesService.pushed.delete(id);
+      const open = await this.prisma.delivery.findMany({
+        where: {
+          status: 'REQUESTED', driverId: null,
+          OR: [{ paymentMethod: 'CASH' } as any, { paid: true } as any],
+          createdAt: { gte: new Date(now - 10 * 60_000) },
+        } as any,
+        select: { id: true, itemDescription: true, pickupAddress: true, pickupLat: true, pickupLng: true, fee: true, vehicleType: true } as any,
+        take: 20,
+      });
+      const fresh = (open as any[]).filter(d => !DeliveriesService.pushed.has(d.id));
+      if (fresh.length === 0) return;
+      const drivers = await this.prisma.driver.findMany({
+        where: {
+          onlineStatus: 'ONLINE', approvalStatus: 'APPROVED',
+          lastLocationAt: { gte: new Date(now - 3 * 60_000) },
+        } as any,
+        select: { userId: true, serviceType: true, lastLat: true, lastLng: true },
+      });
+      for (const d of fresh) {
+        DeliveriesService.pushed.set(d.id, now);
+        for (const dr of drivers) {
+          if (dr.lastLat == null || dr.lastLng == null) continue;
+          if ((dr.serviceType === 'BIKE' ? 'MOTO' : 'CAR') !== d.vehicleType) continue;
+          if (haversineKm(dr.lastLat, dr.lastLng, d.pickupLat, d.pickupLng) > 10) continue;
+          this.push.sendCallToUser(dr.userId, {
+            type: 'new_request',
+            kind: 'delivery',
+            title: 'New delivery request',
+            body: `${d.itemDescription ?? 'Delivery'} · ${Number(d.fee ?? 0).toLocaleString()} RWF`,
+          }, 20).catch(() => {});
+        }
+      }
+    } catch { /* best effort */ }
+  }
+
   @Cron(CronExpression.EVERY_HOUR)
   async cleanupExpiredData() {
     const due = await this.prisma.delivery.findMany({

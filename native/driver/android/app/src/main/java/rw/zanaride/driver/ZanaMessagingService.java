@@ -31,6 +31,8 @@ public class ZanaMessagingService extends FirebaseMessagingService {
     static final String EXTRA_CALLER = "zana_caller";
     static final String EXTRA_ACTION = "zana_call_action";
     static final long RING_MS = 30_000L;
+    static final String REQUEST_CHANNEL_ID = "zana_requests";
+    static final int REQUEST_NOTIFICATION_ID = 7999;
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
@@ -38,6 +40,8 @@ public class ZanaMessagingService extends FirebaseMessagingService {
         String type = data.get("type");
         if ("incoming_call".equals(type)) {
             showIncomingCall(data);
+        } else if ("new_request".equals(type)) {
+            showNewRequest(data);
         } else if ("call_ended".equals(type)) {
             String callId = data.get("callId");
             if (callId != null) {
@@ -117,5 +121,49 @@ public class ZanaMessagingService extends FirebaseMessagingService {
         Notification n = b.build();
         n.flags |= Notification.FLAG_INSISTENT; // keep ringing until answered or timed out
         nm.notify(id, n);
+    }
+
+    private void ensureRequestChannel(NotificationManager nm) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        if (nm.getNotificationChannel(REQUEST_CHANNEL_ID) != null) return;
+        NotificationChannel channel = new NotificationChannel(REQUEST_CHANNEL_ID, "New requests", NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("New ride and delivery requests");
+        channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
+        channel.enableVibration(true);
+        channel.setVibrationPattern(new long[]{0, 500, 250, 500, 250, 500});
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(channel);
+    }
+
+    /** A new ride or delivery request while the app is closed, in the background or the screen is off. */
+    private void showNewRequest(Map<String, String> data) {
+        if (MainActivity.inForeground) return; // the app plays its own sound
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        ensureRequestChannel(nm);
+        String title = data.get("title");
+        String body = data.get("body");
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent open = PendingIntent.getActivity(this, REQUEST_NOTIFICATION_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, REQUEST_CHANNEL_ID)
+                .setSmallIcon(getApplicationInfo().icon)
+                .setContentTitle(title == null || title.isEmpty() ? "New request" : title)
+                .setContentText(body == null ? "Open Zana Driver to accept" : body)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setTimeoutAfter(20_000L)
+                .setContentIntent(open)
+                .setFullScreenIntent(open, true);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
+            b.setVibrate(new long[]{0, 500, 250, 500, 250, 500});
+        }
+        nm.notify(REQUEST_NOTIFICATION_ID, b.build());
     }
 }
