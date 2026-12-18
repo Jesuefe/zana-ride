@@ -82,3 +82,37 @@ export function stopRideAlert() {
     loopTimer = null;
   }
 }
+
+function tone(audioCtx: AudioContext, startAt: number, freq: number, dur: number, peak = 0.7, type: OscillatorType = 'triangle') {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  gain.gain.setValueAtTime(0, startAt);
+  gain.gain.linearRampToValueAtTime(peak, startAt + 0.01);
+  gain.gain.linearRampToValueAtTime(0, startAt + dur);
+  osc.start(startAt);
+  osc.stop(startAt + dur + 0.02);
+}
+
+/** A short two-note rise for each additional request that lands while others are already on screen. */
+export function playNewOfferChime() {
+  const c = getContext();
+  if (!c) return;
+  const t = c.currentTime;
+  tone(c, t, 880, 0.12);
+  tone(c, t + 0.13, 1320, 0.18);
+  try { navigator.vibrate?.([40, 40, 40]); } catch { /* not supported */ }
+}
+
+/** A short falling tone when a request you were looking at goes to someone else or is cancelled. */
+export function playGoneTone() {
+  const c = getContext();
+  if (!c) return;
+  const t = c.currentTime;
+  tone(c, t, 520, 0.12, 0.5);
+  tone(c, t + 0.12, 330, 0.2, 0.5);
+  try { navigator.vibrate?.(60); } catch { /* not supported */ }
+}
