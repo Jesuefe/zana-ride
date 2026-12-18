@@ -37,3 +37,13 @@ export function openPlayStorePage() {
   const url = 'https://play.google.com/store/apps/details?id=rw.zanaride.app';
   try { window.open(`market://details?id=rw.zanaride.app`, '_system'); } catch { window.open(url, '_blank'); }
 }
+
+/** The "Rate Zana" button: tries Google's in-app review sheet first (Play only shows it
+ *  sometimes), then falls back to opening the Play Store page so the tap always does something. */
+export async function rateZanaNow(): Promise<void> {
+  const plugin = (window as any).Capacitor?.Plugins?.InAppReview;
+  const started = Date.now();
+  try { if (plugin?.requestReview) await plugin.requestReview(); } catch { /* fall through */ }
+  // The sheet resolves quickly when Google decides not to show it, so open the store page then.
+  if (!plugin?.requestReview || Date.now() - started < 1500) openPlayStorePage();
+}
