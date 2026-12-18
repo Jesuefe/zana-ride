@@ -53,7 +53,8 @@ export class DownloadsController {
       notes: r.notes,
       mandatory: r.mandatory,
       publishedAt: r.publishedAt,
-      downloadPath: `/api/v1/downloads/${r.app}/latest.apk`,
+      // The version in the address means a CDN can never hand out an older cached copy.
+      downloadPath: `/api/v1/downloads/${r.app}/latest.apk?v=${r.versionCode}`,
     };
   }
 
