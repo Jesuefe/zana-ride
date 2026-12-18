@@ -417,6 +417,7 @@ export class DeliveriesService {
       where: { id },
       include: { order: { include: { merchant: true } }, merchant: { select: { userId: true } } },
     });
+    if (status === DeliveryStatus.CANCELLED) this.notifyOffersGone(id, 'CANCELLED');
     if (status === DeliveryStatus.CANCELLED) await this.promos.cancelReservation(undefined, undefined, id).catch(() => {});
     if (status === DeliveryStatus.DELIVERED) await this.promos.completeReservation(undefined, undefined, id).catch(() => {});
     if (status === DeliveryStatus.DELIVERED) this.receipts.deliveryCompleted(id);
@@ -703,9 +704,10 @@ export class DeliveriesService {
    */
   async findPendingForDriver(lat: number, lng: number, radiusKm = 10, driverId?: string) {
     // A bike rider sees motorbike jobs; a car driver sees car jobs.
-    const riderType = driverId
-      ? (await this.prisma.driver.findUnique({ where: { id: driverId }, select: { serviceType: true } }))?.serviceType
-      : undefined;
+    const riderRow = driverId
+      ? await this.prisma.driver.findUnique({ where: { id: driverId }, select: { serviceType: true, userId: true } })
+      : null;
+    const riderType = riderRow?.serviceType;
     const vehicleFilter = riderType ? { vehicleType: riderType === 'BIKE' ? 'MOTO' : 'CAR' } : {};
     const deliveries = await this.prisma.delivery.findMany({
       where: {
@@ -742,6 +744,17 @@ export class DeliveriesService {
     const atCapacity = held.length >= DeliveriesService.MAX_CONCURRENT;
     const now = Date.now();
 
+    // Remember who is looking at which job right now, so "offered to N other drivers"
+    // is real and so those drivers can be told the instant someone else takes it.
+    if (riderRow) {
+      for (const d of deliveries) {
+        if (declined.has(d.id)) continue;
+        let m = DeliveriesService.viewers.get(d.id);
+        if (!m) { m = new Map(); DeliveriesService.viewers.set(d.id, m); }
+        m.set(riderRow.userId, now);
+      }
+    }
+
     return deliveries
       .filter(d => !declined.has(d.id))
       .map(d => {
@@ -756,6 +769,7 @@ export class DeliveriesService {
           ...publicFields,
           customer: d.customer ? { firstName: d.customer.firstName } : null,
           distanceKm: Math.round(haversineKm(lat, lng, d.pickupLat, d.pickupLng) * 10) / 10,
+          offeredToOthers: this.viewersOf(d.id, riderRow?.userId).length,
           waitingMinutes: Math.floor(waitingMs / 60000),
           overdue,
           detourKm: Math.round(detourKm * 10) / 10,
@@ -784,6 +798,34 @@ export class DeliveriesService {
   // off the run they already committed to.
   private static readonly MAX_CONCURRENT = 3;
   private static readonly MAX_DETOUR_KM = 3.5;
+
+  // deliveryId -> (driver userId -> last time that driver's app was shown the job)
+  private static readonly viewers = new Map<string, Map<string, number>>();
+  private static readonly VIEW_WINDOW_MS = 12000;
+
+  /** Other drivers who have been shown this job in the last few seconds. */
+  private viewersOf(deliveryId: string, exceptUserId?: string): string[] {
+    const m = DeliveriesService.viewers.get(deliveryId);
+    if (!m) return [];
+    const cutoff = Date.now() - DeliveriesService.VIEW_WINDOW_MS;
+    const out: string[] = [];
+    for (const [uid, ts] of m) {
+      if (ts < cutoff) m.delete(uid);
+      else if (uid !== exceptUserId) out.push(uid);
+    }
+    if (m.size === 0) DeliveriesService.viewers.delete(deliveryId);
+    return out;
+  }
+
+  /** Tell every other driver looking at this job that it is gone, then forget it. */
+  private notifyOffersGone(deliveryId: string, reason: 'TAKEN' | 'CANCELLED', exceptUserId?: string) {
+    try {
+      for (const uid of this.viewersOf(deliveryId, exceptUserId)) {
+        this.gateway.sendToUser(uid, 'delivery:offer-cancelled', { deliveryId, reason });
+      }
+    } catch { /* best effort: the 4s poll still removes it */ }
+    DeliveriesService.viewers.delete(deliveryId);
+  }
 
   private static declinedKey(driverId: string, deliveryId: string) { return `delivery:declined:${driverId}:${deliveryId}`; }
 
@@ -877,6 +919,9 @@ export class DeliveriesService {
     }
 
     const updated = await this.prisma.delivery.findUnique({ where: { id: deliveryId } });
+
+    const acceptor = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { userId: true } });
+    this.notifyOffersGone(deliveryId, 'TAKEN', acceptor?.userId);
 
     // Was previously left at pure acceptance order — now recomputed by
     // actual distance from wherever the driver currently is.

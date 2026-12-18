@@ -192,6 +192,8 @@ export async function updateDriverMode(mode: 'RIDES' | 'DELIVERIES' | 'BOTH') {
 
 export type PendingDelivery = {
   id: string;
+  /** How many other drivers can see this job right now. */
+  offeredToOthers?: number;
   itemDescription: string;
   weight: string;
   imageUrl: string | null;

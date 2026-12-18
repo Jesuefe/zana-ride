@@ -183,7 +183,20 @@ export default function DriverHome() {
   const [now, setNow] = useState(Date.now());
   const [loading, setLoading] = useState(false);
   const [driverMode, setDriverMode] = useState<'RIDES' | 'DELIVERIES' | 'BOTH'>('BOTH');
-  const [incomingDelivery, setIncomingDelivery] = useState<PendingDelivery | null>(null);
+  const [deliveryOffers, setDeliveryOffers] = useState<PendingDelivery[]>([]);
+  const [goneDeliveries, setGoneDeliveries] = useState<{ d: PendingDelivery; reason: 'TAKEN' | 'CANCELLED' }[]>([]);
+  const deliveryOffersRef = useRef<PendingDelivery[]>([]);
+  deliveryOffersRef.current = deliveryOffers;
+  const declinedLocal = useRef(new Set<string>());
+  const markDeliveryGone = (id: string, reason: 'TAKEN' | 'CANCELLED') => {
+    const gone = deliveryOffersRef.current.find(x => x.id === id);
+    setDeliveryOffers(prev => prev.filter(x => x.id !== id));
+    if (gone) {
+      setGoneDeliveries(prev => [...prev.filter(g => g.d.id !== id), { d: gone, reason }]);
+      playGoneTone();
+      setTimeout(() => setGoneDeliveries(prev => prev.filter(g => g.d.id !== id)), 2500);
+    }
+  };
   const [acceptingDelivery, setAcceptingDelivery] = useState(false);
   const [earnings, setEarnings] = useState<{ todayEarnings: number; totalTrips: number; walletBalance: number } | null>(null);
   // No notifications feature exists yet — this must not fabricate a
@@ -393,6 +406,9 @@ export default function DriverHome() {
       // customer cancelling should clear it from view (and stop the
       // alert sounding for it) right away too, not leave it sitting
       // until its own 20s countdown happens to run out.
+      socket.on('delivery:offer-cancelled', (data: { deliveryId: string; reason?: 'TAKEN' | 'CANCELLED' }) => {
+        markDeliveryGone(data.deliveryId, data.reason === 'CANCELLED' ? 'CANCELLED' : 'TAKEN');
+      });
       socket.on('ride:offer-cancelled', (data: { tripId: string; reason?: 'TAKEN' | 'CANCELLED' }) => {
         const gone = offersRef.current.find(o => o.tripId === data.tripId);
         setOffers(prev => prev.filter(o => o.tripId !== data.tripId));
@@ -415,10 +431,11 @@ export default function DriverHome() {
   // chime (the first one starts the repeating alert below).
   const chimedIds = useRef(new Set<string>());
   useEffect(() => {
-    const fresh = offers.filter(o => !chimedIds.current.has(o.id));
-    fresh.forEach(o => chimedIds.current.add(o.id));
-    if (fresh.length > 0 && offers.length > fresh.length) playNewOfferChime();
-  }, [offers]);
+    const all = [...offers.map(o => o.id), ...deliveryOffers.map(d => 'd' + d.id)];
+    const fresh = all.filter(id => !chimedIds.current.has(id));
+    fresh.forEach(id => chimedIds.current.add(id));
+    if (fresh.length > 0 && all.length > fresh.length) playNewOfferChime();
+  }, [offers, deliveryOffers]);
 
   // One shared alert, tied purely to "is there at least one offer
   // waiting" rather than to the exact count — a second or third offer
@@ -429,13 +446,13 @@ export default function DriverHome() {
   // stopping the alert the moment the array empties covers all four
   // cases without needing separate handling for each.
   useEffect(() => {
-    if (offers.length > 0) {
+    if (offers.length > 0 || deliveryOffers.length > 0) {
       startRideAlert();
     } else {
       stopRideAlert();
     }
     return () => stopRideAlert();
-  }, [offers.length > 0]);
+  }, [offers.length > 0 || deliveryOffers.length > 0]);
 
   // Ticks once a second so every offer's own countdown — each has its own
   // real expiresAt from the backend, not one shared timer — stays live,
@@ -456,41 +473,34 @@ export default function DriverHome() {
   // coords changed, so frequent GPS updates could starve it and drivers
   // missed requests). Checks immediately when going online and whenever the
   // app comes back to the foreground.
+  const hasCoords = !!coords;
   const deliveryPollRef = useRef({ coords: null as Coords | null, busy: false });
   deliveryPollRef.current.coords = coords;
-  deliveryPollRef.current.busy = offers.length > 0 || !!incomingDelivery;
-  const incomingIdRef = useRef<string | null>(null);
-  const offersCountRef = useRef(0);
-  offersCountRef.current = offers.length;
   const acceptingDeliveryRef = useRef(false);
   acceptingDeliveryRef.current = acceptingDelivery;
-  incomingIdRef.current = incomingDelivery?.id ?? null;
-  const hasCoords = !!coords;
+  const ridesShownRef = useRef(0);
+  ridesShownRef.current = offers.length;
   useEffect(() => {
     if (!online || !hasCoords || driverMode === 'RIDES') return;
     let stopped = false;
     const check = async () => {
-      const { coords: c, busy } = deliveryPollRef.current;
-      if (stopped || !c || document.visibilityState === 'hidden') return;
-      // While a delivery pop-up is open, make sure that job is still on offer:
-      // if the customer or shop cancelled it, or someone else took it, close it.
-      if (incomingIdRef.current && offersCountRef.current === 0) {
-        try {
-          const live = await fetchPendingDeliveries(c.lat, c.lng);
-          const id = incomingIdRef.current;
-          if (!stopped && id && !acceptingDeliveryRef.current && !live.some(d => d.id === id)) {
-            setIncomingDelivery(null);
-            setTopBannerError(dt('That delivery is no longer available.'));
-            setTimeout(() => setTopBannerError(''), 4000);
-          }
-        } catch {}
-        return;
-      }
-      if (busy) return;
+      const { coords: c } = deliveryPollRef.current;
+      if (stopped || !c || document.visibilityState === 'hidden' || acceptingDeliveryRef.current) return;
       try {
-        const dels = await fetchPendingDeliveries(c.lat, c.lng);
-        const nd = dels.find(d => !seenIds.current.has(d.id));
-        if (nd && !stopped) { seenIds.current.add(nd.id); setIncomingDelivery(nd); }
+        const live = await fetchPendingDeliveries(c.lat, c.lng);
+        if (stopped || acceptingDeliveryRef.current) return;
+        const liveIds = new Set(live.map(d => d.id));
+        // Anything on screen that is no longer on offer: show it as gone for a moment.
+        for (const d of deliveryOffersRef.current) {
+          if (!liveIds.has(d.id)) markDeliveryGone(d.id, 'TAKEN');
+        }
+        const room = Math.max(0, 3 - ridesShownRef.current);
+        const fresh = live.filter(d => !declinedLocal.current.has(d.id)).slice(0, room);
+        setDeliveryOffers(prev => {
+          const keep = prev.filter(p => fresh.some(f => f.id === p.id));
+          const merged = fresh.map(f => ({ ...(keep.find(k => k.id === f.id) ?? {}), ...f }));
+          return merged;
+        });
       } catch {}
     };
     check();
@@ -592,7 +602,7 @@ export default function DriverHome() {
       await goOffline();
       setOnline(false);
       setOffers([]);
-      setIncomingDelivery(null);
+      setDeliveryOffers([]);
       await new Promise(resolve => setTimeout(resolve, 250));
       setOnlineTransition(null);
     } catch {
@@ -634,13 +644,13 @@ export default function DriverHome() {
     setAcceptingDelivery(true);
     try {
       await acceptDelivery(d.id);
-      setIncomingDelivery(null);
+      setDeliveryOffers([]);
       router.push('/delivery');
       return true;
     } catch (e: any) {
       // Someone else was faster, or the request did not reach the server:
       // say so instead of failing silently, and drop the stale card.
-      setIncomingDelivery(null);
+      setDeliveryOffers(prev => prev.filter(x => x.id !== d.id));
       setTopBannerError(
         e?.message?.includes('DELIVERY_NO_LONGER_AVAILABLE')
           ? dt('That delivery is no longer available.')
@@ -1119,12 +1129,18 @@ export default function DriverHome() {
           scrollable list rather than each fixed independently, since more
           than one at the same screen position would just sit on top of
           each other. */}
-      {(offers.length > 0 || goneOffers.length > 0) && (
+      {(offers.length > 0 || goneOffers.length > 0 || deliveryOffers.length > 0 || goneDeliveries.length > 0) && (
         <div className="fixed inset-x-4 bottom-28 z-40 max-h-[65vh] overflow-y-auto space-y-3">
           {goneOffers.filter(g => !offers.some(o => o.tripId === g.offer.tripId)).map(({ offer, reason }) => (
             <div key={'gone-' + offer.id} className="bg-gray-100 rounded-3xl p-4 opacity-80 animate-fade-slide-up">
               <p className="text-sm font-black text-gray-700">{reason === 'TAKEN' ? dt('Taken by another driver') : dt('Cancelled by the rider')}</p>
               <p className="text-xs text-gray-500 truncate mt-0.5">{offer.trip.pickupAddress} → {offer.trip.destinationAddress}</p>
+            </div>
+          ))}
+          {goneDeliveries.filter(g => !deliveryOffers.some(x => x.id === g.d.id)).map(({ d, reason }) => (
+            <div key={'gone-d-' + d.id} className="bg-gray-100 rounded-3xl p-4 opacity-80">
+              <p className="text-sm font-black text-gray-700">{reason === 'TAKEN' ? dt('Taken by another driver') : dt('Cancelled')}</p>
+              <p className="text-xs text-gray-500 truncate mt-0.5">{d.itemDescription} · {d.pickupAddress}</p>
             </div>
           ))}
           {offers.map(offer => {
@@ -1194,33 +1210,39 @@ export default function DriverHome() {
               </div>
             );
           })}
-        </div>
-      )}
-
-      {/* Incoming delivery */}
-      {incomingDelivery && offers.length === 0 && (
-        <div className="fixed inset-x-4 bottom-28 z-40">
-          <div className="bg-white rounded-3xl shadow-2xl p-4">
-            <p className="text-xs font-bold text-amber-600 uppercase tracking-wide mb-3">{t('Delivery Request')}</p>
-            <p className="font-bold text-gray-900">{incomingDelivery.itemDescription}</p>
-            <p className="text-xs text-gray-400 mt-0.5 mb-3">{incomingDelivery.pickupAddress}</p>
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-2xl font-black text-zana-primary">{(incomingDelivery.fee ?? 0).toLocaleString()} RWF</p>
-              <p className="text-xs text-gray-400">{incomingDelivery.distanceKm} {dt('km away')}</p>
+          {deliveryOffers.map(d => (
+            <div key={'del-' + d.id} className="bg-white rounded-3xl shadow-2xl overflow-hidden">
+              <div className="p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-bold text-amber-600 uppercase tracking-wide">{t('Delivery Request')}</p>
+                  <button
+                    onClick={() => { declinedLocal.current.add(d.id); setDeliveryOffers(prev => prev.filter(x => x.id !== d.id)); declineDelivery(d.id).catch(() => {}); }}
+                    className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center"
+                    aria-label={dt('Skip')}
+                  >
+                    <X size={14} className="text-gray-500" />
+                  </button>
+                </div>
+                {(d.offeredToOthers ?? 0) > 0 && (
+                  <p className="mb-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                    {dt('Also offered to')} {d.offeredToOthers} {dt(d.offeredToOthers === 1 ? 'other driver' : 'other drivers')}
+                  </p>
+                )}
+                <p className="font-bold text-gray-900">{d.itemDescription}</p>
+                <p className="text-xs text-gray-400 mt-0.5 mb-3 truncate">{d.pickupAddress}</p>
+                <div className="flex items-center justify-between mb-4">
+                  <p className="text-2xl font-black text-zana-primary">{(d.fee ?? 0).toLocaleString()} RWF</p>
+                  <p className="text-xs text-gray-400">{d.distanceKm} {dt('km away')}</p>
+                </div>
+                <SlideToConfirm
+                  label={dt('Slide to accept delivery')}
+                  successLabel={dt('Delivery accepted')}
+                  busyLabel={dt('Accepting…')}
+                  onComplete={() => handleAcceptDelivery(d)}
+                />
+              </div>
             </div>
-            <div className="flex gap-2">
-              <button onClick={() => { const id = incomingDelivery.id; setIncomingDelivery(null); declineDelivery(id).catch(() => {}); }}
-                className="flex-1 border border-gray-200 text-gray-600 font-semibold py-3 rounded-xl text-sm">{dt("Decline")}</button>
-            </div>
-            <div className="mt-3">
-              <SlideToConfirm
-                label={dt('Slide to accept delivery')}
-                successLabel={dt('Delivery accepted')}
-                busyLabel={dt('Accepting…')}
-                onComplete={() => handleAcceptDelivery(incomingDelivery)}
-              />
-            </div>
-          </div>
+          ))}
         </div>
       )}
 
