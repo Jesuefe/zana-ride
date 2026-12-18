@@ -45,6 +45,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         handleCallIntent(getIntent(), true);
+        handleRequestIntent(getIntent());
         askFullScreenCallPermissionOnce();
         getBridge().getWebView().addJavascriptInterface(new ZanaNative(), "ZanaNative");
 
@@ -245,5 +246,42 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleCallIntent(intent, false);
+        handleRequestIntent(intent);
+    }
+
+    public static final String EXTRA_NEW_REQUEST = "zana_new_request";
+
+    // A new ride/delivery request woke the phone: show the app over the lock
+    // screen (like a call) so the driver sees the offer cards straight away.
+    private void handleRequestIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_NEW_REQUEST, false)) return;
+        intent.removeExtra(EXTRA_NEW_REQUEST);
+        setOverLockScreen(true);
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(7999);
+        } catch (Exception ignored) { }
+    }
+
+    private void setOverLockScreen(boolean on) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(on);
+                setTurnScreenOn(on);
+            } else if (on) {
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+            } else {
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        // Only stay over the lock screen while the offer is on screen.
+        setOverLockScreen(false);
     }
 }

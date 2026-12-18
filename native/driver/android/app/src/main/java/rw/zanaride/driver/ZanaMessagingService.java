@@ -148,6 +148,7 @@ public class ZanaMessagingService extends FirebaseMessagingService {
         String body = data.get("body");
         Intent intent = new Intent(this, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        intent.putExtra(MainActivity.EXTRA_NEW_REQUEST, true);
         PendingIntent open = PendingIntent.getActivity(this, REQUEST_NOTIFICATION_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, REQUEST_CHANNEL_ID)
                 .setSmallIcon(getApplicationInfo().icon)
