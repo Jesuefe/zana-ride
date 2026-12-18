@@ -8,6 +8,7 @@ import { ThemeProvider } from '../lib/ThemeContext';
 import LanguageSelector from './LanguageSelector';
 import GlobalCallNotification from './GlobalCallNotification';
 import RealtimeNotificationAlert from './RealtimeNotificationAlert';
+import UpdatePrompt from './UpdatePrompt';
 
 // Screens reached before a driver has an account. The bottom navigation
 // makes no sense on these, and showing it implies the app is usable.
@@ -28,6 +29,7 @@ export default function DriverShell({ children }: { children: React.ReactNode })
         </SplashGate>
         {!preLogin && <GlobalCallNotification />}
         {!preLogin && <RealtimeNotificationAlert />}
+        {!preLogin && <UpdatePrompt />}
       {!preLogin && (
           <div className="fixed top-3 right-3 z-[60]">
             <LanguageSelector variant="floating" />
