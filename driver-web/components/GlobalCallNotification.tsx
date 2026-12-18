@@ -16,6 +16,19 @@ export default function GlobalCallNotification() {
   const ringtoneRef = useRef<HTMLAudioElement | null>(null);
   const socketRef = useRef<Socket | null>(null);
 
+  const startRing = () => {
+    try {
+      if (ringtoneRef.current) return;
+      const audio = new Audio('/ringtone.mp3');
+      audio.loop = true;
+      audio.volume = 1;
+      void audio.play().catch(() => {});
+      ringtoneRef.current = audio;
+      (window as any).__zanaRingtone = audio;
+      setTimeout(() => { if (ringtoneRef.current === audio) stopRing(); }, 45000);
+    } catch {}
+  };
+
   const stopRing = () => {
     try { ringtoneRef.current?.pause(); } catch {}
     ringtoneRef.current = null;
@@ -42,8 +55,8 @@ export default function GlobalCallNotification() {
       api.post<CallData>(`/calls/${callId}/accept`).then(setCall).catch(() => {});
     } else {
       api.get<{ status: string }>(`/calls/${callId}`)
-        .then((c) => { if (c?.status === 'RINGING') setIncoming({ callId, callerName, rideId: '' }); })
-        .catch(() => setIncoming({ callId, callerName, rideId: '' }));
+        .then((c) => { if (c?.status === 'RINGING') { setIncoming({ callId, callerName, rideId: '' }); startRing(); } })
+        .catch(() => { setIncoming({ callId, callerName, rideId: '' }); startRing(); });
     }
   }, []);
 
@@ -59,14 +72,7 @@ export default function GlobalCallNotification() {
 
     socket.on('call:incoming', (data: Incoming) => {
       setIncoming(data);
-      try {
-        const audio = new Audio('/ringtone.mp3');
-        audio.loop = true;
-        audio.volume = 1;
-        void audio.play().catch(() => {});
-        ringtoneRef.current = audio;
-        (window as any).__zanaRingtone = audio;
-      } catch {}
+      startRing();
     });
     socket.on('call:cancelled', () => { stopRing(); setIncoming(null); });
     socket.on('call:ended', () => { stopRing(); setIncoming(null); setCall(null); });
