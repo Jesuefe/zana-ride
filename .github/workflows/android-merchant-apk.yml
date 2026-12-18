@@ -194,11 +194,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${RELEASE_PUBLISH_TOKEN:-}" ]; then echo "RELEASE_PUBLISH_TOKEN is not set; skipping publish"; exit 0; fi
+          RELEASE_PUBLISH_TOKEN=$(printf %s "$RELEASE_PUBLISH_TOKEN" | tr -d '[:space:]')
+          echo "release token length: ${#RELEASE_PUBLISH_TOKEN}"
           APK=$(ls out/*.apk | head -1)
           Q=$(python3 -c 'import os,urllib.parse as u; print(u.urlencode({"versionName":os.environ["V_NAME"],"versionCode":os.environ["V_CODE"],"notes":os.environ.get("NOTES",""),"mandatory":os.environ.get("MANDATORY","false") or "false"}))')
-          curl --fail-with-body -sS -X PUT --max-time 600 \
+          CODE=$(curl -sS -o resp.txt -w '%{http_code}' -X PUT --max-time 600 \
             -H "x-release-token: $RELEASE_PUBLISH_TOKEN" -H "Content-Type: application/octet-stream" \
-            --data-binary @"$APK" "https://zana.ajumalink.com/api/v1/downloads/$APP_NAME/publish?$Q"
+            --data-binary @"$APK" "https://zana.ajumalink.com/api/v1/downloads/$APP_NAME/publish?$Q")
+          echo "publish HTTP $CODE"; head -c 400 resp.txt; echo
+          [ "$CODE" = "200" ] || [ "$CODE" = "201" ]
 
       - name: Remove signing key
         if: always()
