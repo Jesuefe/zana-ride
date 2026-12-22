@@ -1,0 +1,7 @@
+{
+  "appId": "rw.zanaride.shield",
+  "appName": "Zana Shield",
+  "webDir": "www",
+  "server": { "androidScheme": "https", "cleartext": false },
+  "android": { "allowMixedContent": false, "captureInput": true, "webContentsDebuggingEnabled": false }
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#070d1a">
+<title>Zana Shield</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Locked -->
+  <section id="lock" class="screen hidden">
+    <div class="brand big"><div class="logo">🛡</div><h1>Zana Shield</h1><p class="by">powered by PROFIT T CYBERSECURITY</p></div>
+    <button id="unlockBtn" class="btn">Unlock</button>
+  </section>
+
+  <!-- Pairing -->
+  <section id="pair" class="screen hidden">
+    <div class="brand big"><div class="logo">🛡</div><h1>Zana Shield</h1><p class="by">powered by PROFIT T CYBERSECURITY</p></div>
+    <p class="lead">View-only security monitor for the Zana team. Enter the one-time code you were given.</p>
+    <input id="code" class="code" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="14">
+    <button id="pairBtn" class="btn">Connect</button>
+    <p id="pairErr" class="err"></p>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="main" class="screen hidden">
+    <header>
+      <div class="brand"><span class="logo sm">🛡</span><div><b>Zana Shield</b><small>powered by PROFIT T CYBERSECURITY</small></div></div>
+      <div id="live" class="live off"><i></i><span>connecting</span></div>
+    </header>
+
+    <div id="hero" class="hero green">
+      <div class="ring"><span id="heroIcon">✓</span></div>
+      <h2 id="heroTitle">All clear</h2>
+      <p id="heroSub">Checking…</p>
+    </div>
+
+    <div class="stats">
+      <div><b id="sHigh">–</b><small>Urgent (24h)</small></div>
+      <div><b id="sWarn">–</b><small>Warnings (24h)</small></div>
+      <div><b id="sBlocked">–</b><small>Blocked now</small></div>
+    </div>
+
+    <h3>Systems watched</h3>
+    <div id="sources" class="cards"></div>
+
+    <h3>Live activity</h3>
+    <div class="filters">
+      <button data-f="all" class="on">All</button><button data-f="HIGH">Urgent</button><button data-f="WARN">Warnings</button>
+    </div>
+    <div id="feed" class="feed"><p class="empty">Waiting for activity…</p></div>
+
+    <h3>What is protecting Zana</h3>
+    <ul id="prot" class="prot"></ul>
+
+    <footer>
+      <button id="lockToggle" class="link"></button>
+      <button id="unpair" class="link danger">Disconnect this phone</button>
+    </footer>
+  </section>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
