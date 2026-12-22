@@ -209,6 +209,25 @@ export class PushService {
     return { sent };
   }
 
+  /** Data push straight to one raw FCM token (for apps with no Zana user, like Zana Shield). */
+  async sendDataToToken(token: string, data: Record<string, string>, opts: { ttlSeconds?: number; high?: boolean } = {}): Promise<'ok' | 'invalid' | 'failed'> {
+    if (!this.isConfigured) return 'failed';
+    try {
+      const auth = await this.authenticate();
+      const project = this.config.get<string>('FCM_PROJECT_ID');
+      const res = await fetch(`https://fcm.googleapis.com/v1/projects/${project}/messages:send`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { token, data, android: { priority: opts.high ? 'HIGH' : 'NORMAL', ttl: `${opts.ttlSeconds ?? 120}s` } } }),
+      });
+      if (res.ok) return 'ok';
+      return res.status === 404 || res.status === 400 ? 'invalid' : 'failed';
+    } catch (e: any) {
+      this.logger.error(`Token push failed: ${e?.message}`);
+      return 'failed';
+    }
+  }
+
   /** Fan out to several people, e.g. every agent staffing a market. */
   async sendToUsers(
     userIds: string[],
