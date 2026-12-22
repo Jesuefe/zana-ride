@@ -1,6 +1,7 @@
 import { StripSecretsInterceptor } from './common/strip-secrets.interceptor';
 import { NestFactory } from '@nestjs/core';
 import { SecurityService } from './security/security.service';
+import { fieldShield } from './security/field-shield.middleware';
 import { clientIp } from './security/security.rules';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { ValidationPipe } from '@nestjs/common';
@@ -28,6 +29,8 @@ async function bootstrap() {
     if (security.isBlocked(ip)) { res.status(403).json({ statusCode: 403, message: 'Access denied' }); return; }
     next();
   });
+  // Field defence: scan every field for injected scripts, SQL, phishing links and disguised files.
+  app.use(fieldShield(security));
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // Set CORS_ORIGINS="https://a.com,https://b.com" in production to restrict browser origins.

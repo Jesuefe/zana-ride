@@ -3,9 +3,12 @@ import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
 import { THRESHOLDS, Window, autoBlockReason, blockDuration, isProtectedIp } from './security.rules';
+import type { FieldFinding } from './field-shield.rules';
 
 // Static handle so guards/filters outside Nest DI can report without constructor plumbing.
 export const SecurityBus: { instance?: SecurityService } = {};
+// Zana Shield listens here so every security event reaches the view-only app in real time.
+export const ShieldFeed: { onEvent?: (e: { id: string; type: string; severity: string; ip: string | null; path: string | null; detail: string | null; createdAt: Date }) => void } = {};
 
 @Injectable()
 export class SecurityService implements OnModuleInit {
@@ -14,6 +17,8 @@ export class SecurityService implements OnModuleInit {
   private fails = new Window();
   private limited = new Window();
   private lastAlert = new Map<string, number>();
+  private fieldHits = new Window();
+  private fieldSeen = new Window();
 
   constructor(private prisma: PrismaService, private push: PushService) {}
 
@@ -47,7 +52,8 @@ export class SecurityService implements OnModuleInit {
 
   async record(type: string, severity: 'INFO' | 'WARN' | 'HIGH', ip: string | undefined, path?: string, detail?: string, userId?: string) {
     try {
-      await this.prisma.securityEvent.create({ data: { type, severity, ip: ip || null, path: path?.slice(0, 200) || null, detail: detail?.slice(0, 300) || null, userId: userId || null } });
+      const ev = await this.prisma.securityEvent.create({ data: { type, severity, ip: ip || null, path: path?.slice(0, 200) || null, detail: detail?.slice(0, 300) || null, userId: userId || null } });
+      try { ShieldFeed.onEvent?.(ev as any); } catch { /* the live feed must never affect logging */ }
     } catch { /* never let logging break a request */ }
   }
 
@@ -56,6 +62,25 @@ export class SecurityService implements OnModuleInit {
     const n = this.fails.hit(ip);
     if (n === 1 || n % 5 === 0) await this.record('AUTH_FAIL', 'WARN', ip, path, detail);
     await this.maybeBlock(ip);
+  }
+
+  /** Something dangerous was typed or uploaded into a field. Logged once a minute per address and rule. */
+  async fieldAttack(ip: string, path: string, findings: FieldFinding[], blocked: boolean) {
+    const top = findings.find((f) => f.severity === 'HIGH') || findings[0];
+    if (this.fieldSeen.hit(`${ip}|${top.rule}`, Date.now(), 60_000) === 1) {
+      const type = top.kind === 'PHISHING' ? 'FIELD_PHISHING' : top.kind === 'FILE' ? 'FIELD_FILE' : 'FIELD_ATTACK';
+      const rules = Array.from(new Set(findings.map((f) => f.rule))).slice(0, 4).join(', ');
+      await this.record(type, top.severity === 'HIGH' ? 'HIGH' : 'WARN', ip, path, `${blocked ? 'Refused' : 'Seen'}: ${rules} (field ${top.field})`);
+    }
+    if (top.severity === 'HIGH' && !isProtectedIp(ip)) {
+      const n = this.fieldHits.hit(ip);
+      if (n >= 5 && !this.isBlocked(ip)) {
+        await this.block(ip, `${n} attack payloads in 10 minutes`, 'AUTO', undefined, THRESHOLDS.blockMs);
+        this.fieldHits.clear(ip);
+        await this.record('AUTO_BLOCK', 'HIGH', ip, undefined, `${n} attack payloads in 10 minutes. Blocked for 1 h`);
+        await this.alert('AUTO_BLOCK', `Zana security: blocked ${ip}`, 'Repeated attack payloads in form fields');
+      }
+    }
   }
 
   async rateLimited(ip: string, path: string) {

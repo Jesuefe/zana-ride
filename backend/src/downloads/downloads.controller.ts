@@ -6,9 +6,11 @@ import { resolve, join } from 'path';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-const APPS = ['driver', 'merchant', 'customer', 'admin'] as const;
+const APPS = ['driver', 'merchant', 'customer', 'admin', 'shield'] as const;
+// The security monitor is for the Zana team only: it can be published and updated, but is never listed in the public store.
+const UNLISTED = new Set<string>(['shield']);
 const APP_LABEL: Record<string, string> = {
-  driver: 'Zana Driver', merchant: 'Zana Merchant', customer: 'Zana', admin: 'Zana Admin',
+  driver: 'Zana Driver', merchant: 'Zana Merchant', customer: 'Zana', admin: 'Zana Admin', shield: 'Zana Shield',
 };
 const MAX_APK_BYTES = 150 * 1024 * 1024;
 
@@ -73,6 +75,7 @@ export class DownloadsController {
   async apps() {
     const out: any[] = [];
     for (const app of APPS) {
+      if (UNLISTED.has(app)) continue;
       const r = await this.latest(app);
       if (r) out.push(this.view(r));
     }

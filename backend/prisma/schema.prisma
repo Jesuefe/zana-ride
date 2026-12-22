@@ -2651,3 +2651,33 @@ model AppRelease {
   @@unique([app, versionCode])
   @@index([app, active])
 }
+
+// ── Zana Shield: view-only security monitor app (additive) ─────────────
+model ShieldPairing {
+  id        String    @id @default(uuid())
+  label     String
+  codeHash  String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model ShieldDevice {
+  id         String    @id @default(uuid())
+  label      String
+  tokenHash  String    @unique
+  fcmToken   String?
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([revokedAt])
+}
+
+model ShieldHeartbeat {
+  source    String   @id
+  ok        Boolean  @default(true)
+  detail    String?
+  metrics   String?
+  updatedAt DateTime @default(now())
+}

@@ -1,0 +1,196 @@
+name: Build Zana Shield APK
+
+# Zana Shield, powered by Profit T Cybersecurity: the view-only security monitor for the Zana team.
+# Needs native/shield-google-services.json (Firebase app rw.zanaride.shield in the Zana Firebase project).
+
+on:
+  workflow_dispatch:
+    inputs:
+      versionName:
+        description: "Shield app version"
+        required: true
+        default: "1.0.0"
+      versionCode:
+        description: "Android version code"
+        required: true
+        default: "26122201"
+      notes:
+        description: "What's new"
+        required: false
+        default: ""
+      mandatory:
+        description: "Force older builds to update (true/false)"
+        required: false
+        default: "false"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Check Firebase config is present
+        run: |
+          set -euo pipefail
+          test -s native/shield-google-services.json || { echo "::error::native/shield-google-services.json is missing. Add the Firebase config for rw.zanaride.shield."; exit 1; }
+          grep -q '"rw.zanaride.shield"' native/shield-google-services.json || { echo "::error::google-services.json is not for rw.zanaride.shield"; exit 1; }
+
+      - name: Create Shield native shell
+        run: |
+          set -euo pipefail
+          rm -rf native/shield/android
+          cp -R native/customer/android native/shield/android
+          A=native/shield/android/app
+          rm -rf "$A/src/main/assets" "$A/src/main/java/rw/zanaride/app" "$A/build"
+          mkdir -p "$A/src/main/java/rw/zanaride/shield"
+          cp native/shield/overlay/*.java "$A/src/main/java/rw/zanaride/shield/"
+          sed -i 's/rw\.zanaride\.app/rw.zanaride.shield/g' "$A/build.gradle"
+          STR="$A/src/main/res/values/strings.xml"
+          sed -i 's/rw\.zanaride\.app/rw.zanaride.shield/g' "$STR"
+          sed -i -E 's#(<string name="(app_name|title_activity_main)">)[^<]*#\1Zana Shield#' "$STR"
+          grep -q 'Zana Shield' "$STR"
+          # Biometric prompt for the optional fingerprint lock.
+          sed -i "s#implementation 'com.google.firebase:firebase-messaging:24.0.0'#implementation 'com.google.firebase:firebase-messaging:24.0.0'\n    implementation 'androidx.biometric:biometric:1.1.0'#" "$A/build.gradle"
+          grep -q 'androidx.biometric' "$A/build.gradle"
+          cat >> "$A/proguard-rules.pro" <<'PRO'
+          -keepclassmembers class rw.zanaride.shield.MainActivity$Native { @android.webkit.JavascriptInterface <methods>; }
+          -keep class rw.zanaride.shield.** { *; }
+          PRO
+          cat > "$A/src/main/AndroidManifest.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="false"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:supportsRtl="true"
+                  android:theme="@style/AppTheme">
+                  <activity
+                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+                      android:name=".MainActivity"
+                      android:label="@string/title_activity_main"
+                      android:theme="@style/AppTheme.NoActionBarLaunch"
+                      android:launchMode="singleTask"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service android:name=".ShieldMessagingService" android:exported="false">
+                      <intent-filter android:priority="100">
+                          <action android:name="com.google.firebase.MESSAGING_EVENT" />
+                      </intent-filter>
+                  </service>
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"></meta-data>
+                  </provider>
+              </application>
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+              <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+          </manifest>
+          XML
+          # Dedent the heredoc bodies (they are indented to sit inside this YAML block).
+          sed -i 's/^          //' "$A/src/main/AndroidManifest.xml"
+          python3 - "$A/proguard-rules.pro" <<'PY'
+          import sys
+          p=sys.argv[1]; s=open(p).read().replace("          -keep","-keep"); open(p,"w").write(s)
+          PY
+          cp native/shield-google-services.json "$A/google-services.json"
+
+      - name: Install dependencies
+        working-directory: native/shield
+        run: npm install
+
+      - name: Sync Android
+        working-directory: native/shield
+        run: npx cap sync android
+
+      - name: Apply Zana Shield icon and splash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          RES="native/shield/android/app/src/main/res"
+          rm -rf "$RES"/mipmap-anydpi "$RES"/mipmap-anydpi-v26
+          find "$RES" -type f \( -name 'ic_launcher_foreground.*' -o -name 'ic_launcher_background.*' \) -delete
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            n=${d%%:*}; s=${d##*:}
+            mkdir -p "$RES/mipmap-$n"
+            convert native/shield/icon.png -resize ${s}x${s}! "$RES/mipmap-$n/ic_launcher.png"
+            cp "$RES/mipmap-$n/ic_launcher.png" "$RES/mipmap-$n/ic_launcher_round.png"
+          done
+          find "$RES" -type f -name 'splash.png' -exec cp native/shield/splash.png {} \;
+
+      - name: Build signed APK
+        working-directory: native/shield/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$KEYSTORE" | base64 --decode > app/zana.jks
+          chmod +x gradlew
+          ./gradlew clean assembleRelease --no-daemon \
+            -PZANA_VERSION_CODE='${{ inputs.versionCode || '26122201' }}' \
+            -PZANA_VERSION_NAME='${{ inputs.versionName || '1.0.0' }}' \
+            -PZANA_KEYSTORE_FILE=zana.jks \
+            -PZANA_KEYSTORE_PASSWORD="$STORE_PASSWORD" \
+            -PZANA_KEY_ALIAS="$KEY_ALIAS" \
+            -PZANA_KEY_PASSWORD="$KEY_PASSWORD"
+
+      - name: Collect APK
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp native/shield/android/app/build/outputs/apk/release/app-release.apk "out/zana-shield-${{ inputs.versionName || '1.0.0' }}.apk"
+
+      - name: Publish to the Zana app store (unlisted)
+        env:
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+          APP_NAME: shield
+          V_NAME: ${{ inputs.versionName || '1.0.0' }}
+          V_CODE: ${{ inputs.versionCode || '26122201' }}
+          NOTES: ${{ inputs.notes }}
+          MANDATORY: ${{ inputs.mandatory }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_PUBLISH_TOKEN:-}" ]; then echo "RELEASE_PUBLISH_TOKEN is not set; skipping publish"; exit 0; fi
+          APK=$(ls out/*.apk | head -1)
+          Q=$(python3 -c 'import os,urllib.parse as u; print(u.urlencode({"versionName":os.environ["V_NAME"],"versionCode":os.environ["V_CODE"],"notes":os.environ.get("NOTES",""),"mandatory":os.environ.get("MANDATORY","false") or "false"}))')
+          curl --fail-with-body -sS -X PUT --max-time 600 \
+            -H "x-release-token: $RELEASE_PUBLISH_TOKEN" -H "Content-Type: application/octet-stream" \
+            --data-binary @"$APK" "https://zana.ajumalink.com/api/v1/downloads/$APP_NAME/publish?$Q"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f native/shield/android/app/zana.jks
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zana-shield-apk
+          path: out/*.apk
+          retention-days: 30
