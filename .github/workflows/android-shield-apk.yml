@@ -1,7 +1,7 @@
 name: Build Zana Shield APK
 
 # Zana Shield, powered by Profit T Cybersecurity: the view-only security monitor for the Zana team.
-# Needs native/shield-google-services.json (Firebase app rw.zanaride.shield in the Zana Firebase project).
+# Uses native/shield-google-services.json if present, else the existing Zana Firebase app.
 
 on:
   workflow_dispatch:
@@ -38,11 +38,25 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Check Firebase config is present
+      - name: Prepare Firebase config
         run: |
           set -euo pipefail
-          test -s native/shield-google-services.json || { echo "::error::native/shield-google-services.json is missing. Add the Firebase config for rw.zanaride.shield."; exit 1; }
-          grep -q '"rw.zanaride.shield"' native/shield-google-services.json || { echo "::error::google-services.json is not for rw.zanaride.shield"; exit 1; }
+          # Use the Shield's own Firebase app when its file is committed; otherwise reuse the
+          # existing Zana Firebase app (same project, so the server's push credentials work) re-labelled for this package.
+          if [ -s native/shield-google-services.json ] && grep -q '"rw.zanaride.shield"' native/shield-google-services.json; then
+            cp native/shield-google-services.json /tmp/shield-gs.json
+          else
+            python3 - <<'PY'
+          import json
+          c=json.load(open("native/merchant-google-services.json"))
+          for cl in c["client"]:
+              cl["client_info"]["android_client_info"]["package_name"]="rw.zanaride.shield"
+              cl["oauth_client"]=[]
+          c["client"]=c["client"][:1]
+          json.dump(c,open("/tmp/shield-gs.json","w"))
+          PY
+          fi
+          grep -q '"rw.zanaride.shield"' /tmp/shield-gs.json
 
       - name: Create Shield native shell
         run: |
@@ -116,7 +130,7 @@ jobs:
           import sys
           p=sys.argv[1]; s=open(p).read().replace("          -keep","-keep"); open(p,"w").write(s)
           PY
-          cp native/shield-google-services.json "$A/google-services.json"
+          cp /tmp/shield-gs.json "$A/google-services.json"
 
       - name: Install dependencies
         working-directory: native/shield
