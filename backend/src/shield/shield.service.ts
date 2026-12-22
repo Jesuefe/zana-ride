@@ -4,6 +4,7 @@ import { Interval } from '@nestjs/schedule';
 import { createHash, randomBytes } from 'crypto';
 import { EventEmitter } from 'events';
 import { PrismaService } from '../prisma/prisma.service';
+import { EmailService } from '../email/email.service';
 import { PushService } from '../push/push.service';
 import { SecurityService, ShieldFeed } from '../security/security.service';
 import { overallLevel, sha256, shouldPush } from './shield.rules';
@@ -16,8 +17,10 @@ export class ShieldService implements OnModuleInit {
   private log = new Logger('Shield');
   readonly bus = new EventEmitter();
   private lastPush = new Map<string, number>();
+  private lastMail = new Map<string, number>();
+  private mailTimes: number[] = [];
 
-  constructor(private prisma: PrismaService, private push: PushService, private security: SecurityService, private config: ConfigService) {
+  constructor(private prisma: PrismaService, private push: PushService, private email: EmailService, private security: SecurityService, private config: ConfigService) {
     this.bus.setMaxListeners(200);
   }
 
@@ -105,7 +108,28 @@ export class ShieldService implements OnModuleInit {
   // ── real time: every event goes to open apps, and urgent ones wake phones ──
   publish(e: LiveEvent) {
     this.bus.emit('event', e);
-    if (shouldPush(e.severity, e.type)) void this.pushAlert(e);
+    if (shouldPush(e.severity, e.type)) { void this.pushAlert(e); void this.emailAlert(e); }
+  }
+
+  /** Urgent events are also emailed to the people in SHIELD_ALERT_EMAILS (comma separated). At most one per event type per 5 minutes and 20 an hour. */
+  private async emailAlert(e: LiveEvent) {
+    try {
+      const to = (this.config.get<string>('SHIELD_ALERT_EMAILS') || '').split(',').map((x) => x.trim()).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+      if (!to.length) return;
+      const now = Date.now();
+      if (now - (this.lastMail.get(e.type) || 0) < 5 * 60_000) return;
+      this.mailTimes = this.mailTimes.filter((t) => now - t < 3600_000);
+      if (this.mailTimes.length >= 20) return;
+      this.lastMail.set(e.type, now); this.mailTimes.push(now);
+      const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+      const title = titleFor(e);
+      const html = `<div style="font-family:system-ui,sans-serif;max-width:520px"><h2 style="color:#b91c1c;margin:0 0 8px">${esc(title)}</h2>`
+        + `<p style="margin:4px 0"><b>What:</b> ${esc((e.detail || e.type).slice(0, 300))}</p>`
+        + (e.ip ? `<p style="margin:4px 0"><b>From:</b> ${esc(e.ip)}</p>` : '') + (e.path ? `<p style="margin:4px 0"><b>Where:</b> ${esc(e.path)}</p>` : '')
+        + `<p style="margin:4px 0"><b>When:</b> ${esc(new Date(e.createdAt).toISOString())}</p>`
+        + `<p style="color:#6b7280;font-size:12px;margin-top:16px">Zana Shield, powered by PROFIT T CYBERSECURITY. Open the Zana Shield app for the live view.</p></div>`;
+      for (const addr of to) await this.email.send(addr, title, html);
+    } catch (err: any) { this.log.warn(`email: ${err?.message}`); }
   }
 
   private async pushAlert(e: LiveEvent) {
