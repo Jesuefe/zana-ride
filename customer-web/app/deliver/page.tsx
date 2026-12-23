@@ -30,6 +30,7 @@ import {
   Banknote,
   ShieldCheck,
 } from 'lucide-react';
+import VehicleIcon from '../../components/VehicleIcon';
 import { LOCATION_ERROR_MESSAGE } from '../../lib/location';
 import { useLivePickup } from '../../lib/useLivePickup';
 import { useLang } from '../../lib/LangContext';
@@ -587,9 +588,9 @@ export default function DeliverPage() {
               <h3 className="mb-3 text-sm font-extrabold text-gray-900">{t('Choose a vehicle')}</h3>
               <div className="space-y-2">
                 {([
-                  { id: 'BICYCLE', icon: '🚲', label: 'Bicycle', hint: 'Cheapest · short trips, small items' },
-                  { id: 'MOTO', icon: '🏍️', label: 'Motorbike', hint: 'Fast, for small parcels' },
-                  { id: 'CAR', icon: '🚗', label: 'Car', hint: 'Bigger or fragile items' },
+                  { id: 'BICYCLE', icon: 'BICYCLE', label: 'Bicycle', hint: 'Cheapest · short trips, small items' },
+                  { id: 'MOTO', icon: 'MOTO', label: 'Motorbike', hint: 'Fast, for small parcels' },
+                  { id: 'CAR', icon: 'CAR', label: 'Car', hint: 'Bigger or fragile items' },
                 ] as const).map((v) => {
                   const q = vehicleQuotes[v.id];
                   const err = q && 'error' in q ? q.error : null;
@@ -600,7 +601,7 @@ export default function DeliverPage() {
                       className={"flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors " + (err
                         ? "cursor-not-allowed border-zana-border bg-gray-50 opacity-60"
                         : selected ? "border-zana-primary bg-zana-primary-light" : "border-zana-border bg-[var(--zana-surface)]")}>
-                      <span className="text-2xl leading-none">{v.icon}</span>
+                      <span className={"grid h-12 w-12 shrink-0 place-items-center rounded-xl " + (selected ? "bg-white/70 text-zana-primary" : "bg-gray-50 text-gray-600")}><VehicleIcon kind={v.icon} size={30} /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-extrabold text-gray-900">{t(v.label)}</span>
                         <span className="block text-[11px] font-semibold text-gray-500">{err ?? (ok ? '~' + Math.max(1, Math.round(ok.durationMinutes)) + ' min · ' + t(v.hint) : t(v.hint))}</span>
