@@ -1,4 +1,5 @@
-import { bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
+import { bicycleFareForDistance, bicycleLimits, bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
+import { BICYCLE_WEIGHTS, courierMayTake } from './bicycle.rules';
 import { debitWalletForPurchase } from '../wallet/service-charge.util';
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { assertCashAllowed } from '../finance/finance-control.service';
@@ -27,10 +28,10 @@ import { PromoCodesService } from '../promotions/promo-codes.service';
 // same route.
 // Vehicle the customer asks for. MOTO is the standard bike price; a car costs more per trip.
 // Mini and big trucks are coming soon and are not accepted yet.
-export type DeliveryVehicle = 'MOTO' | 'CAR';
+export type DeliveryVehicle = 'MOTO' | 'CAR' | 'BICYCLE';
 const normalizeVehicle = (v?: string): DeliveryVehicle => {
   const x = String(v ?? 'MOTO').toUpperCase();
-  if (x === 'MOTO' || x === 'CAR') return x;
+  if (x === 'MOTO' || x === 'CAR' || x === 'BICYCLE') return x;
   throw new BadRequestException('VEHICLE_NOT_AVAILABLE_YET');
 };
 
@@ -93,12 +94,19 @@ export class DeliveriesService {
   quote(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, weight: PackageWeight, vehicle?: string) {
     const vehicleType = normalizeVehicle(vehicle);
     const distanceKm = Math.max(0.8, haversineKm(pickupLat, pickupLng, dropoffLat, dropoffLng));
-    const durationMin = estimateDurationMinutes(distanceKm);
+    const durationMin = vehicleType === 'BICYCLE' ? Math.round(estimateDurationMinutes(distanceKm) * 1.6) : estimateDurationMinutes(distanceKm);
     // Same price as a ride over this distance (Moto = bike rate, Car = Basic Car rate card);
     // heavier packages add a multiplier.
+    if (vehicleType === 'BICYCLE') {
+      const lim = bicycleLimits();
+      if (distanceKm > lim.maxKm) throw new BadRequestException(`BICYCLE_TOO_FAR:${lim.maxKm}`);
+      if (!BICYCLE_WEIGHTS.includes(weight)) throw new BadRequestException('BICYCLE_TOO_HEAVY');
+    }
     const base = vehicleType === 'CAR'
       ? this.fares.estimateFare('ECONOMY', distanceKm, durationMin)
-      : bikeFareForDistance(distanceKm);
+      : vehicleType === 'BICYCLE'
+        ? bicycleFareForDistance(distanceKm)
+        : bikeFareForDistance(distanceKm);
     const raw = base * WEIGHT_MULTIPLIER[weight];
     return {
       vehicleType,
@@ -687,7 +695,7 @@ export class DeliveriesService {
           OR: [{ paymentMethod: 'CASH' } as any, { paid: true } as any],
           createdAt: { gte: new Date(now - 10 * 60_000) },
         } as any,
-        select: { id: true, itemDescription: true, pickupAddress: true, pickupLat: true, pickupLng: true, fee: true, vehicleType: true } as any,
+        select: { id: true, itemDescription: true, pickupAddress: true, pickupLat: true, pickupLng: true, fee: true, vehicleType: true, orderId: true, merchantId: true, distanceKm: true, weight: true } as any,
         take: 20,
       });
       const fresh = (open as any[]).filter(d => !DeliveriesService.pushed.has(d.id));
@@ -697,13 +705,14 @@ export class DeliveriesService {
           onlineStatus: 'ONLINE', approvalStatus: 'APPROVED',
           lastLocationAt: { gte: new Date(now - 3 * 60_000) },
         } as any,
-        select: { userId: true, serviceType: true, lastLat: true, lastLng: true },
+        select: { userId: true, serviceType: true, isBicycle: true, lastLat: true, lastLng: true } as any,
       });
+      const maxKm = bicycleLimits().maxKm;
       for (const d of fresh) {
         DeliveriesService.pushed.set(d.id, now);
         for (const dr of drivers) {
           if (dr.lastLat == null || dr.lastLng == null) continue;
-          if ((dr.serviceType === 'BIKE' ? 'MOTO' : 'CAR') !== d.vehicleType) continue;
+          if (!courierMayTake(dr as any, d, maxKm)) continue;
           if (haversineKm(dr.lastLat, dr.lastLng, d.pickupLat, d.pickupLng) > 10) continue;
           this.push.sendCallToUser(dr.userId, {
             type: 'new_request',
@@ -755,15 +764,18 @@ export class DeliveriesService {
   async findPendingForDriver(lat: number, lng: number, radiusKm = 10, driverId?: string) {
     // A bike rider sees motorbike jobs; a car driver sees car jobs.
     const riderRow = driverId
-      ? await this.prisma.driver.findUnique({ where: { id: driverId }, select: { serviceType: true, userId: true } })
+      ? await this.prisma.driver.findUnique({ where: { id: driverId }, select: { serviceType: true, userId: true, isBicycle: true } as any })
       : null;
-    const riderType = riderRow?.serviceType;
-    const vehicleFilter = riderType ? { vehicleType: riderType === 'BIKE' ? 'MOTO' : 'CAR' } : {};
+    const riderType = (riderRow as any)?.serviceType;
+    const maxKm = bicycleLimits().maxKm;
+    const vehicleFilter: any = !riderType ? {}
+      : (riderRow as any).isBicycle ? { OR: [{ vehicleType: 'BICYCLE' }, { vehicleType: 'MOTO', OR: [{ orderId: { not: null } }, { merchantId: { not: null } }] }] }
+      : { vehicleType: riderType === 'BIKE' ? 'MOTO' : 'CAR' };
     const deliveries = await this.prisma.delivery.findMany({
       where: {
         status: 'REQUESTED',
         driverId: null,
-        ...(vehicleFilter as any),
+        ...(vehicleFilter.OR ? { AND: [{ OR: vehicleFilter.OR }] } : vehicleFilter),
         // A driver shouldn't see something they'd immediately be
         // rejected for accepting — a digital payment that hasn't
         // actually been confirmed yet shouldn't appear as available,
@@ -807,6 +819,7 @@ export class DeliveriesService {
 
     return deliveries
       .filter(d => !declined.has(d.id))
+      .filter(d => !riderRow || courierMayTake(riderRow as any, d as any, maxKm))
       .map(d => {
         const waitingMs = now - new Date(d.createdAt).getTime();
         const overdue = waitingMs > DeliveriesService.ACCEPT_TARGET_MS;
@@ -907,10 +920,9 @@ export class DeliveriesService {
     // display already hides delivery offers from an offline driver, but
     // nothing here ever actually verified it.
     const acceptingDriver = await this.prisma.driver.findUnique({
-      where: { id: driverId }, select: { onlineStatus: true, serviceType: true },
+      where: { id: driverId }, select: { onlineStatus: true, serviceType: true, isBicycle: true } as any,
     });
-    const wantsCar = ((delivery as any).vehicleType ?? 'MOTO') === 'CAR';
-    if (acceptingDriver && wantsCar !== (acceptingDriver.serviceType !== 'BIKE')) {
+    if (acceptingDriver && !courierMayTake(acceptingDriver as any, delivery as any, bicycleLimits().maxKm)) {
       throw new BadRequestException('WRONG_VEHICLE_FOR_THIS_DELIVERY');
     }
     if (acceptingDriver?.onlineStatus !== 'ONLINE') {

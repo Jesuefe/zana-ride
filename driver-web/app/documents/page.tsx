@@ -17,7 +17,7 @@ type Doc = {
   reviewStatus?: string;
   expiresAt?: string | null;
 };
-type Vehicle = { id: string; vehicleType: 'MOTORCYCLE' | 'CAR'; make?: string | null; model?: string | null; plate: string; documents?: Doc[] };
+type Vehicle = { id: string; vehicleType: 'MOTORCYCLE' | 'CAR' | 'BICYCLE'; make?: string | null; model?: string | null; plate: string; documents?: Doc[] };
 
 const STATUS: Record<string, any> = {
   VERIFIED: { label: 'Verified', cls: 'bg-green-50 text-green-700', icon: Check },
@@ -28,6 +28,7 @@ const STATUS: Record<string, any> = {
 };
 
 const VEHICLE_PHOTOS: Record<string, string[]> = {
+  BICYCLE: ['Vehicle photo - front', 'Vehicle photo - left side'],
   MOTORCYCLE: ['Vehicle registration', 'Insurance certificate', 'Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side'],
   CAR: ['Vehicle registration', 'Insurance certificate', 'Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side', 'Vehicle photo - interior', 'Vehicle photo - dashboard'],
 };
@@ -68,7 +69,7 @@ export default function Documents() {
         const driver = await api.get<any>('/driver/me');
         if (driver?.plate) {
           const created = await api.post<Vehicle>('/driver/vehicles', {
-            vehicleType: driver.serviceType === 'BIKE' ? 'MOTORCYCLE' : 'CAR',
+            vehicleType: driver.isBicycle ? 'BICYCLE' : driver.serviceType === 'BIKE' ? 'MOTORCYCLE' : 'CAR',
             plate: driver.plate,
             make: driver.vehicle || null,
           });
@@ -198,7 +199,7 @@ export default function Documents() {
           const byLabel = new Map<string, Doc>();
           current.filter(d => d.reviewStatus !== 'SUPERSEDED').sort((a: any,b: any) => new Date(b.createdAt || 0).getTime()-new Date(a.createdAt || 0).getTime()).forEach((d: any) => { if (!byLabel.has(d.label)) byLabel.set(d.label,d); });
           return <div key={vehicle.id} className="mb-4 rounded-2xl border border-gray-200 bg-gray-100/70 p-3">
-            <div className="mb-3 flex items-center gap-2">{vehicle.vehicleType === 'MOTORCYCLE' ? <Bike size={17} className="text-zana-primary"/> : <CarFront size={17} className="text-zana-primary"/>}<div><p className="text-sm font-extrabold text-gray-900">{vehicle.vehicleType === 'MOTORCYCLE' ? 'Motorcycle' : 'Car'} · {vehicle.plate}</p><p className="text-[10px] text-gray-500">{vehicle.make || vehicle.model || 'Vehicle record'}</p></div></div>
+            <div className="mb-3 flex items-center gap-2">{vehicle.vehicleType === 'MOTORCYCLE' || vehicle.vehicleType === 'BICYCLE' ? <Bike size={17} className="text-zana-primary"/> : <CarFront size={17} className="text-zana-primary"/>}<div><p className="text-sm font-extrabold text-gray-900">{vehicle.vehicleType === 'BICYCLE' ? 'Bicycle' : vehicle.vehicleType === 'MOTORCYCLE' ? 'Motorcycle' : 'Car'}{vehicle.vehicleType === 'BICYCLE' ? '' : ' · ' + vehicle.plate}</p><p className="text-[10px] text-gray-500">{vehicle.make || vehicle.model || 'Vehicle record'}</p></div></div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{labels.map(label => renderDoc(byLabel.get(label) || { label, fileUrl: null, verified: false, status: 'MISSING' }, vehicle.id))}</div>
           </div>;
         })}

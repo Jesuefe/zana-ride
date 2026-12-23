@@ -34,7 +34,7 @@ export class AssistedOnboardingService {
   private async driverAccount(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, driver: { select: { id: true, approvalStatus: true, vehicles: { orderBy: { createdAt: 'asc' }, take: 1 } } } },
+      select: { id: true, firstName: true, lastName: true, email: true, phone: true, driver: { select: { id: true, approvalStatus: true, isBicycle: true, vehicles: { orderBy: { createdAt: 'asc' }, take: 1 } } } },
     });
     if (!user?.driver) throw new NotFoundException('Driver account not found.');
     return { user, driver: user.driver, vehicle: user.driver.vehicles[0] };
@@ -43,8 +43,8 @@ export class AssistedOnboardingService {
   async driverChecklist(userId: string) {
     const { user, driver, vehicle } = await this.driverAccount(userId);
     const docs = await this.prisma.driverDocument.findMany({ where: { driverId: driver.id, supersededAt: null }, orderBy: { createdAt: 'desc' } });
-    const personal = [DriversService.PROFILE_PHOTO, ...DriversService.REQUIRED_DOCUMENTS];
-    const forVehicle = vehicle ? [...DriversService.REQUIRED_VEHICLE_DOCUMENTS, ...DriversService.vehiclePhotoLabels(vehicle.vehicleType)] : [];
+    const personal = [DriversService.PROFILE_PHOTO, ...DriversService.requiredDocuments((driver as any).isBicycle)];
+    const forVehicle = vehicle ? [...DriversService.requiredVehicleDocuments(vehicle.vehicleType), ...DriversService.vehiclePhotoLabels(vehicle.vehicleType)] : [];
     const items = [...personal, ...forVehicle].map(label => {
       const vehicleId = forVehicle.includes(label) ? vehicle!.id : null;
       const doc = docs.find(d => d.label === label && (d.vehicleId ?? null) === vehicleId);
