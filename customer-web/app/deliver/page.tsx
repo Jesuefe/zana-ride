@@ -99,7 +99,8 @@ export default function DeliverPage() {
 
   const [quote, setQuote] = useState<{ fee: number; distanceKm: number; durationMinutes: number } | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
-  const [bicycleNote, setBicycleNote] = useState('');
+  // A price for every vehicle, so the last step can show them side by side like a ride.
+  const [vehicleQuotes, setVehicleQuotes] = useState<Record<string, { fee: number; durationMinutes: number; distanceKm: number } | { error: string } | undefined>>({});
   const [submitting, setSubmitting] = useState(false);
   const [awaitingMomo, setAwaitingMomo] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'MOBILE_MONEY' | 'CASH'>('WALLET');
@@ -154,15 +155,30 @@ export default function DeliverPage() {
       vehicleType,
     })
       .then((q) => setQuote({ fee: q.fee, distanceKm: q.distanceKm, durationMinutes: q.durationMinutes }))
-      .then(() => setBicycleNote(''))
-      .catch((e: any) => {
-        setQuote(null);
-        const m = String(e?.message ?? '');
-        if (vehicleType === 'BICYCLE' && m.includes('BICYCLE_TOO_FAR')) setBicycleNote(t('Bicycle deliveries cover up to {km} km. Please choose a motorbike for this trip.').replace('{km}', m.split(':')[1] ?? '4'));
-        else if (vehicleType === 'BICYCLE' && m.includes('BICYCLE_TOO_HEAVY')) setBicycleNote(t('Bicycles carry small items only (up to 5 kg). Please choose a motorbike.'));
-      })
+      .catch(() => setQuote(null))
       .finally(() => setQuoteLoading(false));
   }, [dropoff, weight, vehicleType, pickup?.lat, pickup?.lng]);
+
+  useEffect(() => {
+    if (!dropoff || !pickup || step < 4) return;
+    let live = true;
+    (['BICYCLE', 'MOTO', 'CAR'] as const).forEach((v) => {
+      quoteDelivery({ pickupLat: pickup.lat, pickupLng: pickup.lng, dropoffLat: dropoff.lat, dropoffLng: dropoff.lng, weight, vehicleType: v })
+        .then((q) => live && setVehicleQuotes((old) => ({ ...old, [v]: { fee: q.fee, durationMinutes: q.durationMinutes, distanceKm: q.distanceKm } })))
+        .catch((e: any) => {
+          const m = String(e?.message ?? '');
+          const reason = m.includes('BICYCLE_TOO_FAR') ? t('Up to {km} km only').replace('{km}', m.split(':')[1] ?? '4') : m.includes('BICYCLE_TOO_HEAVY') ? t('Small items only (up to 5 kg)') : t('Unavailable');
+          if (live) setVehicleQuotes((old) => ({ ...old, [v]: { error: reason } }));
+        });
+    });
+    return () => { live = false; setVehicleQuotes({}); };
+  }, [dropoff, weight, pickup?.lat, pickup?.lng, step >= 4]);
+
+  // If the chosen vehicle turns out unavailable for this trip, fall back to a motorbike.
+  useEffect(() => {
+    const q = vehicleQuotes[vehicleType];
+    if (q && 'error' in q && vehicleType !== 'MOTO') setVehicleType('MOTO');
+  }, [vehicleQuotes, vehicleType]);
 
   const handleImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -322,12 +338,12 @@ export default function DeliverPage() {
         ? receiverPhone.replace(/\D/g, '').length >= 9
         : canSubmit;
 
-  const stepTitles = [t('Your item'), t('Route'), t('Recipient'), t('Payment')];
+  const stepTitles = [t('Your item'), t('Route'), t('Recipient'), t('Vehicle & payment')];
   const stepDescriptions = [
     t('Tell us what needs to get there.'),
     t('Choose where the package starts and where it is going.'),
     t('Who should receive the package?'),
-    t('Review the delivery and choose how to pay.'),
+    t('Choose a vehicle, review the delivery and choose how to pay.'),
   ];
 
   const continueStep = () => {
@@ -396,37 +412,11 @@ export default function DeliverPage() {
             </div>
 
             <div className="rounded-2xl border border-zana-border bg-[var(--zana-surface)] p-4">
-              <label className="mb-2 block text-sm font-bold text-gray-900">{t('Delivery vehicle')}</label>
-              <div className="grid grid-cols-2 gap-2">
-                {([
-                  { id: 'BICYCLE', label: 'Bicycle', hint: 'Cheapest, short trips, small items', soon: false },
-                  { id: 'MOTO', label: 'Motorbike', hint: 'Fast, for small parcels', soon: false },
-                  { id: 'CAR', label: 'Car', hint: 'Bigger or fragile items', soon: false },
-                  { id: 'MINI_TRUCK', label: 'Mini truck', hint: 'Coming soon', soon: true },
-                  { id: 'BIG_TRUCK', label: 'Big truck', hint: 'Coming soon', soon: true },
-                ] as const).map((v) => (
-                  <button key={v.id} type="button" disabled={v.soon}
-                    onClick={() => { if (v.soon) return; setVehicleType(v.id as 'MOTO' | 'CAR' | 'BICYCLE'); if (v.id === 'BICYCLE' && (weight === 'KG_5_TO_10' || weight === 'KG_10_TO_20' || weight === 'OVER_20KG')) setWeight('UNDER_1KG'); }}
-                    aria-pressed={!v.soon && vehicleType === v.id}
-                    className={"rounded-xl border px-3 py-3 text-left transition-colors " + (v.soon
-                      ? "cursor-not-allowed border-zana-border bg-gray-50 text-gray-400"
-                      : vehicleType === v.id
-                        ? "border-zana-primary bg-zana-primary-light text-zana-primary"
-                        : "border-zana-border bg-[var(--zana-surface)] text-gray-700")}>
-                    <span className="block text-xs font-extrabold">{t(v.label)}</span>
-                    <span className="mt-0.5 block text-[10px] font-semibold">{v.soon ? t('Coming soon') : t(v.hint)}</span>
-                  </button>
-                ))}
-              </div>
-              {bicycleNote && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{bicycleNote}</p>}
-            </div>
-
-            <div className="rounded-2xl border border-zana-border bg-[var(--zana-surface)] p-4">
               <label className="mb-2 block text-sm font-bold text-gray-900">{t('Approximate weight')}</label>
               <div className="grid grid-cols-3 gap-2">
                 {WEIGHT_OPTIONS.map((w) => (
-                  <button key={w.value} type="button" disabled={vehicleType === 'BICYCLE' && !['UNDER_1KG', 'KG_1_TO_5'].includes(w.value)} onClick={() => setWeight(w.value)} aria-pressed={weight === w.value}
-                    className={"rounded-xl border px-2 py-3 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 " + (weight === w.value
+                  <button key={w.value} type="button" onClick={() => setWeight(w.value)} aria-pressed={weight === w.value}
+                    className={"rounded-xl border px-2 py-3 text-[11px] font-bold transition-colors " + (weight === w.value
                       ? "border-zana-primary bg-zana-primary-light text-zana-primary"
                       : "border-zana-border bg-[var(--zana-surface)] text-gray-600")}>
                     {t(w.label)}
@@ -590,6 +580,35 @@ export default function DeliverPage() {
                 </div>
                 <div className="h-px bg-zana-border" />
                 <div><p className="text-[10px] font-bold uppercase text-gray-400">{t('Recipient')}</p><p className="mt-1 text-sm font-bold text-gray-900">{receiverName.trim() || t('Recipient')}</p><p className="text-xs text-gray-500">+250 {receiverPhone}</p></div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-zana-border bg-[var(--zana-surface)] p-4">
+              <h3 className="mb-3 text-sm font-extrabold text-gray-900">{t('Choose a vehicle')}</h3>
+              <div className="space-y-2">
+                {([
+                  { id: 'BICYCLE', icon: '🚲', label: 'Bicycle', hint: 'Cheapest · short trips, small items' },
+                  { id: 'MOTO', icon: '🏍️', label: 'Motorbike', hint: 'Fast, for small parcels' },
+                  { id: 'CAR', icon: '🚗', label: 'Car', hint: 'Bigger or fragile items' },
+                ] as const).map((v) => {
+                  const q = vehicleQuotes[v.id];
+                  const err = q && 'error' in q ? q.error : null;
+                  const ok = q && !('error' in q) ? q : null;
+                  const selected = vehicleType === v.id;
+                  return (
+                    <button key={v.id} type="button" disabled={!!err || !q} onClick={() => setVehicleType(v.id)} aria-pressed={selected}
+                      className={"flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors " + (err
+                        ? "cursor-not-allowed border-zana-border bg-gray-50 opacity-60"
+                        : selected ? "border-zana-primary bg-zana-primary-light" : "border-zana-border bg-[var(--zana-surface)]")}>
+                      <span className="text-2xl leading-none">{v.icon}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-extrabold text-gray-900">{t(v.label)}</span>
+                        <span className="block text-[11px] font-semibold text-gray-500">{err ?? (ok ? '~' + Math.max(1, Math.round(ok.durationMinutes)) + ' min · ' + t(v.hint) : t(v.hint))}</span>
+                      </span>
+                      <span className="shrink-0 text-right text-sm font-black text-gray-900">{ok ? ok.fee.toLocaleString() + ' RWF' : err ? '—' : '…'}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
