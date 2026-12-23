@@ -705,7 +705,7 @@ export class DeliveriesService {
           onlineStatus: 'ONLINE', approvalStatus: 'APPROVED',
           lastLocationAt: { gte: new Date(now - 3 * 60_000) },
         } as any,
-        select: { userId: true, serviceType: true, isBicycle: true, lastLat: true, lastLng: true } as any,
+        select: { userId: true, serviceType: true, isBicycle: true, lastLat: true, lastLng: true },
       });
       const maxKm = bicycleLimits().maxKm;
       for (const d of fresh) {
@@ -764,12 +764,12 @@ export class DeliveriesService {
   async findPendingForDriver(lat: number, lng: number, radiusKm = 10, driverId?: string) {
     // A bike rider sees motorbike jobs; a car driver sees car jobs.
     const riderRow = driverId
-      ? await this.prisma.driver.findUnique({ where: { id: driverId }, select: { serviceType: true, userId: true, isBicycle: true } as any })
+      ? await this.prisma.driver.findUnique({ where: { id: driverId }, select: { serviceType: true, userId: true, isBicycle: true } })
       : null;
-    const riderType = (riderRow as any)?.serviceType;
+    const riderType = riderRow?.serviceType;
     const maxKm = bicycleLimits().maxKm;
     const vehicleFilter: any = !riderType ? {}
-      : (riderRow as any).isBicycle ? { OR: [{ vehicleType: 'BICYCLE' }, { vehicleType: 'MOTO', OR: [{ orderId: { not: null } }, { merchantId: { not: null } }] }] }
+      : riderRow.isBicycle ? { OR: [{ vehicleType: 'BICYCLE' }, { vehicleType: 'MOTO', OR: [{ orderId: { not: null } }, { merchantId: { not: null } }] }] }
       : { vehicleType: riderType === 'BIKE' ? 'MOTO' : 'CAR' };
     const deliveries = await this.prisma.delivery.findMany({
       where: {
@@ -920,7 +920,7 @@ export class DeliveriesService {
     // display already hides delivery offers from an offline driver, but
     // nothing here ever actually verified it.
     const acceptingDriver = await this.prisma.driver.findUnique({
-      where: { id: driverId }, select: { onlineStatus: true, serviceType: true, isBicycle: true } as any,
+      where: { id: driverId }, select: { onlineStatus: true, serviceType: true, isBicycle: true },
     });
     if (acceptingDriver && !courierMayTake(acceptingDriver as any, delivery as any, bicycleLimits().maxKm)) {
       throw new BadRequestException('WRONG_VEHICLE_FOR_THIS_DELIVERY');

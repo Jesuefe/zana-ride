@@ -276,8 +276,8 @@ export class DriversService {
   }
 
   async updateDriverMode(driverId: string, mode: 'RIDES' | 'DELIVERIES' | 'BOTH') {
-    const who = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true } as any });
-    if ((who as any)?.isBicycle && mode !== 'DELIVERIES') throw new BadRequestException('Bicycle couriers only take deliveries.');
+    const who = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true } });
+    if (who?.isBicycle && mode !== 'DELIVERIES') throw new BadRequestException('Bicycle couriers only take deliveries.');
     return this.prisma.driver.update({ where: { id: driverId }, data: { driverMode: mode as any } });
   }
 
@@ -936,8 +936,8 @@ export class DriversService {
         this.prisma.driverDocument.findMany({ where: { driverId, vehicleId: null, supersededAt: null } }),
         this.prisma.driverDocument.findMany({ where: { driverId, vehicleId, supersededAt: null } }),
       ]);
-      const owner = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true } as any });
-      const missingDriverDocs = DriversService.requiredDocuments((owner as any)?.isBicycle).filter(label => !driverDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
+      const owner = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true } });
+      const missingDriverDocs = DriversService.requiredDocuments(owner?.isBicycle).filter(label => !driverDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
       const photoLabels = DriversService.vehiclePhotoLabels(current.vehicleType);
       const requiredVehicleLabels = [...DriversService.requiredVehicleDocuments(current.vehicleType), ...photoLabels];
       const missingVehicleDocs = requiredVehicleLabels.filter(label => !vehicleDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
