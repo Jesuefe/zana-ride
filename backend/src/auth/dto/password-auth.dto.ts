@@ -1,4 +1,4 @@
-import { Equals, IsBoolean, IsEmail, IsOptional, IsString, Matches, MinLength, Length } from 'class-validator';
+import { Equals, IsBoolean, IsEmail, IsOptional, IsString, Matches, MinLength, Length, IsIn } from 'class-validator';
 
 export class RegisterDto {
   @IsString()
@@ -59,6 +59,11 @@ export class RegisterDriverDto {
 
   @IsString()
   serviceType: 'BIKE' | 'ECONOMY' | 'COMFORT';
+
+  // A bicycle courier: deliveries only, no plate, licence or insurance.
+  @IsOptional()
+  @IsIn(['BICYCLE'])
+  vehicleKind?: 'BICYCLE';
 
   // Zana is for adults only (Terms and Privacy Policy: 18+). The signup
   // forms ask for this explicitly, and the server refuses without it so

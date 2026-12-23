@@ -8,8 +8,9 @@ import { registerDriver } from '../../lib/api/auth';
 import { ApiError } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
 
-const services: { value: 'BIKE' | 'ECONOMY' | 'COMFORT'; label: string }[] = [
+const services: { value: 'BIKE' | 'ECONOMY' | 'COMFORT' | 'BICYCLE'; label: string }[] = [
   { value: 'BIKE', label: 'Moto' },
+  { value: 'BICYCLE', label: 'Bicycle (deliveries)' },
   { value: 'ECONOMY', label: 'Car (Basic)' },
   { value: 'COMFORT', label: 'Car (Premium)' },  // translated at render via dt()
 ];
@@ -24,7 +25,7 @@ export default function SignupPage() {
   const [password, setPassword] = useState('');
   const [vehicle, setVehicle] = useState('');
   const [plate, setPlate] = useState('');
-  const [serviceType, setServiceType] = useState<'BIKE' | 'ECONOMY' | 'COMFORT'>('BIKE');
+  const [serviceType, setServiceType] = useState<'BIKE' | 'ECONOMY' | 'COMFORT' | 'BICYCLE'>('BIKE');
   const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [confirmedAdult, setConfirmedAdult] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -37,7 +38,7 @@ export default function SignupPage() {
     phone.replace(/\D/g, '').length >= 9 &&
     password.length >= 6 &&
     vehicle.trim() &&
-    plate.trim() &&
+    (serviceType === 'BICYCLE' || plate.trim()) &&
     confirmedAdult &&
     acceptedLegal;
 
@@ -54,8 +55,9 @@ export default function SignupPage() {
         password,
         confirmedAdult: true,
         vehicle: vehicle.trim(),
-        plate: plate.trim(),
-        serviceType,
+        plate: serviceType === 'BICYCLE' ? 'BICYCLE' : plate.trim(),
+        serviceType: serviceType === 'BICYCLE' ? 'BIKE' : serviceType,
+        ...(serviceType === 'BICYCLE' ? { vehicleKind: 'BICYCLE' as const } : {}),
       });
       router.push('/documents');
     } catch (err) {
@@ -117,7 +119,7 @@ export default function SignupPage() {
 
         <div className="pt-2">
           <p className="text-xs font-medium text-zana-muted mb-2">{dt('Vehicle type')}</p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {services.map((s) => (
               <button
                 key={s.value}
@@ -136,9 +138,12 @@ export default function SignupPage() {
         <input
           value={vehicle}
           onChange={(e) => setVehicle(e.target.value)}
-          placeholder={dt('Vehicle description (e.g. TVS Motorcycle - Black)')}
+          placeholder={serviceType === 'BICYCLE' ? dt('Bicycle description (e.g. Red mountain bike)') : dt('Vehicle description (e.g. TVS Motorcycle - Black)')}
           className="w-full border border-zana-border rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
         />
+        {serviceType === 'BICYCLE' ? (
+          <p className="rounded-lg bg-zana-primary-light px-4 py-3 text-xs font-semibold text-zana-primary">{dt('Bicycle couriers deliver food and small items up to 4 km. You only need your National ID and photos of yourself and your bicycle. No licence or plate.')}</p>
+        ) : (
         <input
           value={plate}
           onChange={(e) => setPlate(e.target.value)}
@@ -146,6 +151,7 @@ export default function SignupPage() {
           className="w-full border border-zana-border rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
           onKeyDown={(e) => e.key === 'Enter' && valid && handleSignup()}
         />
+        )}
       </div>
 
       <label className="mt-4 flex items-start gap-2.5 text-xs leading-5 text-zana-muted cursor-pointer">

@@ -253,7 +253,7 @@ export class DriversService {
         this.prisma.driverDocument.findMany({ where: { driverId, vehicleId: null, supersededAt: null } }),
       ]);
       if (!vehicleCount || !approvedVehicleCount) throw new BadRequestException('Approve at least one registered vehicle before approving this driver.');
-      const missing = DriversService.REQUIRED_DOCUMENTS.filter(label => !driverDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
+      const missing = DriversService.requiredDocuments((current as any).isBicycle).filter(label => !driverDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
       if (missing.length) throw new BadRequestException('Driver documents still need verification: ' + missing.join(', '));
     }
     return this.prisma.$transaction(async (tx) => {
@@ -276,6 +276,8 @@ export class DriversService {
   }
 
   async updateDriverMode(driverId: string, mode: 'RIDES' | 'DELIVERIES' | 'BOTH') {
+    const who = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true } });
+    if (who?.isBicycle && mode !== 'DELIVERIES') throw new BadRequestException('Bicycle couriers only take deliveries.');
     return this.prisma.driver.update({ where: { id: driverId }, data: { driverMode: mode as any } });
   }
 
@@ -609,7 +611,17 @@ export class DriversService {
     'Insurance certificate',
   ];
 
+  /** A bicycle courier needs only a National ID: no licence, registration or insurance. */
+  static requiredDocuments(isBicycle?: boolean | null) {
+    return isBicycle ? ['National ID'] : DriversService.REQUIRED_DOCUMENTS;
+  }
+
+  static requiredVehicleDocuments(vehicleType?: string | null) {
+    return vehicleType === 'BICYCLE' ? [] : DriversService.REQUIRED_VEHICLE_DOCUMENTS;
+  }
+
   static vehiclePhotoLabels(vehicleType: string) {
+    if (vehicleType === 'BICYCLE') return ['Vehicle photo - front', 'Vehicle photo - left side'];
     const sides = ['Vehicle photo - front', 'Vehicle photo - rear / plate', 'Vehicle photo - left side', 'Vehicle photo - right side'];
     return vehicleType === 'MOTORCYCLE' ? sides : [...sides, 'Vehicle photo - interior', 'Vehicle photo - dashboard'];
   }
@@ -696,7 +708,7 @@ export class DriversService {
     for (const doc of docs) if (!byLabel.has(doc.label)) byLabel.set(doc.label, doc);
 
     return {
-      documents: DriversService.REQUIRED_DOCUMENTS.map(label => {
+      documents: DriversService.requiredDocuments((driver as any).isBicycle).map(label => {
         const d = byLabel.get(label);
         return {
           label,
@@ -711,8 +723,8 @@ export class DriversService {
         const d = byLabel.get(DriversService.PROFILE_PHOTO);
         return { status: !d ? 'MISSING' : d.reviewStatus === 'REJECTED' ? 'REJECTED' : (d.reviewStatus === 'VERIFIED' || d.verified) ? 'VERIFIED' : 'PENDING', url: d?.fileUrl ?? null, rejectionReason: d?.rejectionReason ?? null };
       })(),
-      allUploaded: DriversService.REQUIRED_DOCUMENTS.every(l => byLabel.has(l)),
-      allVerified: DriversService.REQUIRED_DOCUMENTS.every(l => byLabel.get(l)?.verified && (!byLabel.get(l)?.expiresAt || new Date(byLabel.get(l).expiresAt).getTime() >= Date.now())),
+      allUploaded: DriversService.requiredDocuments((driver as any).isBicycle).every(l => byLabel.has(l)),
+      allVerified: DriversService.requiredDocuments((driver as any).isBicycle).every(l => byLabel.get(l)?.verified && (!byLabel.get(l)?.expiresAt || new Date(byLabel.get(l).expiresAt).getTime() >= Date.now())),
     };
   }
 
@@ -854,6 +866,7 @@ export class DriversService {
     }
     if (body.driverMode !== undefined) {
       if (!['RIDES', 'DELIVERIES', 'BOTH'].includes(body.driverMode)) throw new BadRequestException('Invalid driver mode.');
+      if ((current as any).isBicycle && body.driverMode !== 'DELIVERIES') throw new BadRequestException('Bicycle couriers only take deliveries.');
       driverData.driverMode = body.driverMode;
     }
     for (const key of ['firstName', 'lastName', 'phone', 'email']) {
@@ -893,7 +906,7 @@ export class DriversService {
     const allowed = ['vehicleType', 'make', 'model', 'year', 'color', 'plate', 'registrationNumber', 'chassisNumber', 'ownershipType', 'notes'];
     const data: any = {};
     for (const key of allowed) if (body[key] !== undefined) data[key] = key === 'year' ? (body[key] === null || body[key] === '' ? null : Number(body[key])) : (body[key] === null ? null : String(body[key]).trim());
-    if (data.vehicleType !== undefined && !['MOTORCYCLE', 'CAR'].includes(data.vehicleType)) throw new BadRequestException('Vehicle type must be MOTORCYCLE or CAR.');
+    if (data.vehicleType !== undefined && !['MOTORCYCLE', 'CAR', 'BICYCLE'].includes(data.vehicleType)) throw new BadRequestException('Vehicle type must be MOTORCYCLE, CAR or BICYCLE.');
     if (data.plate !== undefined) {
       data.plate = String(data.plate).toUpperCase();
       if (!data.plate) throw new BadRequestException('Vehicle registration plate cannot be empty.');
@@ -923,9 +936,10 @@ export class DriversService {
         this.prisma.driverDocument.findMany({ where: { driverId, vehicleId: null, supersededAt: null } }),
         this.prisma.driverDocument.findMany({ where: { driverId, vehicleId, supersededAt: null } }),
       ]);
-      const missingDriverDocs = DriversService.REQUIRED_DOCUMENTS.filter(label => !driverDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
+      const owner = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true } });
+      const missingDriverDocs = DriversService.requiredDocuments(owner?.isBicycle).filter(label => !driverDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
       const photoLabels = DriversService.vehiclePhotoLabels(current.vehicleType);
-      const requiredVehicleLabels = [...DriversService.REQUIRED_VEHICLE_DOCUMENTS, ...photoLabels];
+      const requiredVehicleLabels = [...DriversService.requiredVehicleDocuments(current.vehicleType), ...photoLabels];
       const missingVehicleDocs = requiredVehicleLabels.filter(label => !vehicleDocs.some(doc => doc.label === label && (doc.verified || doc.reviewStatus === 'VERIFIED') && (!doc.expiresAt || doc.expiresAt.getTime() >= Date.now())));
       if (missingDriverDocs.length || missingVehicleDocs.length) {
         const missing = [...missingDriverDocs, ...missingVehicleDocs];
@@ -946,11 +960,12 @@ export class DriversService {
     const driver = await this.findByUserId(userId);
     const vehicleType = String(body.vehicleType ?? '').trim().toUpperCase();
     const plate = String(body.plate ?? '').trim().toUpperCase();
-    if (!['MOTORCYCLE', 'CAR'].includes(vehicleType)) throw new BadRequestException('Vehicle type must be MOTORCYCLE or CAR.');
-    if (!plate) throw new BadRequestException('Vehicle registration plate is required.');
+    if (!['MOTORCYCLE', 'CAR', 'BICYCLE'].includes(vehicleType)) throw new BadRequestException('Vehicle type must be MOTORCYCLE, CAR or BICYCLE.');
+    if (vehicleType === 'BICYCLE' !== !!(driver as any).isBicycle) throw new BadRequestException('This account is not set up for that kind of vehicle.');
+    if (!plate && vehicleType !== 'BICYCLE') throw new BadRequestException('Vehicle registration plate is required.');
     const vehicle = await this.prisma.driverVehicle.create({
       data: {
-        driverId: driver.id, vehicleType, plate,
+        driverId: driver.id, vehicleType, plate: plate || 'BICYCLE',
         make: body.make ? String(body.make).trim() : null,
         model: body.model ? String(body.model).trim() : null,
         year: body.year ? Number(body.year) : null,

@@ -81,6 +81,8 @@ model Driver {
   photoUrl         String?
   onlineStatus     DriverOnlineStatus   @default(OFFLINE)
   driverMode       DriverMode           @default(BOTH)
+  // Bicycle couriers: deliveries only, small items, short distances.
+  isBicycle        Boolean              @default(false)
   rating           Float                @default(0)
   totalTrips       Int                  @default(0)
   acceptanceRate   Float                @default(0)

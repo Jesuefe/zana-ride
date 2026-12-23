@@ -63,7 +63,7 @@ export default function DeliverPage() {
   const [selectedPackageType, setSelectedPackageType] = useState('');
   const [itemDetails, setItemDetails] = useState('');
   const [weight, setWeight] = useState<PackageWeight>('UNDER_1KG');
-  const [vehicleType, setVehicleType] = useState<'MOTO' | 'CAR'>('MOTO');
+  const [vehicleType, setVehicleType] = useState<'MOTO' | 'CAR' | 'BICYCLE'>('MOTO');
 
   const PACKAGE_TYPES = [
     ['Food', Utensils],
@@ -99,6 +99,7 @@ export default function DeliverPage() {
 
   const [quote, setQuote] = useState<{ fee: number; distanceKm: number; durationMinutes: number } | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [bicycleNote, setBicycleNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [awaitingMomo, setAwaitingMomo] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'MOBILE_MONEY' | 'CASH'>('WALLET');
@@ -153,7 +154,13 @@ export default function DeliverPage() {
       vehicleType,
     })
       .then((q) => setQuote({ fee: q.fee, distanceKm: q.distanceKm, durationMinutes: q.durationMinutes }))
-      .catch(() => setQuote(null))
+      .then(() => setBicycleNote(''))
+      .catch((e: any) => {
+        setQuote(null);
+        const m = String(e?.message ?? '');
+        if (vehicleType === 'BICYCLE' && m.includes('BICYCLE_TOO_FAR')) setBicycleNote(t('Bicycle deliveries cover up to {km} km. Please choose a motorbike for this trip.').replace('{km}', m.split(':')[1] ?? '4'));
+        else if (vehicleType === 'BICYCLE' && m.includes('BICYCLE_TOO_HEAVY')) setBicycleNote(t('Bicycles carry small items only (up to 5 kg). Please choose a motorbike.'));
+      })
       .finally(() => setQuoteLoading(false));
   }, [dropoff, weight, vehicleType, pickup?.lat, pickup?.lng]);
 
@@ -392,13 +399,14 @@ export default function DeliverPage() {
               <label className="mb-2 block text-sm font-bold text-gray-900">{t('Delivery vehicle')}</label>
               <div className="grid grid-cols-2 gap-2">
                 {([
+                  { id: 'BICYCLE', label: 'Bicycle', hint: 'Cheapest, short trips, small items', soon: false },
                   { id: 'MOTO', label: 'Motorbike', hint: 'Fast, for small parcels', soon: false },
                   { id: 'CAR', label: 'Car', hint: 'Bigger or fragile items', soon: false },
                   { id: 'MINI_TRUCK', label: 'Mini truck', hint: 'Coming soon', soon: true },
                   { id: 'BIG_TRUCK', label: 'Big truck', hint: 'Coming soon', soon: true },
                 ] as const).map((v) => (
                   <button key={v.id} type="button" disabled={v.soon}
-                    onClick={() => !v.soon && setVehicleType(v.id as 'MOTO' | 'CAR')}
+                    onClick={() => { if (v.soon) return; setVehicleType(v.id as 'MOTO' | 'CAR' | 'BICYCLE'); if (v.id === 'BICYCLE' && (weight === 'KG_5_TO_10' || weight === 'KG_10_TO_20' || weight === 'OVER_20KG')) setWeight('UNDER_1KG'); }}
                     aria-pressed={!v.soon && vehicleType === v.id}
                     className={"rounded-xl border px-3 py-3 text-left transition-colors " + (v.soon
                       ? "cursor-not-allowed border-zana-border bg-gray-50 text-gray-400"
@@ -410,14 +418,15 @@ export default function DeliverPage() {
                   </button>
                 ))}
               </div>
+              {bicycleNote && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{bicycleNote}</p>}
             </div>
 
             <div className="rounded-2xl border border-zana-border bg-[var(--zana-surface)] p-4">
               <label className="mb-2 block text-sm font-bold text-gray-900">{t('Approximate weight')}</label>
               <div className="grid grid-cols-3 gap-2">
                 {WEIGHT_OPTIONS.map((w) => (
-                  <button key={w.value} type="button" onClick={() => setWeight(w.value)} aria-pressed={weight === w.value}
-                    className={"rounded-xl border px-2 py-3 text-[11px] font-bold transition-colors " + (weight === w.value
+                  <button key={w.value} type="button" disabled={vehicleType === 'BICYCLE' && !['UNDER_1KG', 'KG_1_TO_5'].includes(w.value)} onClick={() => setWeight(w.value)} aria-pressed={weight === w.value}
+                    className={"rounded-xl border px-2 py-3 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 " + (weight === w.value
                       ? "border-zana-primary bg-zana-primary-light text-zana-primary"
                       : "border-zana-border bg-[var(--zana-surface)] text-gray-600")}>
                     {t(w.label)}

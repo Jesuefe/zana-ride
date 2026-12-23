@@ -396,6 +396,7 @@ export class AuthService {
     vehicle: string;
     plate: string;
     serviceType: 'BIKE' | 'ECONOMY' | 'COMFORT';
+    vehicleKind?: 'BICYCLE';
   }) {
     const existingPhone = await this.prisma.user.findUnique({ where: { phone: data.phone } });
     if (existingPhone) throw new ConflictException('An account with this phone number already exists');
@@ -415,12 +416,23 @@ export class AuthService {
         role: 'DRIVER',
         wallet: { create: { balance: 0 } },
         driver: {
-          create: {
-            vehicle: data.vehicle,
-            plate: data.plate,
-            serviceType: data.serviceType as any,
-            approvalStatus: 'PENDING',
-          },
+          create: data.vehicleKind === 'BICYCLE'
+            ? {
+                vehicle: data.vehicle || 'Bicycle',
+                plate: 'BICYCLE',
+                serviceType: 'BIKE' as any,
+                isBicycle: true,
+                // Bicycles never take ride requests.
+                driverMode: 'DELIVERIES' as any,
+                approvalStatus: 'PENDING',
+                vehicles: { create: { vehicleType: 'BICYCLE', plate: 'BICYCLE', make: data.vehicle || null } },
+              } as any
+            : {
+                vehicle: data.vehicle,
+                plate: data.plate,
+                serviceType: data.serviceType as any,
+                approvalStatus: 'PENDING',
+              },
         },
       },
       include: { driver: true },

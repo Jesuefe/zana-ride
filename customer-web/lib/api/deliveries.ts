@@ -34,7 +34,7 @@ export async function quoteDelivery(data: {
   dropoffLat: number;
   dropoffLng: number;
   weight: PackageWeight;
-  vehicleType?: 'MOTO' | 'CAR';
+  vehicleType?: 'MOTO' | 'CAR' | 'BICYCLE';
 }) {
   return api.post<{ distanceKm: number; durationMinutes: number; fee: number }>('/deliveries/quote', data);
 }
@@ -53,7 +53,7 @@ export type Delivery = {
   createdAt: string;
 };
 
-export async function validateDeliveryPromo(data: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight; code: string; vehicleType?: 'MOTO' | 'CAR' }) {
+export async function validateDeliveryPromo(data: { pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number; weight: PackageWeight; code: string; vehicleType?: 'MOTO' | 'CAR' | 'BICYCLE' }) {
   return api.post<{ code: string; discountAmount: number; originalAmount: number; payableAmount: number }>('/deliveries/promo/validate', data);
 }
 
@@ -73,7 +73,7 @@ export async function createDelivery(data: {
   paymentMethod?: 'WALLET' | 'MOBILE_MONEY' | 'CASH';
   momoPhone?: string;
   promoCode?: string;
-  vehicleType?: 'MOTO' | 'CAR';
+  vehicleType?: 'MOTO' | 'CAR' | 'BICYCLE';
 }) {
   return api.post<Delivery>('/deliveries', data);
 }

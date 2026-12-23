@@ -18,6 +18,8 @@ export const FINANCE_DEFAULTS = {
   topupRefundPercent: 3.5,        // plus this % of the refunded top-up, on top of topupRefundFee
   walletServiceChargeEnabled: false, // master switch for the wallet service charge
   walletServiceChargePercent: 3.5,   // added to the price of anything paid from the wallet
+  bicycleDiscountPercent: 40,        // bicycle deliveries cost this much less than the motorbike price
+  bicycleMaxKm: 4,                   // longest bicycle delivery, and the food range open to bicycle couriers
 };
 export type FinanceConfig = typeof FINANCE_DEFAULTS;
 
