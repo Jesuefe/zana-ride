@@ -62,6 +62,8 @@ export default function HomePage() {
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [savedPlaces, setSavedPlaces] = useState<any[]>([]);
   const [recentPlace, setRecentPlace] = useState<Place | null>(null);
+  // First-time guidance: points at the destination box until the rider taps it (or has booked before).
+  const [bookCoach, setBookCoach] = useState(false);
   const [mapFocusY, setMapFocusY] = useState(0.14);
   const { pickup, address: pickupAddress, status: pickupStatus, retry: retryLocation } = useLivePickup();
   const nearbyRiders = useNearbyRiders(pickup);
@@ -131,13 +133,31 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    let timer: number | undefined;
+    try {
+      const done = localStorage.getItem('zana-book-coach-done') === '1';
+      const visits = Number(localStorage.getItem('zana-book-coach-visits') || '0');
+      if (!done && visits < 5) {
+        localStorage.setItem('zana-book-coach-visits', String(visits + 1));
+        timer = window.setTimeout(() => setBookCoach(true), 1400);
+      }
+    } catch { /* Storage may be unavailable; simply skip the hint. */ }
+    return () => { if (timer) window.clearTimeout(timer); };
+  }, []);
+
+  const finishBookCoach = () => {
+    setBookCoach(false);
+    try { localStorage.setItem('zana-book-coach-done', '1'); } catch {}
+  };
+
   const savedHome = savedPlaces.find(place => (place?.label ?? '').toLowerCase() === 'home');
   const savedWork = savedPlaces.find(place => (place?.label ?? '').toLowerCase() === 'work');
   const secondaryServices = SECONDARY_SERVICES
     .map(item => ({ ...item, service: SERVICES.find(service => service.id === item.id) }))
     .filter(item => !!item.service);
 
-  const openDestination = () => router.push('/search');
+  const openDestination = () => { if (bookCoach) finishBookCoach(); router.push('/search'); };
   const openSavedPlace = (place: any, label: string) => {
     if (!place) {
       router.push('/profile/places');
@@ -253,11 +273,21 @@ export default function HomePage() {
                 <button onClick={retryLocation} style={{ fontWeight: 800, textDecoration: 'underline' }}>{t('Try again')}</button>
               </div>
             )}
-            <button className="zana-city-route-row zana-city-destination-row" onClick={openDestination}>
+            <button className={"zana-city-route-row zana-city-destination-row" + (bookCoach && !recentPlace ? " zana-coach-target" : "")} onClick={openDestination}>
               <span className="zana-city-route-dot destination" />
               <span className="zana-city-route-text"><small>{t('DESTINATION')}</small><strong>{t('Where would you like to go?')}</strong></span>
               <Search size={18} />
             </button>
+            {bookCoach && !recentPlace && (
+              <div className="zana-coach" role="status">
+                <svg className="zana-coach-hand" width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle className="zana-coach-ring" cx="13" cy="9" r="3.5" />
+                  <path d="M13 28 C9 24.5 7 20.5 7 18 C7 16.8 8.4 16 9.5 17 L11 18.5 V8.5 C11 7.2 12 6.5 13 6.5 C14 6.5 15 7.2 15 8.5 V15 L22.5 16.5 C24 16.8 25 18 25 19.5 V23 C25 25.5 23.5 27.5 22 28" />
+                </svg>
+                <span><strong>{t('Tap here to book a ride')}</strong><small>{t('Type where you are going and pick a vehicle.')}</small></span>
+                <button type="button" onClick={finishBookCoach} aria-label={t('Dismiss hint')}>×</button>
+              </div>
+            )}
           </div>
 
           <div className="zana-city-place-row">
@@ -267,7 +297,7 @@ export default function HomePage() {
             <button className="zana-city-place-chip" onClick={() => openSavedPlace(savedWork, 'Work')}>
               <Briefcase size={15} />{savedWork?.address ? <span className="zana-city-place-copy"><strong>{t('Work')}</strong><small>{savedWork.address.split(',')[0]}</small></span> : <span>{t('Add a place')}</span>}
             </button>
-            {placeHint && !savedHome && !savedWork && (
+            {placeHint && !savedHome && !savedWork && !(bookCoach && !recentPlace) && (
               <div className="zana-city-place-hint" role="status">
                 {t('Add a place for faster bookings.')}
                 <button onClick={() => {
