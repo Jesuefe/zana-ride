@@ -1,11 +1,31 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth/roles.guard';
+import { PartnerWebhookService } from './partner-webhook.service';
 import { FoodPartnerApiKeyGuard, FoodPartnerSessionGuard, FoodPartnersService } from './food-partners.service';
 
 @Controller('food-partners')
 export class FoodPartnersController {
-  constructor(private service: FoodPartnersService) {}
+  constructor(private service: FoodPartnersService, private webhooks: PartnerWebhookService) {}
+
+  // Signed delivery-event webhooks. Setting the URL returns a fresh signing secret (shown once).
+  @Put('webhook')
+  @UseGuards(FoodPartnerApiKeyGuard)
+  @Throttle({ short: { limit: 2, ttl: 1000 }, long: { limit: 10, ttl: 60000 } })
+  setWebhook(@Req() req: any, @Body() body: { url: string }) { return this.webhooks.configure(req.foodPartner.id, String(body?.url || '')); }
+
+  @Delete('webhook')
+  @UseGuards(FoodPartnerApiKeyGuard)
+  clearWebhook(@Req() req: any) { return this.webhooks.disable(req.foodPartner.id); }
+
+  @Post('webhook/test')
+  @UseGuards(FoodPartnerApiKeyGuard)
+  @Throttle({ short: { limit: 1, ttl: 1000 }, long: { limit: 6, ttl: 60000 } })
+  testWebhook(@Req() req: any) { return this.webhooks.sendTest(req.foodPartner.id); }
+
+  @Get('webhook/events')
+  @UseGuards(FoodPartnerApiKeyGuard)
+  webhookEvents(@Req() req: any) { return this.webhooks.recent(req.foodPartner.id); }
 
   @Post('register')
   @Throttle({ short: { limit: 2, ttl: 1000 }, long: { limit: 5, ttl: 60000 } })
