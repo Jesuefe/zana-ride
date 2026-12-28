@@ -24,10 +24,15 @@ export default function BusinessDashboard() {
   const [newKey, setNewKey] = useState('');
   const [copied, setCopied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [hook, setHook] = useState<{ webhookUrl: string | null; events: any[] }>({ webhookUrl: null, events: [] });
+  const [hookUrl, setHookUrl] = useState('');
+  const [hookSecret, setHookSecret] = useState('');
+  const [hookNote, setHookNote] = useState('');
 
-  const request = useCallback(async (path: string, method = 'GET') => {
+  const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
     const response = await fetch(`${API}${path}`, {
       method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401) {
@@ -68,6 +73,29 @@ export default function BusinessDashboard() {
       const data = await request('/food-partners/portal/rotate-key', 'POST');
       setNewKey(data.apiKey || ''); setCopied(false);
     } catch (e: any) { setError(e?.message || 'Could not rotate API key.'); }
+  }
+
+  const loadHook = useCallback(async () => {
+    try { const h = await request('/food-partners/portal/webhook'); setHook(h); setHookUrl((u) => u || h.webhookUrl || ''); } catch { /* shown on next action */ }
+  }, [request]);
+  useEffect(() => { if (token && tab === 'Developers') loadHook(); }, [token, tab, loadHook]);
+
+  async function saveHook() {
+    setHookNote(''); setError('');
+    try {
+      const r = await request('/food-partners/portal/webhook', 'PUT', { url: hookUrl.trim() });
+      setHookSecret(r.signingSecret || ''); setHookNote('Webhook saved. Copy the signing secret now; it is shown only once.'); loadHook();
+    } catch (e: any) { setError(String(e?.message || 'Could not save webhook.')); }
+  }
+  async function testHook() {
+    setHookNote(''); setError('');
+    try { const r = await request('/food-partners/portal/webhook/test', 'POST'); setHookNote(r.ok ? 'Test delivered (HTTP ' + r.code + ').' : 'Test failed: ' + (r.error || 'no response')); loadHook(); }
+    catch (e: any) { setError(String(e?.message || 'Could not send test.')); }
+  }
+  async function removeHook() {
+    if (!window.confirm('Turn off webhooks? You will stop receiving delivery updates.')) return;
+    try { await request('/food-partners/portal/webhook', 'DELETE'); setHookUrl(''); setHookSecret(''); setHookNote('Webhooks turned off.'); loadHook(); }
+    catch (e: any) { setError(String(e?.message || 'Could not turn off webhook.')); }
   }
 
   async function copy(text: string) {
@@ -111,6 +139,7 @@ export default function BusinessDashboard() {
 
         {tab==='Developers' && <div className="biz-dash-content"><div className="biz-page-intro"><div><h2>Developer centre</h2><p>Connect your ordering platform to Zana's delivery network.</p></div><span className="biz-dev-badge">API v1 · REST · JSON</span></div>
           <section className="biz-panel biz-credentials"><div><h3>API credentials</h3><p>Your private API key is shown only once when generated. Store it in your backend's secret manager, never in browser or mobile app code.</p></div><div className="biz-key-row"><span>{newKey || partner?.apiKeyPrefix ? (newKey || partner.apiKeyPrefix+'••••••••••••') : 'No active key has been issued'}</span>{newKey && <button onClick={()=>copy(newKey)}>{copied?'Copied ✓':'Copy key'}</button>}</div><button className="biz-outline-button" disabled={partner?.status!=='ACTIVE'} onClick={rotateKey}>{newKey?'Rotate again':'Generate / rotate API key'} ↗</button>{partner?.status!=='ACTIVE' && <small>API key generation is available after Zana activates your account.</small>}</section>
+          <section className="biz-panel biz-credentials"><div><h3>Webhooks</h3><p>Receive signed delivery updates (created, assigned, picked up, delivered, cancelled) at your server instead of polling. The address must be a public HTTPS URL.</p></div><div className="biz-key-row"><input style={{flex:1,border:0,background:'transparent',fontFamily:'ui-monospace,monospace',fontSize:10,outline:'none'}} placeholder="https://your-server.com/zana-webhook" value={hookUrl} onChange={e=>setHookUrl(e.target.value)} disabled={partner?.status!=='ACTIVE'} /><button disabled={partner?.status!=='ACTIVE' || !hookUrl.trim()} onClick={saveHook}>{hook.webhookUrl?'Update':'Save'}</button></div>{hookSecret && <div className="biz-key-row"><span>{hookSecret}</span><button onClick={()=>copy(hookSecret)}>Copy secret</button></div>}{hookNote && <small>{hookNote}</small>}<div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="biz-outline-button" disabled={!hook.webhookUrl} onClick={testHook}>Send test event</button><button className="biz-outline-button" disabled={!hook.webhookUrl} onClick={removeHook}>Turn off</button></div>{partner?.status!=='ACTIVE' && <small>Webhooks unlock after Zana activates your account.</small>}{hook.events.length>0 && <div className="biz-api-reference">{hook.events.slice(0,10).map((e:any)=><div key={e.id}><b>{e.status}</b><code>{e.type}</code><small>{date(e.createdAt)}{e.lastError?' · '+e.lastError:''}{e.lastHttpCode?' · HTTP '+e.lastHttpCode:''}</small></div>)}</div>}</section>
           <section className="biz-panel"><div className="biz-panel-head"><div><h3>API reference</h3><p>Base URL: https://zana.ajumalink.com/api/v1</p></div></div><div className="biz-api-reference">{[['POST','/food-partners/quote','Calculate a delivery fee using pickup and drop-off coordinates.'],['POST','/food-partners/deliveries','Create a delivery and debit the prepaid wallet.'],['GET','/food-partners/deliveries/:id','Retrieve delivery status and tracking details.'],['POST','/food-partners/deliveries/:id/cancel','Cancel an unassigned request and refund its fee.'],['GET','/food-partners/wallet','Read the current prepaid wallet balance.'],['GET','/food-partners/wallet/transactions','Read the latest 100 wallet ledger entries.']].map(([method,path,description])=><div key={path}><b>{method}</b><code>{path}</code><small>{description}</small></div>)}</div></section>
           <section className="biz-panel"><div className="biz-panel-head"><div><h3>Example: create a delivery</h3><p>Call this from your server after the customer completes checkout.</p></div></div><pre className="biz-dash-code"><code>{`const response = await fetch(
   "https://zana.ajumalink.com/api/v1/food-partners/deliveries",
@@ -133,7 +162,7 @@ export default function BusinessDashboard() {
   }
 );
 const delivery = await response.json();`}</code></pre><button className="biz-outline-button" onClick={()=>copy('const response = await fetch("https://zana.ajumalink.com/api/v1/food-partners/deliveries", { method: "POST", headers: { "Content-Type": "application/json", "X-Zana-API-Key": process.env.ZANA_API_KEY }, body: JSON.stringify({ partnerOrderRef: "ORDER-100045", pickupAddress: "Restaurant, Kigali", pickupLat: -1.9441, pickupLng: 30.0619, dropoffAddress: "Customer, Kigali", dropoffLat: -1.9536, dropoffLng: 30.0606, receiverPhone: "+2507XXXXXXXX" }) });')}>Copy example</button></section>
-          <section className="biz-panel"><h3>Integration rules</h3><ul className="biz-doc-list"><li>Keep your API key on your server. Do not expose it in public JavaScript or mobile builds.</li><li>Use your own unique <code>partnerOrderRef</code> for every order. Retries with the same reference do not create duplicate deliveries or wallet deductions.</li><li>Zana recalculates the delivery fee using its own pricing rules. Amounts are integer RWF.</li><li>Insufficient prepaid balance blocks delivery creation. Check your wallet before busy periods.</li><li>Poll the delivery endpoint to synchronize status in your own order interface. Outbound webhooks are not enabled in this release.</li><li>Cancellation refunds are available only while the job is still REQUESTED and no rider has been assigned.</li></ul></section>
+          <section className="biz-panel"><h3>Integration rules</h3><ul className="biz-doc-list"><li>Keep your API key on your server. Do not expose it in public JavaScript or mobile builds.</li><li>Use your own unique <code>partnerOrderRef</code> for every order. Retries with the same reference do not create duplicate deliveries or wallet deductions.</li><li>Zana recalculates the delivery fee using its own pricing rules. Amounts are integer RWF.</li><li>Insufficient prepaid balance blocks delivery creation. Check your wallet before busy periods.</li><li>Use webhooks to keep your order status in sync. Verify the <code>x-zana-signature</code> header (HMAC-SHA256 of <code>t.rawBody</code> with your signing secret) and answer 2xx within 8 seconds. Retries can send an event more than once, so de-duplicate on the event id. You can still read a delivery with the delivery endpoint.</li><li>Cancellation refunds are available only while the job is still REQUESTED and no rider has been assigned.</li></ul></section>
         </div>}
         <footer className="biz-dash-footer"><span>© {new Date().getFullYear()} Zana Ride · Business platform</span><a href="mailto:support@zanaride.rw">Business support</a><a href="/business">Public business page</a></footer>
       </section>
