@@ -49,7 +49,7 @@ export class FoodPartnersService {
   async portalPartner(userId: string) {
     const partner = await this.prisma.foodDeliveryPartner.findUnique({
       where: { userId },
-      select: { id: true, name: true, contactEmail: true, status: true, balance: true, apiKeyPrefix: true, createdAt: true },
+      select: { id: true, name: true, contactEmail: true, status: true, balance: true, apiKeyPrefix: true, webhookUrl: true, createdAt: true },
     });
     if (!partner) throw new ForbiddenException('BUSINESS_PARTNER_ACCOUNT_REQUIRED');
     return partner;

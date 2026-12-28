@@ -67,7 +67,28 @@ export class FoodPartnersController {
 @Controller('food-partners/portal')
 @UseGuards(JwtAuthGuard, FoodPartnerSessionGuard)
 export class FoodPartnerPortalController {
-  constructor(private service: FoodPartnersService) {}
+  constructor(private service: FoodPartnersService, private webhooks: PartnerWebhookService) {}
+
+  private active(req: any) {
+    if (req.foodPartner.status !== 'ACTIVE') throw new BadRequestException('PARTNER_NOT_ACTIVE');
+  }
+
+  @Get('webhook')
+  async webhookState(@Req() req: any) {
+    const partner = await this.service.portalPartner(req.user.sub);
+    return { webhookUrl: partner.webhookUrl ?? null, events: await this.webhooks.recent(req.foodPartner.id) };
+  }
+
+  @Put('webhook')
+  @Throttle({ short: { limit: 2, ttl: 1000 }, long: { limit: 10, ttl: 60000 } })
+  setWebhook(@Req() req: any, @Body() body: { url: string }) { this.active(req); return this.webhooks.configure(req.foodPartner.id, String(body?.url || '')); }
+
+  @Delete('webhook')
+  clearWebhook(@Req() req: any) { return this.webhooks.disable(req.foodPartner.id); }
+
+  @Post('webhook/test')
+  @Throttle({ short: { limit: 1, ttl: 1000 }, long: { limit: 6, ttl: 60000 } })
+  testWebhook(@Req() req: any) { this.active(req); return this.webhooks.sendTest(req.foodPartner.id); }
 
   @Get('me')
   me(@Req() req: any) { return this.service.portalPartner(req.user.sub); }
