@@ -540,6 +540,7 @@ model Delivery {
   fee              Int
   promoDiscount    Int            @default(0)
   status           DeliveryStatus @default(REQUESTED)
+  partnerNotifiedStatus String?
   createdAt        DateTime       @default(now())
   assignedAt       DateTime?
   pickedUpAt       DateTime?
@@ -1508,13 +1509,35 @@ model FoodDeliveryPartner {
   balance      Int      @default(0)
   apiKeyHash   String   @unique
   apiKeyPrefix String
+  webhookUrl           String?
+  webhookSecretVersion Int      @default(1)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   user         User?    @relation(fields: [userId], references: [id], onDelete: Restrict)
   deliveries   Delivery[]
   transactions PartnerWalletTransaction[]
+  webhookEvents PartnerWebhookEvent[]
 
   @@index([status, createdAt])
+}
+
+model PartnerWebhookEvent {
+  id            String   @id @default(uuid())
+  partnerId     String
+  deliveryId    String?
+  type          String
+  payload       Json
+  status        String   @default("PENDING") // PENDING | DELIVERED | FAILED
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastError     String?
+  lastHttpCode  Int?
+  createdAt     DateTime @default(now())
+  deliveredAt   DateTime?
+  partner       FoodDeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([partnerId, createdAt])
 }
 
 model PartnerWalletTransaction {
