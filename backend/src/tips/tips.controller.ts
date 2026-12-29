@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
@@ -18,6 +18,12 @@ export class TipsController {
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() body: { tripId?: string; deliveryId?: string; amount: number; method?: string; anonymous?: boolean; phone?: string; otp?: { pinId?: string; pin?: string } }) {
     return this.tips.create(user.sub, body);
+  }
+
+  /** Customer changes their mind about a tip chosen during the ride. */
+  @Delete('plan')
+  cancelPlan(@CurrentUser() user: JwtPayload, @Query('tripId') tripId?: string, @Query('deliveryId') deliveryId?: string) {
+    return this.tips.cancelPlan(user.sub, tripId, deliveryId);
   }
 
   @Get(':id/status')
