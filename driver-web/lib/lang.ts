@@ -81,6 +81,7 @@ export const DRIVER_UI: Record<string, Record<Lang, string>> = {
   'Go Offline': { en: 'Go Offline', fr: 'Se déconnecter', rw: 'Jya hanze y’umurongo' },
   'You are online': { en: 'You are online', fr: 'Vous êtes en ligne', rw: 'Uri kumurongo' },
   'You are offline': { en: 'You are offline', fr: 'Vous êtes hors ligne', rw: 'Ntabwo uri kumurongo' },
+  'Tips': { en: 'Tips', fr: 'Pourboires', rw: 'Inyongera' },
   'Earnings': { en: 'Earnings', fr: 'Revenus', rw: 'Inyungu' },
   'Today': { en: 'Today', fr: 'Aujourd\'hui', rw: 'Uyu munsi' },
   'All time': { en: 'All time', fr: 'Tout le temps', rw: 'Igihe cyose' },

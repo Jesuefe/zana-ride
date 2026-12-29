@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useLang } from '../lib/LangContext';
 import { Star } from 'lucide-react';
 import { api } from '../lib/api/client';
+import TipPanel from './TipPanel';
+import { fetchTipJob, type TipJobStatus } from '../lib/api/tips';
 
 type Props = {
   target: 'DELIVERY' | 'MERCHANT' | 'MARKET';
@@ -24,6 +26,7 @@ export default function ReviewSheet({
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [tip, setTip] = useState<TipJobStatus | null>(null);
 
   const submit = async () => {
     if (rating < 1) return;
@@ -34,6 +37,11 @@ export default function ReviewSheet({
         target, rating, comment: comment.trim() || undefined,
         deliveryId, merchantId, marketId, orderId,
       });
+      // A delivery can be tipped once, after it is delivered. Offer it when switched on.
+      if (target === 'DELIVERY' && deliveryId) {
+        const offer = await fetchTipJob({ deliveryId }).catch(() => null);
+        if (offer?.enabled && offer.eligible) { setTip(offer); return; }
+      }
       onDone();
     } catch (e: any) {
       const msg = e?.message ?? '';
@@ -50,6 +58,17 @@ export default function ReviewSheet({
   };
 
   const LABELS = ['', 'Poor', 'Not great', 'Fine', 'Good', 'Excellent'];
+
+  if (tip && deliveryId) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-end bg-black/50">
+        <div className="w-full bg-white rounded-t-3xl p-5 pb-8">
+          <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-5" />
+          <TipPanel job={{ deliveryId }} status={tip} driverName={t('your courier')} onFinished={onDone} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/50">
