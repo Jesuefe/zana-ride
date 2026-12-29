@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.BitmapFactory;
+import android.widget.RemoteViews;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 
@@ -62,7 +64,7 @@ final class ZanaTripLive {
 
             Notification n = Build.VERSION.SDK_INT >= 36
                     ? Modern.build(ctx, title, text, progress, chip, tap)
-                    : legacy(ctx, title, text, progress, tap);
+                    : legacy(ctx, title, text, progress, chip, tap);
             nm.notify(notificationId(tripId), n);
         } catch (Exception ignored) {
             // A failed card must never take the app down.
@@ -75,11 +77,25 @@ final class ZanaTripLive {
         if (nm != null) nm.cancel(notificationId(tripId));
     }
 
-    private static Notification legacy(Context ctx, String title, String text, int progress, PendingIntent tap) {
+    private static RemoteViews card(Context ctx, String title, String text, int progress, String chip) {
+        RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.live_card);
+        v.setTextViewText(R.id.live_title, title);
+        v.setTextViewText(R.id.live_text, text);
+        v.setTextViewText(R.id.live_eta, chip == null ? "" : chip);
+        v.setProgressBar(R.id.live_bar, 100, progress, false);
+        return v;
+    }
+
+    private static Notification legacy(Context ctx, String title, String text, int progress, String chip, PendingIntent tap) {
+        RemoteViews card = card(ctx, title, text, progress, chip);
         return new NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(ctx.getApplicationInfo().icon)
+                .setSmallIcon(R.drawable.ic_stat_zana)
+                .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.drawable.zana_logo_card))
                 .setContentTitle(title)
                 .setContentText(text)
+                .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(card)
+                .setCustomBigContentView(card)
                 .setProgress(100, progress, false)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -101,7 +117,8 @@ final class ZanaTripLive {
                     .addProgressSegment(new Notification.ProgressStyle.Segment(100).setColor(GREEN))
                     .addProgressPoint(new Notification.ProgressStyle.Point(100).setColor(GREEN));
             Notification.Builder b = new Notification.Builder(ctx, CHANNEL_ID)
-                    .setSmallIcon(ctx.getApplicationInfo().icon)
+                    .setSmallIcon(Icon.createWithResource(ctx, R.drawable.ic_stat_zana))
+                    .setLargeIcon(Icon.createWithResource(ctx, R.drawable.zana_logo_card))
                     .setContentTitle(title)
                     .setContentText(text)
                     .setStyle(style)

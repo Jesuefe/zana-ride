@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingTop="2dp" android:paddingBottom="2dp">
+    <ImageView android:id="@+id/live_logo" android:layout_width="40dp" android:layout_height="40dp"
+        android:layout_marginEnd="12dp" android:src="@drawable/zana_logo_card" android:scaleType="fitCenter" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <TextView android:id="@+id/live_title" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
+                android:textStyle="bold" android:textSize="15sp" android:textColor="?android:attr/textColorPrimary" />
+            <TextView android:id="@+id/live_eta" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:textStyle="bold" android:textSize="15sp" android:textColor="#1A9E7A" />
+        </LinearLayout>
+        <TextView android:id="@+id/live_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:singleLine="true" android:ellipsize="end" android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+        <ProgressBar android:id="@+id/live_bar" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="22dp" android:layout_marginTop="4dp"
+            android:max="100" android:progressDrawable="@drawable/live_progress" />
+    </LinearLayout>
+</LinearLayout>
