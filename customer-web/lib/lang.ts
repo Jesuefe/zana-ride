@@ -359,6 +359,7 @@ Object.assign(UI, {
   'Could not send the tip. Try again.': { en: 'Could not send the tip. Try again.', fr: 'Impossible d\'envoyer le pourboire. Réessayez.', rw: 'Ntibishobotse kohereza inyongera. Ongera ugerageze.' },
   'your courier': { en: 'your courier', fr: 'votre coursier', rw: 'umuranga wawe' },
   'Enter a valid mobile money number.': { en: 'Enter a valid mobile money number.', fr: 'Entrez un numéro mobile money valide.', rw: 'Shyiramo nimero ya mobile money nyayo.' },
+  'Final price depends on the vehicle you choose': { en: 'Final price depends on the vehicle you choose', fr: 'Le prix final dépend du véhicule choisi', rw: 'Igiciro cya nyuma giterwa n\'igikoresho uzahitamo' },
   'Thank you!': { en: 'Thank you!', fr: 'Merci !', rw: 'Murakoze!' },
   'How was your ride with': { en: 'How was your ride with', fr: 'Urugendo rwanyu na', rw: 'Urugendo rwanyu na' },
   '?': { en: '?', fr: '?', rw: '?' },
