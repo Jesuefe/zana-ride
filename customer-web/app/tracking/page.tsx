@@ -17,6 +17,7 @@ import ReportModal from '../../components/ReportModal';
 import { useShakeDetector, requestMotionPermission } from '../../lib/shake';
 import { useLang } from '../../lib/LangContext';
 import DriverSheet from '../../components/trip/DriverSheet';
+import DriverAvatar from '../../components/trip/DriverAvatar';
 import WaitGame from '../../components/trip/WaitGame';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
@@ -62,9 +63,7 @@ function DriverCard({ trip, seatLabel, onChat, onCall, onOpen, hasUnreadMessage 
         {(driver as any).photoUrl ? (
           <img src={(driver as any).photoUrl} alt="" className="w-11 h-11 rounded-full object-cover border border-gray-100" />
         ) : (
-          <div className="w-11 h-11 rounded-full bg-zana-primary-light flex items-center justify-center">
-            <User size={20} className="text-zana-primary" />
-          </div>
+          <DriverAvatar size={44} />
         )}
         <div className="flex-1">
           {seatLabel && <p className="text-[11px] font-semibold text-zana-primary">{seatLabel}</p>}
