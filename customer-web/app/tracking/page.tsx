@@ -329,12 +329,12 @@ function TrackingContent() {
     if (!primaryTrip || !drv || drv.lastLat == null || drv.lastLng == null) return null;
     if (st0 !== 'DRIVER_ASSIGNED' && st0 !== 'DRIVER_EN_ROUTE') return null;
     const at = drv.lastLocationAt ? new Date(drv.lastLocationAt).getTime() : 0;
-    if (!at || Date.now() - at > 180_000) return null;
+    if (!at || Date.now() - at > 15 * 60_000) return null; // older fixes still give a rough idea; they show as "about"
     const R = 6371, rad = (d: number) => (d * Math.PI) / 180;
     const dLat = rad(primaryTrip.pickupLat - drv.lastLat), dLng = rad(primaryTrip.pickupLng - drv.lastLng);
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(drv.lastLat)) * Math.cos(rad(primaryTrip.pickupLat)) * Math.sin(dLng / 2) ** 2;
     const km = 2 * R * Math.asin(Math.sqrt(a));
-    return { min: Math.max(1, Math.round(((km * 1.3) / 20) * 60)), km };
+    return { min: Math.max(1, Math.round(((km * 1.3) / 20) * 60)), km, approx: Date.now() - at > 180_000 };
   })();
   const status = primaryTrip?.status ?? 'SEARCHING_DRIVER';
   useDocLock('zana-lock-dispatch', status === 'SEARCHING_DRIVER');
@@ -642,7 +642,7 @@ function TrackingContent() {
             <div className="w-2 h-2 rounded-full bg-zana-primary animate-pulse" />
             <div>
               <span className="text-base font-black text-zana-primary">
-                {t('Pick-up in')} {driverEta ? driverEta.durationText : `${pickupEstimate!.min} min`}
+                {t('Pick-up in')} {driverEta ? driverEta.durationText : `${pickupEstimate!.approx ? '~' : ''}${pickupEstimate!.min} min`}
               </span>
               <span className="text-xs text-gray-500 ml-1.5">· {driverEta ? driverEta.distanceText : `${pickupEstimate!.km.toFixed(1)} km`}</span>
             </div>
@@ -661,7 +661,7 @@ function TrackingContent() {
           </div>
         )}
         {rideIsActive && !routeInfo && !pickupEstimate && !driverEta && primaryTrip?.driver && (
-          <p className="text-sm text-zana-primary font-semibold mt-1">{t('Calculating ETA…')}</p>
+          <p className="text-sm text-zana-primary font-semibold mt-1">{status === 'RIDE_IN_PROGRESS' ? t('On your way') : t('Your driver is on the way')}</p>
         )}
         {rideIsActive && (
           <p className="text-xs text-zana-muted mt-1">{t('Shake your phone anytime to report a safety concern.')}</p>
