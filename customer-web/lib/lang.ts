@@ -365,6 +365,7 @@ Object.assign(UI, {
   'Set tip': { en: 'Set tip', fr: 'Valider le pourboire', rw: 'Emeza inyongera' },
   'Tip set. We\'ll send it after your ride.': { en: 'Tip set. We\'ll send it after your ride.', fr: 'Pourboire enregistré. Il sera envoyé après la course.', rw: 'Inyongera yemejwe. Izoherezwa nyuma y\'urugendo.' },
   'We\'ll deliver your tip after the ride': { en: 'We\'ll deliver your tip after the ride', fr: 'Nous remettrons votre pourboire après la course', rw: 'Tuzohereza inyongera yawe nyuma y\'urugendo' },
+  'Final price depends on the vehicle you choose': { en: 'Final price depends on the vehicle you choose', fr: 'Le prix final dépend du véhicule choisi', rw: 'Igiciro cya nyuma giterwa n\'igikoresho uzahitamo' },
   'Thank you!': { en: 'Thank you!', fr: 'Merci !', rw: 'Murakoze!' },
   'How was your ride with': { en: 'How was your ride with', fr: 'Urugendo rwanyu na', rw: 'Urugendo rwanyu na' },
   '?': { en: '?', fr: '?', rw: '?' },

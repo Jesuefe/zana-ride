@@ -161,7 +161,7 @@ export default function DeliverPage() {
   }, [dropoff, weight, vehicleType, pickup?.lat, pickup?.lng]);
 
   useEffect(() => {
-    if (!dropoff || !pickup || step < 4) return;
+    if (!dropoff || !pickup || step < 2) return;
     let live = true;
     (['BICYCLE', 'MOTO', 'CAR'] as const).forEach((v) => {
       quoteDelivery({ pickupLat: pickup.lat, pickupLng: pickup.lng, dropoffLat: dropoff.lat, dropoffLng: dropoff.lng, weight, vehicleType: v })
@@ -173,7 +173,15 @@ export default function DeliverPage() {
         });
     });
     return () => { live = false; setVehicleQuotes({}); };
-  }, [dropoff, weight, pickup?.lat, pickup?.lng, step >= 4]);
+  }, [dropoff, weight, pickup?.lat, pickup?.lng, step >= 2]);
+
+  // Before a vehicle is chosen, show the lowest to the highest price across the vehicles that can do this trip.
+  const feeRangeText = (() => {
+    const fees = Object.values(vehicleQuotes).flatMap((q) => (q && 'fee' in q ? [q.fee] : []));
+    if (fees.length < 2) return null;
+    const lo = Math.min(...fees), hi = Math.max(...fees);
+    return lo === hi ? null : `${lo.toLocaleString()} – ${hi.toLocaleString()} RWF`;
+  })();
 
   // If the chosen vehicle turns out unavailable for this trip, fall back to a motorbike.
   useEffect(() => {
@@ -532,7 +540,7 @@ export default function DeliverPage() {
             )}
             {quoteLoading && <p className="text-xs font-medium text-gray-500">{t('Calculating delivery price…')}</p>}
             {quote && <div className="flex items-center justify-between rounded-2xl bg-zana-primary-dark px-4 py-4 text-white">
-              <div><p className="text-[11px] text-white/70">{t('Estimated delivery fee')}</p><p className="mt-1 text-xl font-black">{quote.fee.toLocaleString()} RWF</p></div>
+              <div><p className="text-[11px] text-white/70">{t('Estimated delivery fee')}</p><p className="mt-1 text-xl font-black">{feeRangeText ?? `${quote.fee.toLocaleString()} RWF`}</p>{feeRangeText && <p className="mt-0.5 text-[10px] text-white/70">{t('Final price depends on the vehicle you choose')}</p>}</div>
               <div className="text-right"><p className="text-xs font-semibold text-white">~{Math.max(1, Math.round(quote.durationMinutes))} min</p><p className="text-[10px] text-white/70">{quote.distanceKm} km</p></div>
             </div>}
           </section>
