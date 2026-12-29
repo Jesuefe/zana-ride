@@ -82,6 +82,10 @@ export async function fetchMyDeliveries() {
   return api.get<Delivery[]>('/deliveries');
 }
 
+export async function cancelDelivery(id: string) {
+  return api.post<{ status: 'CANCELLED'; refunded: number }>(`/deliveries/${id}/cancel`, {});
+}
+
 export async function checkDeliveryPaymentStatus(id: string) {
   return api.get<{ status: 'confirmed' | 'pending' | 'failed' }>(`/deliveries/${id}/payment-status`);
 }
