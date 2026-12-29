@@ -15,7 +15,7 @@ html,body{height:100%;background:#031a16;overflow:hidden;font-family:'Nunito',sy
 canvas{position:absolute;left:0;top:0;width:390px;height:844px}
 #ui{position:absolute;inset:0}
 button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer}
-.sp{display:inline-block;background-image:url(atlas.webp);background-repeat:no-repeat;flex:none}
+.sp{display:inline-block;background-image:url(atlas-2.webp);background-repeat:no-repeat;flex:none}
 .scr{position:absolute;inset:0;display:flex;flex-direction:column;padding:16px 16px 14px}
 .solid{background:var(--dk)}
 .row{display:flex;align-items:center;gap:8px}.sb{justify-content:space-between}.grow{flex:1}
@@ -874,7 +874,7 @@ function boot(){
 }
 IMG.onload=()=>{imgOK=true;(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot)};
 IMG.onerror=()=>{boot()};
-IMG.src='atlas.webp';
+IMG.src='atlas-2.webp';
 })();
 </script>
 </body>
