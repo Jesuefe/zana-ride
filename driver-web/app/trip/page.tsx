@@ -128,6 +128,7 @@ function TripContent() {
   const serverPosAtRef = useRef(0);
   const serverPrevRef = useRef<{ lat: number; lng: number; at: number; speed: number | null; heading: number | null } | null>(null);
   const [showRating, setShowRating] = useState(false);
+  const finishedRef = useRef(false);
   const [showCancel, setShowCancel] = useState(false);
   const [showReturnPrompt, setShowReturnPrompt] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -210,6 +211,8 @@ function TripContent() {
         const t = await fetchMyActiveTrip();
         if (cancelled) return;
         if (!t) {
+          // The driver just finished this trip and is rating the passenger.
+          if (finishedRef.current) return;
           // Previously redirected instantly and silently the moment the
           // trip stopped being "active" — which happens the exact
           // instant a customer cancels. This raced directly against the
@@ -280,7 +283,10 @@ function TripContent() {
           // The driver does not type anything: the customer is asked to pay in their own app.
           void sendMomoPrompt();
         } else {
-          router.replace('/');
+          // Ask the driver to rate the passenger before going home. The trip is no
+          // longer "active", so the poll must not treat that as a cancelled ride.
+          finishedRef.current = true;
+          setShowRating(true);
         }
       }
       return true;
@@ -744,7 +750,7 @@ function TripContent() {
         <RatingModal
           tripId={trip.id}
           driverName={trip.customer?.firstName ?? tt('passenger', lang)}
-          onClose={() => setShowRating(false)}
+          onClose={() => { setShowRating(false); if (finishedRef.current) router.replace('/'); }}
         />
       )}
       {/* ── Ride cancelled by customer ────────────────────────────────── */}
