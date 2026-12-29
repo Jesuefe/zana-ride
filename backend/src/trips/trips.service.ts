@@ -785,9 +785,12 @@ export class TripsService {
           if ((trip as any).promoDiscount > 0) await this.creditPromoCashSubsidy(trip.driverId, tripId, (trip as any).promoDiscount).catch(() => {});
           this.commissionDebtService.handleTripCompletion(tripId, fare, trip.driverId, paymentMethod).catch(() => {});
         }
+        // Zana wallet: the rider's wallet was already debited above, so the
+        // driver is credited their share (fare minus commission) right away.
+        // Without this the rider paid and the driver received nothing.
         // Company-billed: Zana collects from the business by invoice, so the
         // driver is credited their share digitally right away.
-        if (paymentMethod === 'BUSINESS') {
+        if (paymentMethod === 'BUSINESS' || paymentMethod === 'WALLET') {
           this.commissionDebtService.handleTripCompletion(tripId, fare, trip.driverId, paymentMethod).catch(() => {});
         }
         this.pointsService.earnForRide(trip.customerId, fare, tripId).catch(() => {});
