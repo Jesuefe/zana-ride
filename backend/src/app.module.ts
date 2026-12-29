@@ -21,6 +21,7 @@ import { UsersModule } from './users/users.module';
 import { DriversModule } from './drivers/drivers.module';
 import { TripsModule } from './trips/trips.module';
 import { WalletModule } from './wallet/wallet.module';
+import { TipsModule } from './tips/tips.module';
 import { MerchantModule } from './merchant/merchant.module';
 import { DeliveriesModule } from './deliveries/deliveries.module';
 import { AdminModule } from './admin/admin.module';
@@ -81,6 +82,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     DriversModule,
     TripsModule,
     WalletModule,
+    TipsModule,
     MerchantModule,
     DiscoveryModule,
     PackagingModule,

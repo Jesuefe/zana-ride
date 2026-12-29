@@ -5,6 +5,8 @@ import { Star, X, Loader2 } from 'lucide-react';
 import { api } from '../lib/api/client';
 import { useLang } from '../lib/LangContext';
 import { maybeAskForStoreReview } from '../lib/storeReview';
+import TipPanel from './TipPanel';
+import { fetchTipJob, type TipJobStatus } from '../lib/api/tips';
 
 export default function RatingModal({
   tripId,
@@ -21,6 +23,7 @@ export default function RatingModal({
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [tip, setTip] = useState<TipJobStatus | null>(null);
 
   const QUICK = ['Great driver!', 'Very punctual', 'Safe driving', 'Friendly', 'Clean vehicle'];
 
@@ -30,6 +33,9 @@ export default function RatingModal({
     try {
       await api.post(`/ratings/trip/${tripId}`, { score, comment, raterRole: 'CUSTOMER' });
       setDone(true);
+      // Offer an optional tip when it is switched on and this ride can still be tipped.
+      const offer = await fetchTipJob({ tripId }).catch(() => null);
+      if (offer?.enabled && offer.eligible) { setTip(offer); return; }
       // A happy rider may get Google's rating sheet after our thank-you; failures never matter here.
       setTimeout(() => { onClose(); void maybeAskForStoreReview(score).catch(() => {}); }, 1500);
     } catch {
@@ -53,6 +59,12 @@ export default function RatingModal({
           <div className="text-center py-4">
             <p className="text-2xl mb-2 font-bold text-zana-primary">{t('Thank you!')}</p>
             <p className="font-semibold text-gray-900">{t('Thanks for rating')} {driverName}!</p>
+            {tip && (
+              <div className="mt-4 border-t border-gray-100 pt-4 text-left">
+                <TipPanel job={{ tripId }} status={tip} driverName={driverName}
+                  onFinished={() => { onClose(); void maybeAskForStoreReview(score).catch(() => {}); }} />
+              </div>
+            )}
           </div>
         ) : (
           <>

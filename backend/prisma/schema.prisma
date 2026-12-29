@@ -2706,3 +2706,27 @@ model ShieldHeartbeat {
   metrics   String?
   updatedAt DateTime @default(now())
 }
+
+// Optional thank-you from a customer to a driver after a completed ride or
+// delivery. Passed straight through to the driver's wallet: no commission,
+// not Zana revenue. One tip per job. Additive table, no relations on purpose.
+model Tip {
+  id           String    @id @default(uuid())
+  tripId       String?   @unique
+  deliveryId   String?   @unique
+  customerId   String
+  driverUserId String
+  amount       Int
+  method       String    // WALLET | MOBILE_MONEY
+  status       String    @default("COMPLETED") // PENDING | COMPLETED | FAILED
+  anonymous    Boolean   @default(false)
+  providerRef  String?   @unique
+  flagged      Boolean   @default(false)
+  flagReason   String?
+  createdAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  @@index([driverUserId, createdAt])
+  @@index([customerId, createdAt])
+  @@index([flagged, createdAt])
+}

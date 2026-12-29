@@ -29,6 +29,7 @@ export default function EarningsPage() {
   const [data, setData] = useState<EarningsSummary | null>(null);
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [recent, setRecent] = useState<any[]>([]);
+  const [tips, setTips] = useState<{ today: { amount: number; count: number }; week: { amount: number; count: number }; recent: { id: string; amount: number; at: string; from: string }[] } | null>(null);
 
   // Pay Debt Now — mirrors the exact same initiate/poll pattern already
   // proven on the customer app's MoMo top-up flow.
@@ -70,6 +71,8 @@ export default function EarningsPage() {
     api.get<any[]>('/wallet/history?limit=5').then(setRecent).catch(() => {});
   };
   useEffect(() => { api.get<any[]>('/wallet/history?limit=5').then(setRecent).catch(() => {}); }, []);
+  // Tips from riders and customers. Shown only once the driver has received one.
+  useEffect(() => { api.get<any>('/tips/mine').then(setTips).catch(() => {}); }, []);
 
   const fmt = (n: number) => `${n.toLocaleString()} RWF`;
 
@@ -172,6 +175,26 @@ export default function EarningsPage() {
             </div>
           ))}
         </div>
+
+        {tips && tips.recent.length > 0 && (
+          <div className="bg-white rounded-2xl p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <p className="font-semibold text-gray-900">{dt('Tips')}</p>
+              <p className="text-xs text-gray-500">{dt('Today')}: <b className="text-gray-900">{fmt(tips.today.amount)}</b> · {dt('This week')}: <b className="text-gray-900">{fmt(tips.week.amount)}</b></p>
+            </div>
+            <div className="space-y-2">
+              {tips.recent.slice(0, 5).map(r => (
+                <div key={r.id} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-900 truncate">{r.from}</p>
+                    <p className="text-[11px] text-gray-400">{new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</p>
+                  </div>
+                  <p className="text-sm font-bold text-green-600 shrink-0">+{Number(r.amount).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="bg-white rounded-2xl p-4 shadow-sm flex gap-8">
           <div className="flex items-center gap-2"><Car size={18} className="text-zana-primary" /><div><p className="text-lg font-black text-gray-900">{data?.totalTrips ?? '…'}</p><p className="text-xs text-gray-500">{dt('Rides')}</p></div></div>
