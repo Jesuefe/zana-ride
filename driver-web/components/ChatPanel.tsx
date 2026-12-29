@@ -69,7 +69,7 @@ export default function ChatPanel({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-white">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 bg-white">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 bg-white" style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}>
         <div className="w-9 h-9 rounded-full bg-zana-primary-light flex items-center justify-center">
           <MessageCircle size={16} className="text-zana-primary" />
         </div>
