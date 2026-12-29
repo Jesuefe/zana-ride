@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronRight, MessageCircle, PhoneCall, Star, User, UserRound, X, ArrowLeft, Crown, Medal, ShieldCheck } from 'lucide-react';
+import { ChevronRight, MessageCircle, PhoneCall, Star, UserRound, X, ArrowLeft, Crown, Medal, ShieldCheck } from 'lucide-react';
 import { useLang } from '../../lib/LangContext';
+import DriverAvatar from './DriverAvatar';
 
 // What the trip API already returns about the assigned driver (no new endpoint needed).
 export type SheetDriver = {
@@ -35,7 +36,7 @@ export function driverBadges(trips: number, rating: number): { icon: 'crown' | '
 function Avatar({ url, size }: { url?: string | null; size: number }) {
   return url
     ? <img src={url} alt="" style={{ width: size, height: size }} className="rounded-full object-cover border-2 border-white shadow" />
-    : <div style={{ width: size, height: size }} className="rounded-full bg-zana-primary-light flex items-center justify-center"><User size={size / 2} className="text-zana-primary" /></div>;
+    : <DriverAvatar size={size} />;
 }
 
 export default function DriverSheet({ driver, onClose, onChat, onCall }: { driver: SheetDriver; onClose: () => void; onChat: () => void; onCall: () => void }) {
