@@ -513,6 +513,7 @@ function TrackingContent() {
             </div>
           </div>
           <footer className="zana-dispatch-minimal-footer">
+            {cancelError && <p role="alert" style={{ margin: '0 0 8px', color: '#dc2626', fontSize: 12, fontWeight: 700, textAlign: 'center' }}>{cancelError}</p>}
             <button type="button" onClick={handleCancel}>{t('Cancel ride')}</button>
             <p>{t('Please keep this screen open while we search.')}</p>
           </footer>

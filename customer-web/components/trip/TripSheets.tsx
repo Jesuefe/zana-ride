@@ -27,7 +27,7 @@ export const isAirport = (address?: string | null) => /airport|kigali internatio
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { t } = useLang();
   return (
-    <div className="fixed inset-0 z-[70] flex items-end bg-black/40" onClick={onClose} role="presentation">
+    <div className="fixed inset-0 z-[110] flex items-end bg-black/40" onClick={onClose} role="presentation">
       <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 pb-8 shadow-2xl">
         <div className="mb-3 flex items-start justify-between gap-3">
           <h2 className="text-xl font-black text-gray-900">{title}</h2>
