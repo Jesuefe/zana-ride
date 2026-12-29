@@ -52,6 +52,11 @@ export class DeliveriesController {
     return this.deliveriesService.findForCustomer(user.sub);
   }
 
+  @Post(':id/cancel')
+  cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.deliveriesService.cancelByCustomer(id, user.sub);
+  }
+
   @Get('payment-request')
   paymentRequest(@CurrentUser() user: JwtPayload) { return this.deliveriesService.pendingPaymentFor(user.sub); }
 

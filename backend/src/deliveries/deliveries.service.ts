@@ -1,6 +1,7 @@
 import { bicycleFareForDistance, bicycleLimits, bikeFareForDistance, registerDeliveryRatesSource } from '../common/delivery-fee';
 import { BICYCLE_WEIGHTS, courierMayTake } from './bicycle.rules';
 import { debitWalletForPurchase } from '../wallet/service-charge.util';
+import { creditCancelledDelivery } from '../wallet/delivery-refund.util';
 import { loadFinanceConfig, serviceChargeFor } from '../finance/finance-control.service';
 import { assertCashAllowed } from '../finance/finance-control.service';
 import { ReceiptsService } from '../email/receipts.service';
@@ -723,6 +724,74 @@ export class DeliveriesService {
         }
       }
     } catch { /* best effort */ }
+  }
+
+
+  // ── Cancelling a delivery nobody has picked up ────────────────────────────
+  // A request waits this long for a courier before the system cancels and refunds it.
+  static readonly UNCLAIMED_MINUTES = 30;
+
+  /**
+   * Cancel a delivery that has no courier yet and give the money back to the payer's wallet.
+   * Safe to call twice: the status change is atomic and the refund checks its own ledger row.
+   * Deliveries that belong to a shop/market order are left to the order's own cancel and refund.
+   */
+  private async cancelUnclaimed(id: string, ownerCheck?: (d: any) => boolean | Promise<boolean>): Promise<{ refunded: number; customerId: string | null }> {
+    const d: any = await this.prisma.delivery.findUnique({ where: { id }, include: { merchant: { select: { userId: true } } } });
+    if (!d) throw new NotFoundException('Delivery not found');
+    if (ownerCheck && !(await ownerCheck(d))) throw new ForbiddenException('Not your delivery');
+    if (d.orderId) throw new BadRequestException('ORDER_DELIVERY_CANCEL_THE_ORDER');
+    if (d.status === DeliveryStatus.CANCELLED) throw new BadRequestException('ALREADY_CANCELLED');
+    if (d.status !== DeliveryStatus.REQUESTED || d.driverId) throw new BadRequestException('COURIER_ALREADY_ASSIGNED');
+    const payerUserId: string | undefined = d.customerId ?? d.merchant?.userId;
+    const refunded = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.delivery.updateMany({ where: { id, status: DeliveryStatus.REQUESTED, driverId: null }, data: { status: DeliveryStatus.CANCELLED } });
+      if (count === 0) throw new BadRequestException('STATUS_ALREADY_CHANGED');
+      if (!payerUserId) return 0;
+      return creditCancelledDelivery(tx, { id, payerUserId, fee: d.fee, promoDiscount: d.promoDiscount, paid: !!d.paid });
+    });
+    this.notifyOffersGone(id, 'CANCELLED');
+    await this.promos.cancelReservation(undefined, undefined, id).catch(() => {});
+    return { refunded, customerId: payerUserId ?? null };
+  }
+
+  /** The customer (or the business that placed it) cancels before a courier accepts. */
+  async cancelByCustomer(id: string, userId: string) {
+    const r = await this.cancelUnclaimed(id, (d) => d.customerId === userId || d.merchant?.userId === userId);
+    this.gateway.sendToUser(userId, 'delivery:cancelled', { deliveryId: id, reason: 'CUSTOMER', refunded: r.refunded });
+    return { status: 'CANCELLED', refunded: r.refunded };
+  }
+
+  /** Every minute: requests nobody took within the wait are cancelled and refunded. */
+  @Cron(CronExpression.EVERY_MINUTE)
+  async cancelUnclaimedDeliveries() {
+    try {
+      const cutoff = new Date(Date.now() - DeliveriesService.UNCLAIMED_MINUTES * 60_000);
+      const stale: any[] = await this.prisma.delivery.findMany({
+        where: {
+          status: DeliveryStatus.REQUESTED, driverId: null, orderId: null, createdAt: { lt: cutoff },
+          OR: [{ paid: true }, { paymentMethod: 'CASH' }],
+        } as any,
+        select: { id: true, customerId: true, merchant: { select: { userId: true } } } as any,
+        take: 25,
+      });
+      for (const d of stale) {
+        try {
+          const r = await this.cancelUnclaimed(d.id);
+          const who = r.customerId;
+          this.logger.log(`[DELIVERY] ${d.id} auto-cancelled (no courier in ${DeliveriesService.UNCLAIMED_MINUTES} min), refunded ${r.refunded} RWF`);
+          if (who) {
+            const body = r.refunded > 0 ? `No courier was available. ${r.refunded.toLocaleString()} RWF is back in your Zana wallet.` : 'No courier was available, so the request was cancelled.';
+            this.gateway.sendToUser(who, 'delivery:cancelled', { deliveryId: d.id, reason: 'NO_COURIER', refunded: r.refunded });
+            this.push?.sendToUser(who, { title: 'Delivery cancelled', body }, { type: 'delivery_cancelled', deliveryId: d.id }).catch(() => {});
+          }
+        } catch (e: any) {
+          if (!/STATUS_ALREADY_CHANGED|COURIER_ALREADY_ASSIGNED|ALREADY_CANCELLED/.test(e?.message ?? '')) this.logger.warn(`[DELIVERY] auto-cancel ${d.id}: ${e?.message}`);
+        }
+      }
+    } catch (e: any) {
+      this.logger.warn(`[DELIVERY] auto-cancel sweep: ${e?.message}`);
+    }
   }
 
   @Cron(CronExpression.EVERY_HOUR)
