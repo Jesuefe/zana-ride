@@ -28,6 +28,12 @@ export class CallsController {
     return this.callsService.getActiveCall(user.sub);
   }
 
+  // Other party's number for a direct carrier call (live rides only)
+  @Get('direct-number/:rideId')
+  directNumber(@CurrentUser() user: JwtPayload, @Param('rideId') rideId: string) {
+    return this.callsService.getDirectNumber(user.sub, rideId);
+  }
+
   // Status of one call (used when the app is opened from a call notification)
   @Get(':callId')
   status(@CurrentUser() user: JwtPayload, @Param('callId') callId: string) {

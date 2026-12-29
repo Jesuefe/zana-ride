@@ -250,8 +250,16 @@ function TrackingContent() {
       }
     });
 
-    socket.on('call:declined', () => { setShowCall(false); });
-    socket.on('call:cancelled', () => { setShowCall(false); });
+    // Whatever ends a call on the other side must also clear our call
+    // screen, otherwise it keeps showing "calling" after a decline or no answer.
+    const endOutgoing = (msg?: string) => {
+      setShowCall(false);
+      setCallData(null);
+      if (msg) { setCallNotice(msg); setTimeout(() => setCallNotice(''), 4000); }
+    };
+    socket.on('call:declined', () => endOutgoing(t('The driver declined the call.')));
+    socket.on('call:missed', () => endOutgoing(t('No answer. Try again or use a direct call.')));
+    socket.on('call:cancelled', () => endOutgoing());
     socket.on('call:ended', () => { setShowCall(false); setCallData(null); });
     socket.on('chat:message', () => {
       if (!showChatRef.current) setHasUnreadMessage(true);
@@ -471,6 +479,20 @@ function TrackingContent() {
       setShowCall(true);
     } catch (e: any) {
       console.error('[CALL] Failed to start call:', e?.message);
+    }
+  };
+
+  // Plain phone call over the carrier network (uses airtime, shows numbers).
+  const callDirect = async () => {
+    haptic('tap');
+    const tripId = primaryTrip?.id;
+    if (!tripId) return;
+    try {
+      const res = await api.get<{ phone: string }>(`/calls/direct-number/${tripId}`);
+      if (res?.phone) window.location.href = `tel:${res.phone}`;
+    } catch {
+      setCallNotice(t('Could not get the number right now. Try the in-app call.'));
+      setTimeout(() => setCallNotice(''), 4000);
     }
   };
 
@@ -751,9 +773,9 @@ function TrackingContent() {
       {showCancelReason && <CancelReasonSheet late={['DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER_ARRIVED'].includes(status)} onClose={() => setShowCancelReason(false)} onConfirm={doCancel} />}
       {showAddStop && primaryTrip && <AddStopSheet trip={primaryTrip} onClose={() => setShowAddStop(false)} onRequested={() => setRefreshTick(n => n + 1)} />}
       {showDriverSheet && primaryTrip?.driver && (
-        <DriverSheet driver={primaryTrip.driver as any} onClose={() => setShowDriverSheet(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => startCall()} />
+        <DriverSheet driver={primaryTrip.driver as any} onClose={() => setShowDriverSheet(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => setShowContact(true)} />
       )}
-      {showContact && <ContactDriverSheet onClose={() => setShowContact(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={startCall} />}
+      {showContact && <ContactDriverSheet onCallDirect={callDirect} onClose={() => setShowContact(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={startCall} />}
       {showWaitInfo && <WaitingInfoSheet onClose={() => setShowWaitInfo(false)} freeMinutes={primaryTrip?.waitingPolicy?.freeWaitingMinutes ?? 10} perMinute={primaryTrip?.waitingPolicy?.waitingPerMinute ?? 100} />}
 
       {showChat && primaryTrip && (

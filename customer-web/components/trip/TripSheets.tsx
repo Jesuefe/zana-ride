@@ -1,7 +1,7 @@
 'use client';
 
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { CalendarClock, Heart, Loader2, MapPin, MessageCircle, PhoneCall, Plus, Search, X } from 'lucide-react';
+import { CalendarClock, Heart, Loader2, MapPin, MessageCircle, Phone, PhoneCall, Plus, Search, X } from 'lucide-react';
 import { ApiTrip, StopQuote, cancelStopRequest, quoteStop, requestStop } from '../../lib/api/trips';
 import { PlaceSuggestion, getPlaceCoordinates, searchPlaces } from '../../lib/places-api';
 import { useLang } from '../../lib/LangContext';
@@ -40,7 +40,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 // Tap "Chat" or "Call" in one place. Calls go through the app, so neither side sees the other's number.
-export function ContactDriverSheet({ onClose, onChat, onCall }: { onClose: () => void; onChat: () => void; onCall: () => void }) {
+export function ContactDriverSheet({ onClose, onChat, onCall, onCallDirect }: { onClose: () => void; onChat: () => void; onCall: () => void; onCallDirect: () => void }) {
   const { t } = useLang();
   const Option = ({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) => (
     <button type="button" onClick={() => { onClose(); onClick(); }} className="flex flex-1 flex-col items-center gap-2 rounded-2xl p-3 active:scale-95">
@@ -53,8 +53,9 @@ export function ContactDriverSheet({ onClose, onChat, onCall }: { onClose: () =>
       <div className="flex">
         <Option icon={<MessageCircle size={26} />} label={t('Chat with driver')} onClick={onChat} />
         <Option icon={<PhoneCall size={26} />} label={t('Call driver in-app')} onClick={onCall} />
+        <Option icon={<Phone size={26} />} label={t('Call directly')} onClick={onCallDirect} />
       </div>
-      <p className="mt-2 text-center text-xs text-gray-500">{t('Calls go through the Zana app, so your number stays private.')}</p>
+      <p className="mt-2 text-center text-xs text-gray-500">{t('In-app calls are free and keep your number private. A direct call uses your airtime and shares your number.')}</p>
     </Sheet>
   );
 }
