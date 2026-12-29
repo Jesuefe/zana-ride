@@ -48,23 +48,58 @@ export class TripsService {
     @Optional() private push?: PushService,
   ) {}
 
-  private async roadRoute(pickup: LatLng, destination: LatLng) {
-    const url = `https://router.project-osrm.org/route/v1/driving/${pickup.lng},${pickup.lat};${destination.lng},${destination.lat}?overview=false`;
+  /** One routing call with its own timeout; returns null instead of throwing so the next source can be tried. */
+  private async fetchRoute(url: string, pick: (data: any) => { km: number; minutes: number } | null, ms: number) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), ms);
     try {
       const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
-      if (!response.ok) throw new Error(`Routing service returned ${response.status}`);
-      const data = await response.json() as any;
-      const route = data?.routes?.[0];
-      if (!route?.distance) throw new Error('No drivable route found');
-      return {
-        distanceKm: Math.max(0.8, route.distance / 1000),
-        durationMinutes: Math.max(2, Math.round(route.duration / 60)),
-      };
+      if (!response.ok) return null;
+      return pick(await response.json());
+    } catch {
+      return null;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * Road distance and time for pricing. Zana's own Valhalla is tried first, then the public OSRM
+   * server, and if both are unavailable a straight-line estimate (x1.35 for roads, 25 km/h) is used
+   * so a rider is never blocked from getting a fare just because a routing service is down.
+   */
+  private async roadRoute(pickup: LatLng, destination: LatLng) {
+    const valhalla = (process.env.VALHALLA_URL || '').replace(/\/$/, '');
+    let found: { km: number; minutes: number } | null = null;
+    if (valhalla) {
+      const q = encodeURIComponent(JSON.stringify({
+        locations: [{ lat: pickup.lat, lon: pickup.lng }, { lat: destination.lat, lon: destination.lng }],
+        costing: 'auto',
+      }));
+      found = await this.fetchRoute(`${valhalla}/route?json=${q}`, (d) => {
+        const sm = d?.trip?.summary;
+        return sm?.length > 0 ? { km: sm.length, minutes: sm.time / 60 } : null;
+      }, 4000);
+    }
+    if (!found) {
+      const base = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
+      found = await this.fetchRoute(
+        `${base}/route/v1/driving/${pickup.lng},${pickup.lat};${destination.lng},${destination.lat}?overview=false`,
+        (d) => { const r = d?.routes?.[0]; return r?.distance ? { km: r.distance / 1000, minutes: r.duration / 60 } : null; },
+        5000,
+      );
+    }
+    if (!found) {
+      const rad = (x: number) => (x * Math.PI) / 180;
+      const h = Math.sin(rad(destination.lat - pickup.lat) / 2) ** 2
+        + Math.cos(rad(pickup.lat)) * Math.cos(rad(destination.lat)) * Math.sin(rad(destination.lng - pickup.lng) / 2) ** 2;
+      const km = 12742 * Math.asin(Math.sqrt(h)) * 1.35;
+      found = { km, minutes: (km / 25) * 60 };
+    }
+    return {
+      distanceKm: Math.max(0.8, found.km),
+      durationMinutes: Math.max(2, Math.round(found.minutes)),
+    };
   }
 
   // Price lock: a quote shown to a signed-in customer is honoured for three
