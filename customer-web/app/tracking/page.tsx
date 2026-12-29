@@ -16,6 +16,8 @@ import TripCompleteBurst from '../../components/TripCompleteBurst';
 import ReportModal from '../../components/ReportModal';
 import { useShakeDetector, requestMotionPermission } from '../../lib/shake';
 import { useLang } from '../../lib/LangContext';
+import DriverSheet from '../../components/trip/DriverSheet';
+import WaitGame from '../../components/trip/WaitGame';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
 import TripSafety from '../../components/TripSafety';
@@ -43,7 +45,7 @@ function formatElapsed(totalSeconds: number) {
 
 type GroupTrip = ApiTrip & { groupSeatIndex: number | null };
 
-function DriverCard({ trip, seatLabel, onChat, onCall, hasUnreadMessage }: { trip: ApiTrip; seatLabel?: string; onChat?: () => void; onCall?: () => void; hasUnreadMessage?: boolean }) {
+function DriverCard({ trip, seatLabel, onChat, onCall, onOpen, hasUnreadMessage }: { trip: ApiTrip; seatLabel?: string; onChat?: () => void; onCall?: () => void; onOpen?: () => void; hasUnreadMessage?: boolean }) {
   const { t } = useLang();
   const driver = trip.driver;
   if (!driver || trip.status === 'RIDE_COMPLETED') return null;
@@ -56,6 +58,7 @@ function DriverCard({ trip, seatLabel, onChat, onCall, hasUnreadMessage }: { tri
   return (
     <div className="mt-3">
       <div className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+        <div role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined} onClick={onOpen} onKeyDown={onOpen ? (e) => { if (e.key === 'Enter') onOpen(); } : undefined} className={`flex flex-1 items-center gap-3 ${onOpen ? 'cursor-pointer' : ''}`}>
         {(driver as any).photoUrl ? (
           <img src={(driver as any).photoUrl} alt="" className="w-11 h-11 rounded-full object-cover border border-gray-100" />
         ) : (
@@ -71,6 +74,7 @@ function DriverCard({ trip, seatLabel, onChat, onCall, hasUnreadMessage }: { tri
             <span className="flex items-center gap-0.5"><Star size={11} className="text-zana-secondary fill-zana-secondary" /> {driver.rating.toFixed(1)}</span>
             {(driver as any).totalTrips && <span>· {(driver as any).totalTrips} {t('rides')}</span>}
           </div>
+        </div>
         </div>
         <div className="flex items-center gap-2">
           {onChat && (
@@ -146,6 +150,7 @@ function TrackingContent() {
   const [driverEta, setDriverEta] = useState<{ durationText: string; distanceText: string } | null>(null);
   const [waitingSeconds, setWaitingSeconds] = useState(0);
   const [showContact, setShowContact] = useState(false);
+  const [showDriverSheet, setShowDriverSheet] = useState(false);
   const [showAddStop, setShowAddStop] = useState(false);
   const [showCancelReason, setShowCancelReason] = useState(false);
   const [showWaitInfo, setShowWaitInfo] = useState(false);
@@ -310,6 +315,20 @@ function TrackingContent() {
     const t = setInterval(calc, 15000);
     return () => clearInterval(t);
   }, [primaryTrip?.driver?.lastLat, primaryTrip?.driver?.lastLng, primaryTrip?.status]);
+  // Straight-line estimate, used when the map service has not answered (the old screen sat on "Calculating ETA…").
+  const pickupEstimate = (() => {
+    const drv = primaryTrip?.driver as any;
+    const st0 = primaryTrip?.status;
+    if (!primaryTrip || !drv || drv.lastLat == null || drv.lastLng == null) return null;
+    if (st0 !== 'DRIVER_ASSIGNED' && st0 !== 'DRIVER_EN_ROUTE') return null;
+    const at = drv.lastLocationAt ? new Date(drv.lastLocationAt).getTime() : 0;
+    if (!at || Date.now() - at > 180_000) return null;
+    const R = 6371, rad = (d: number) => (d * Math.PI) / 180;
+    const dLat = rad(primaryTrip.pickupLat - drv.lastLat), dLng = rad(primaryTrip.pickupLng - drv.lastLng);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(drv.lastLat)) * Math.cos(rad(primaryTrip.pickupLat)) * Math.sin(dLng / 2) ** 2;
+    const km = 2 * R * Math.asin(Math.sqrt(a));
+    return { min: Math.max(1, Math.round(((km * 1.3) / 20) * 60)), km };
+  })();
   const status = primaryTrip?.status ?? 'SEARCHING_DRIVER';
   useDocLock('zana-lock-dispatch', status === 'SEARCHING_DRIVER');
   useEffect(() => {
@@ -597,15 +616,21 @@ function TrackingContent() {
         )}
 
         {/* Driver on the way — show how far away they are */}
-        {driverEta && (
+        {(driverEta || pickupEstimate) && (
           <div className="flex items-center gap-2 mt-2 bg-zana-primary-light rounded-2xl px-4 py-2.5 w-fit">
             <div className="w-2 h-2 rounded-full bg-zana-primary animate-pulse" />
             <div>
               <span className="text-base font-black text-zana-primary">
-                {driverEta.durationText} {t('to your pickup')}
+                {t('Pick-up in')} {driverEta ? driverEta.durationText : `${pickupEstimate!.min} min`}
               </span>
-              <span className="text-xs text-gray-500 ml-1.5">· {driverEta.distanceText}</span>
+              <span className="text-xs text-gray-500 ml-1.5">· {driverEta ? driverEta.distanceText : `${pickupEstimate!.km.toFixed(1)} km`}</span>
             </div>
+          </div>
+        )}
+        {(status === 'DRIVER_ASSIGNED' || status === 'DRIVER_EN_ROUTE' || status === 'DRIVER_ARRIVED') && primaryTrip?.pickupAddress && (
+          <div className="mt-3 rounded-2xl border border-gray-100 p-3">
+            <p className="text-xs text-zana-muted">{t('Pick-up spot')}</p>
+            <p className="text-sm font-bold text-gray-900">{t('Meet at your pick-up spot on')} {primaryTrip.pickupAddress}</p>
           </div>
         )}
         {rideIsActive && routeInfo && !driverEta && (
@@ -614,7 +639,7 @@ function TrackingContent() {
             <span className="text-xs text-zana-muted">· {routeInfo.distanceText} {t('remaining')}{rideInProgress && dropoffClock(routeInfo.durationText) ? ` · ${t('Drop-off at')} ${dropoffClock(routeInfo.durationText)}` : ''}</span>
           </div>
         )}
-        {rideIsActive && !routeInfo && primaryTrip?.driver && (
+        {rideIsActive && !routeInfo && !pickupEstimate && !driverEta && primaryTrip?.driver && (
           <p className="text-sm text-zana-primary font-semibold mt-1">{t('Calculating ETA…')}</p>
         )}
         {rideIsActive && (
@@ -649,7 +674,9 @@ function TrackingContent() {
                 }
               }} />
             ))
-          : trip && <DriverCard trip={trip} hasUnreadMessage={hasUnreadMessage} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => setShowContact(true)} />}
+          : trip && <DriverCard trip={trip} hasUnreadMessage={hasUnreadMessage} onOpen={() => setShowDriverSheet(true)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => setShowContact(true)} />}
+
+        {!isGroup && (status === 'DRIVER_ASSIGNED' || status === 'DRIVER_EN_ROUTE') && <WaitGame />}
 
         {!isGroup && primaryTrip && rideIsActive && (
           <>
@@ -724,6 +751,9 @@ function TrackingContent() {
 
       {showCancelReason && <CancelReasonSheet late={['DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER_ARRIVED'].includes(status)} onClose={() => setShowCancelReason(false)} onConfirm={doCancel} />}
       {showAddStop && primaryTrip && <AddStopSheet trip={primaryTrip} onClose={() => setShowAddStop(false)} onRequested={() => setRefreshTick(n => n + 1)} />}
+      {showDriverSheet && primaryTrip?.driver && (
+        <DriverSheet driver={primaryTrip.driver as any} onClose={() => setShowDriverSheet(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => startCall()} />
+      )}
       {showContact && <ContactDriverSheet onClose={() => setShowContact(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={startCall} />}
       {showWaitInfo && <WaitingInfoSheet onClose={() => setShowWaitInfo(false)} freeMinutes={primaryTrip?.waitingPolicy?.freeWaitingMinutes ?? 10} perMinute={primaryTrip?.waitingPolicy?.waitingPerMinute ?? 100} />}
 
