@@ -18,6 +18,7 @@ import { useShakeDetector, requestMotionPermission } from '../../lib/shake';
 import { useLang } from '../../lib/LangContext';
 import DriverSheet from '../../components/trip/DriverSheet';
 import DriverAvatar from '../../components/trip/DriverAvatar';
+import CarArt from '../../components/trip/CarArt';
 import WaitGame from '../../components/trip/WaitGame';
 import { haptic, startCallVibration, stopHaptic } from '../../lib/haptics';
 import ZanaLoading from '../../components/ZanaLoading';
@@ -74,6 +75,7 @@ function DriverCard({ trip, seatLabel, onChat, onCall, onOpen, hasUnreadMessage 
             {(driver as any).totalTrips && <span>· {(driver as any).totalTrips} {t('rides')}</span>}
           </div>
         </div>
+        <CarArt serviceType={trip.serviceType} width={64} className="shrink-0" />
         </div>
         <div className="flex items-center gap-2">
           {onChat && (
@@ -773,7 +775,7 @@ function TrackingContent() {
       {showCancelReason && <CancelReasonSheet late={['DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER_ARRIVED'].includes(status)} onClose={() => setShowCancelReason(false)} onConfirm={doCancel} />}
       {showAddStop && primaryTrip && <AddStopSheet trip={primaryTrip} onClose={() => setShowAddStop(false)} onRequested={() => setRefreshTick(n => n + 1)} />}
       {showDriverSheet && primaryTrip?.driver && (
-        <DriverSheet driver={primaryTrip.driver as any} onClose={() => setShowDriverSheet(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => setShowContact(true)} />
+        <DriverSheet driver={primaryTrip.driver as any} serviceType={primaryTrip.serviceType} onClose={() => setShowDriverSheet(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={() => setShowContact(true)} />
       )}
       {showContact && <ContactDriverSheet onCallDirect={callDirect} onClose={() => setShowContact(false)} onChat={() => { setShowChat(true); setHasUnreadMessage(false); }} onCall={startCall} />}
       {showWaitInfo && <WaitingInfoSheet onClose={() => setShowWaitInfo(false)} freeMinutes={primaryTrip?.waitingPolicy?.freeWaitingMinutes ?? 10} perMinute={primaryTrip?.waitingPolicy?.waitingPerMinute ?? 100} />}

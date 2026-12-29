@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ChevronRight, MessageCircle, PhoneCall, Star, UserRound, X, ArrowLeft, Crown, Medal, ShieldCheck } from 'lucide-react';
 import { useLang } from '../../lib/LangContext';
+import CarArt from './CarArt';
 import DriverAvatar from './DriverAvatar';
 
 // What the trip API already returns about the assigned driver (no new endpoint needed).
@@ -39,7 +40,7 @@ function Avatar({ url, size }: { url?: string | null; size: number }) {
     : <DriverAvatar size={size} />;
 }
 
-export default function DriverSheet({ driver, onClose, onChat, onCall }: { driver: SheetDriver; onClose: () => void; onChat: () => void; onCall: () => void }) {
+export default function DriverSheet({ driver, serviceType, onClose, onChat, onCall }: { driver: SheetDriver; serviceType?: string | null; onClose: () => void; onChat: () => void; onCall: () => void }) {
   const { t } = useLang();
   const [view, setView] = useState<'details' | 'profile'>('details');
   const name = driver.user.firstName ?? t('Your driver');
@@ -57,8 +58,11 @@ export default function DriverSheet({ driver, onClose, onChat, onCall }: { drive
               <button type="button" onClick={onClose} aria-label={t('Close')} className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100"><X size={16} /></button>
             </div>
             <div className="flex flex-col items-center">
-              <Avatar url={driver.photoUrl} size={88} />
-              <span className="-mt-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-sm font-bold shadow"><Star size={13} className="fill-zana-secondary text-zana-secondary" /> {driver.rating.toFixed(2)}</span>
+              <div className="relative flex items-end">
+                <div className="relative z-10 -mr-9 shrink-0"><Avatar url={driver.photoUrl} size={88} /></div>
+                <CarArt serviceType={serviceType} width={190} className="mb-1" />
+              </div>
+              <span className="-mt-3 -ml-[154px] flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-sm font-bold shadow"><Star size={13} className="fill-zana-secondary text-zana-secondary" /> {driver.rating.toFixed(2)}</span>
               <p className="mt-3 text-3xl font-black tracking-widest text-gray-900">{driver.plate}</p>
               <p className="text-sm text-zana-muted">{name} · {driver.vehicle}</p>
             </div>
