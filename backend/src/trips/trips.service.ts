@@ -49,11 +49,11 @@ export class TripsService {
   ) {}
 
   /** One routing call with its own timeout; returns null instead of throwing so the next source can be tried. */
-  private async fetchRoute(url: string, pick: (data: any) => { km: number; minutes: number } | null, ms: number) {
+  private async fetchRoute(url: string, pick: (data: any) => { km: number; minutes: number } | null, ms: number, init: RequestInit = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
     try {
-      const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+      const response = await fetch(url, { ...init, signal: controller.signal, headers: { Accept: 'application/json', ...((init.headers as Record<string, string>) ?? {}) } });
       if (!response.ok) return null;
       return pick(await response.json());
     } catch {
@@ -64,8 +64,8 @@ export class TripsService {
   }
 
   /**
-   * Road distance and time for pricing. Zana's own Valhalla is tried first, then the public OSRM
-   * server, and if both are unavailable a straight-line estimate (x1.35 for roads, 25 km/h) is used
+   * Road distance and time for pricing. Zana's own Valhalla is tried first, then Google Routes, then the public
+   * OSRM server, and if all are unavailable a straight-line estimate (x1.35 for roads, 25 km/h) is used
    * so a rider is never blocked from getting a fare just because a routing service is down.
    */
   private async roadRoute(pickup: LatLng, destination: LatLng) {
@@ -80,6 +80,28 @@ export class TripsService {
         const sm = d?.trip?.summary;
         return sm?.length > 0 ? { km: sm.length, minutes: sm.time / 60 } : null;
       }, 4000);
+    }
+    // Second choice: Google Routes (paid, only used when Valhalla did not answer).
+    const googleKey = process.env.GOOGLE_MAPS_API_KEY;
+    if (!found && googleKey) {
+      found = await this.fetchRoute(
+        'https://routes.googleapis.com/directions/v2:computeRoutes',
+        (d) => {
+          const r = d?.routes?.[0];
+          const secs = Number(String(r?.duration ?? '').replace('s', ''));
+          return r?.distanceMeters > 0 && secs > 0 ? { km: r.distanceMeters / 1000, minutes: secs / 60 } : null;
+        },
+        5000,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': googleKey, 'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration' },
+          body: JSON.stringify({
+            origin: { location: { latLng: { latitude: pickup.lat, longitude: pickup.lng } } },
+            destination: { location: { latLng: { latitude: destination.lat, longitude: destination.lng } } },
+            travelMode: 'DRIVE',
+          }),
+        },
+      );
     }
     if (!found) {
       const base = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
