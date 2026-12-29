@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Phone, Star, User, Navigation, MessageCircle, Motorbike, Volume2, VolumeX, Radar, MapPin } from 'lucide-react';
 import ChatPanel from '../../components/ChatPanel';
 import RatingModal from '../../components/RatingModal';
+import RideTipCard from '../../components/RideTipCard';
 import VoiceCall from '../../components/VoiceCall';
 import { io } from 'socket.io-client';
 import { getToken } from '../../lib/api/client';
@@ -617,6 +618,9 @@ function TrackingContent() {
         )}
         {rideIsActive && (
           <p className="text-xs text-zana-muted mt-1">{t('Shake your phone anytime to report a safety concern.')}</p>
+        )}
+        {rideInProgress && !isGroup && primaryTrip?.id && primaryTrip.driver && (
+          <RideTipCard tripId={primaryTrip.id} driverName={primaryTrip.driver.user?.firstName ?? t('your driver')} />
         )}
 
         {status === 'DRIVER_ARRIVED' && primaryTrip?.arrivedAt && (

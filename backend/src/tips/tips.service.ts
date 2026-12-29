@@ -11,7 +11,7 @@ import {
 
 export const TIP_REF = 'Tip';
 
-type Job = { kind: 'trip' | 'delivery'; id: string; customerId: string; driverId: string | null; completedAt: Date | null; fare: number | null; done: boolean };
+type Job = { kind: 'trip' | 'delivery'; id: string; customerId: string; driverId: string | null; completedAt: Date | null; fare: number | null; done: boolean; inProgress: boolean };
 
 /**
  * Tips are optional thank-yous from a customer to a driver. They go straight
@@ -39,12 +39,12 @@ export class TipsService {
     if (tripId) {
       const t = await this.prisma.trip.findUnique({ where: { id: tripId } });
       if (!t) throw new NotFoundException('Trip not found');
-      return { kind: 'trip', id: t.id, customerId: t.customerId, driverId: t.driverId, completedAt: t.completedAt, fare: t.finalFare ?? t.estimatedFare ?? null, done: t.status === 'RIDE_COMPLETED' };
+      return { kind: 'trip', id: t.id, customerId: t.customerId, driverId: t.driverId, completedAt: t.completedAt, fare: t.finalFare ?? t.estimatedFare ?? null, done: t.status === 'RIDE_COMPLETED', inProgress: t.status === 'RIDE_IN_PROGRESS' };
     }
     const d = await this.prisma.delivery.findUnique({ where: { id: deliveryId! } });
     if (!d) throw new NotFoundException('Delivery not found');
     if (!d.customerId) throw new BadRequestException('TIP_NOT_AVAILABLE');
-    return { kind: 'delivery', id: d.id, customerId: d.customerId, driverId: d.driverId, completedAt: d.deliveredAt, fare: d.fee ?? null, done: d.status === 'DELIVERED' };
+    return { kind: 'delivery', id: d.id, customerId: d.customerId, driverId: d.driverId, completedAt: d.deliveredAt, fare: d.fee ?? null, done: d.status === 'DELIVERED', inProgress: d.status === 'PICKED_UP' };
   }
 
   private whereJob(job: Job) {
@@ -54,19 +54,37 @@ export class TipsService {
   /** What the customer app needs to decide whether to show the tip row. */
   async jobStatus(userId: string, tripId?: string, deliveryId?: string) {
     const base = { enabled: this.enabled, presets: TIP_PRESETS, min: TIP_MIN, max: TIP_MAX };
-    if (!this.enabled) return { ...base, eligible: false, tipped: false };
+    if (!this.enabled) return { ...base, eligible: false, plannable: false, tipped: false };
     const job = await this.loadJob(tripId, deliveryId);
     if (job.customerId !== userId) throw new ForbiddenException();
-    const tip = await this.prisma.tip.findFirst({ where: this.whereJob(job) });
+    let tip = await this.prisma.tip.findFirst({ where: this.whereJob(job) });
+    // A tip chosen during the ride is paid as soon as the ride is done.
+    if (tip?.status === 'PLANNED' && job.done) {
+      await this.settlePlanned(tip.id).catch((e: any) => this.logger.warn(`planned tip ${tip!.id}: ${e?.message}`));
+      tip = await this.prisma.tip.findFirst({ where: this.whereJob(job) });
+    }
+    const failed = !tip || tip.status === 'FAILED';
     const open = job.done && !!job.driverId && withinTipWindow(job.completedAt);
     return {
       ...base,
-      eligible: open && (!tip || tip.status === 'FAILED'),
-      tipped: !!tip && tip.status !== 'FAILED',
+      fare: job.fare ?? undefined,
+      // During the ride the customer can choose a tip that is paid from the wallet afterwards.
+      plannable: job.inProgress && !!job.driverId && (!tip || tip.status === 'FAILED' || tip.status === 'PLANNED'),
+      planned: tip?.status === 'PLANNED' ? tip.amount : undefined,
+      eligible: open && failed,
+      tipped: !!tip && (tip.status === 'COMPLETED' || tip.status === 'PENDING'),
       pending: tip?.status === 'PENDING',
-      amount: tip && tip.status !== 'FAILED' ? tip.amount : undefined,
+      amount: tip && (tip.status === 'COMPLETED' || tip.status === 'PENDING' || tip.status === 'PLANNED') ? tip.amount : undefined,
       expiresAt: job.completedAt ? new Date(job.completedAt.getTime() + TIP_WINDOW_MS) : undefined,
     };
+  }
+
+  /** Customer changes their mind during the ride. */
+  async cancelPlan(userId: string, tripId?: string, deliveryId?: string) {
+    const job = await this.loadJob(tripId, deliveryId);
+    if (job.customerId !== userId) throw new ForbiddenException();
+    await this.prisma.tip.deleteMany({ where: { ...this.whereJob(job), status: 'PLANNED' } });
+    return { status: 'cancelled' };
   }
 
   async create(userId: string, body: { tripId?: string; deliveryId?: string; amount: number; method?: string; anonymous?: boolean; phone?: string; otp?: { pinId?: string; pin?: string } }) {
@@ -77,25 +95,38 @@ export class TipsService {
 
     const job = await this.loadJob(body.tripId, body.deliveryId);
     if (job.customerId !== userId) throw new ForbiddenException();
-    if (!job.done || !job.driverId) throw new BadRequestException('TIP_NOT_AVAILABLE');
-    if (!withinTipWindow(job.completedAt)) throw new BadRequestException('TIP_WINDOW_CLOSED');
+    const planning = job.inProgress && !job.done;
+    if (!planning) {
+      if (!job.done || !job.driverId) throw new BadRequestException('TIP_NOT_AVAILABLE');
+      if (!withinTipWindow(job.completedAt)) throw new BadRequestException('TIP_WINDOW_CLOSED');
+    } else if (!job.driverId) {
+      throw new BadRequestException('TIP_NOT_AVAILABLE');
+    }
 
     const driver = await this.prisma.driver.findUnique({ where: { id: job.driverId } });
     if (!driver) throw new BadRequestException('TIP_NOT_AVAILABLE');
     if (driver.userId === userId) throw new BadRequestException('TIP_SELF');
 
     const dayAgo = new Date(Date.now() - 86400000);
-    const todays = await this.prisma.tip.aggregate({ _sum: { amount: true }, where: { customerId: userId, status: { in: ['COMPLETED', 'PENDING'] }, createdAt: { gte: dayAgo } } });
+    const todays = await this.prisma.tip.aggregate({ _sum: { amount: true }, where: { customerId: userId, status: { in: ['COMPLETED', 'PENDING', 'PLANNED'] }, createdAt: { gte: dayAgo } } });
     if ((todays._sum.amount ?? 0) + amount > TIP_DAILY_LIMIT) throw new BadRequestException('TIP_DAILY_LIMIT');
 
     const existing = await this.prisma.tip.findFirst({ where: this.whereJob(job) });
-    if (existing && existing.status !== 'FAILED') throw new BadRequestException('TIP_ALREADY_SENT');
+    if (existing && existing.status !== 'FAILED' && !(planning && existing.status === 'PLANNED')) throw new BadRequestException('TIP_ALREADY_SENT');
 
     const weekAgo = new Date(Date.now() - 7 * 86400000);
     const pairCount = await this.prisma.tip.count({ where: { customerId: userId, driverUserId: driver.userId, status: 'COMPLETED', createdAt: { gte: weekAgo } } });
     const flagReason = tipFlagReason({ amount, jobFare: job.fare, samePairTipsThisWeek: pairCount });
     const anonymous = !!body.anonymous;
 
+    if (planning) {
+      // Chosen during the ride, paid from the wallet when the ride ends. Check the wallet can cover it now.
+      const w = await this.prisma.wallet.findUnique({ where: { userId } });
+      if (!w || w.balance < amount) throw new BadRequestException('Insufficient wallet balance');
+      const data = { customerId: userId, driverUserId: driver.userId, amount, method: 'WALLET', status: 'PLANNED', anonymous, flagged: false, flagReason: null as string | null, providerRef: null as string | null, completedAt: null as Date | null, ...(job.kind === 'trip' ? { tripId: job.id } : { deliveryId: job.id }) };
+      const row = existing ? await this.prisma.tip.update({ where: { id: existing.id }, data }) : await this.prisma.tip.create({ data });
+      return { status: 'planned', tipId: row.id, amount };
+    }
     if (method === 'WALLET') return this.payFromWallet(job, userId, driver.userId, amount, anonymous, flagReason, existing?.id);
     return this.startMobileMoney(job, userId, driver.userId, amount, anonymous, flagReason, body.phone, body.otp, existing?.id);
   }
@@ -106,6 +137,12 @@ export class TipsService {
 
   private async payFromWallet(job: Job, customerId: string, driverUserId: string, amount: number, anonymous: boolean, flagReason: string | null, reuseId?: string) {
     const tip = await this.prisma.$transaction(async (tx) => {
+      // When settling an existing row, claim it inside the transaction so two
+      // callers can never both pay it. A failed debit rolls the claim back too.
+      if (reuseId) {
+        const claim = await tx.tip.updateMany({ where: { id: reuseId, status: { in: ['PLANNED', 'FAILED'] } }, data: { status: 'COMPLETED' } });
+        if (claim.count === 0) throw new BadRequestException('TIP_ALREADY_SENT');
+      }
       const cw = await this.ensureWallet(tx, customerId);
       const dw = await this.ensureWallet(tx, driverUserId);
       // The WHERE is evaluated atomically with the write, so two racing tips
@@ -181,11 +218,36 @@ export class TipsService {
     return { status: await this.settlePending(tipId) };
   }
 
+  /** Pay a tip chosen during the ride once the ride is done. If the wallet no longer covers it, the customer is asked again after the ride. */
+  private async settlePlanned(tipId: string): Promise<void> {
+    const tip = await this.prisma.tip.findUnique({ where: { id: tipId } });
+    if (!tip || tip.status !== 'PLANNED') return;
+    const job = await this.loadJob(tip.tripId ?? undefined, tip.deliveryId ?? undefined);
+    if (!job.done) {
+      // A ride that ended without completing (cancelled) never charges.
+      if (!job.inProgress && Date.now() - tip.createdAt.getTime() > 6 * 3600 * 1000) await this.prisma.tip.deleteMany({ where: { id: tip.id, status: 'PLANNED' } });
+      return;
+    }
+    const weekAgo = new Date(Date.now() - 7 * 86400000);
+    const pairCount = await this.prisma.tip.count({ where: { customerId: tip.customerId, driverUserId: tip.driverUserId, status: 'COMPLETED', createdAt: { gte: weekAgo } } });
+    const flagReason = tipFlagReason({ amount: tip.amount, jobFare: job.fare, samePairTipsThisWeek: pairCount });
+    try {
+      await this.payFromWallet(job, tip.customerId, tip.driverUserId, tip.amount, tip.anonymous, flagReason, tip.id);
+    } catch {
+      // Wallet no longer covers it (or someone else already paid it): the customer is asked again after the ride.
+      await this.prisma.tip.updateMany({ where: { id: tip.id, status: 'PLANNED' }, data: { status: 'FAILED' } });
+    }
+  }
+
   @Cron(CronExpression.EVERY_MINUTE)
   async sweep() {
     if (this.sweeping) return;
     this.sweeping = true;
     try {
+      const planned = await this.prisma.tip.findMany({ where: { status: 'PLANNED' }, take: 50 });
+      for (const t of planned) {
+        try { await this.settlePlanned(t.id); } catch (e: any) { this.logger.warn(`planned tip ${t.id}: ${e?.message}`); }
+      }
       const pending = await this.prisma.tip.findMany({ where: { status: 'PENDING', method: 'MOBILE_MONEY', createdAt: { gte: new Date(Date.now() - 3 * 86400000) } }, take: 50 });
       for (const t of pending) {
         try { await this.settlePending(t.id); } catch (e: any) { this.logger.warn(`tip ${t.id}: ${e?.message}`); }

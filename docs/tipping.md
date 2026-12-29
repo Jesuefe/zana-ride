@@ -8,6 +8,8 @@ Customers can thank a driver with an optional tip after a completed ride or deli
 - One tip per job, only by the customer on that job, within 24 hours of completion. RWF 200 to 20,000 per tip, RWF 50,000 per customer per day.
 - Flagged for admin review: tip larger than the fare, or 3rd tip between the same customer and driver in a week.
 
+**During the ride.** While a ride (or a picked-up delivery) is in progress the rider can choose a tip on the tracking screen (5/10/15% of the fare, rounded to RWF 100 and never below the minimum, or a custom amount). It is stored as a `PLANNED` tip, nothing is charged, and it is paid from the wallet the moment the job completes (checked when the rider opens the rating screen, and by the once-a-minute sweep). If the wallet no longer covers it, nothing is charged and the rider is asked again after the ride. The rider can change or remove it until then. `DELETE /tips/plan?tripId=` removes it.
+
 **Feature flag.** Off unless the API has `TIPS_ENABLED=true`. When off, `/tips/job` reports `enabled:false`, the apps show nothing and `POST /tips` is refused.
 
 **API**
