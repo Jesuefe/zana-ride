@@ -75,6 +75,8 @@ export default function GlobalCallNotification() {
       startRing();
     });
     socket.on('call:cancelled', () => { stopRing(); setIncoming(null); });
+    socket.on('call:missed', () => { stopRing(); setIncoming(null); });
+    socket.on('call:declined', () => { stopRing(); setIncoming(null); });
     socket.on('call:ended', () => { stopRing(); setIncoming(null); setCall(null); });
     return () => { stopRing(); socket.disconnect(); socketRef.current = null; };
   }, []);

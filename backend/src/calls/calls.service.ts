@@ -277,6 +277,31 @@ export class CallsService {
     };
   }
 
+  // ── DIRECT NUMBER ───────────────────────────────────────────────────────
+  // For the "Call directly" option: returns the other party's phone number,
+  // only to the rider or driver of a live ride.
+  async getDirectNumber(userId: string, rideId: string) {
+    const trip = await this.prisma.trip.findUnique({
+      where: { id: rideId },
+      select: {
+        status: true,
+        customerId: true,
+        customer: { select: { phone: true } },
+        driver: { select: { user: { select: { id: true, phone: true } } } },
+      },
+    });
+    if (!trip) throw new NotFoundException('Ride not found');
+    const isCustomer = trip.customerId === userId;
+    const isDriver = trip.driver?.user?.id === userId;
+    if (!isCustomer && !isDriver) throw new ForbiddenException('CALL_NOT_AUTHORIZED');
+    if (!['DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER_ARRIVED', 'RIDE_IN_PROGRESS'].includes(trip.status)) {
+      throw new BadRequestException('RIDE_NOT_ACTIVE');
+    }
+    const phone = isCustomer ? trip.driver?.user?.phone : trip.customer?.phone;
+    if (!phone) throw new NotFoundException('NO_PHONE_NUMBER');
+    return { phone };
+  }
+
   // ── ACCEPT ──────────────────────────────────────────────────────────────
 
   async acceptCall(callId: string, userId: string) {
@@ -339,7 +364,11 @@ export class CallsService {
 
     console.log(`[CALL] DECLINED ${callId}`);
     this.push.sendCallToUser(userId, { type: 'call_ended', callId }, 30).catch(() => undefined);
+    this.webPush.sendToUser(userId, { type: 'call-ended', callId }, { ttl: 30, topic: 'call' }).catch(() => undefined);
     this.gateway.sendToUser(call.callerId, 'call:declined', { callId });
+    // The receiver may have the app open on another screen or device; make
+    // sure none of them keeps ringing after a decline.
+    this.gateway.sendToUser(call.receiverId, 'call:ended', { callId, reason: 'DECLINED' });
 
     return { callId, status: 'DECLINED' };
   }
