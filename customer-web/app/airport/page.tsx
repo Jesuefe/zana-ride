@@ -32,13 +32,15 @@ export default function AirportPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const typing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touched = useRef(false);
 
   // Start from where the rider is now; they can change it.
   useEffect(() => {
-    if (liveAddress && pickup && !place.address) { setPlace({ address: liveAddress, lat: pickup.lat, lng: pickup.lng }); setQuery(liveAddress); }
+    if (!touched.current && liveAddress && pickup && !place.address) { setPlace({ address: liveAddress, lat: pickup.lat, lng: pickup.lng }); setQuery(liveAddress); }
   }, [liveAddress, pickup, place.address]);
 
   const onType = (v: string) => {
+    touched.current = true;
     setQuery(v); setPlace({ address: v });
     if (typing.current) clearTimeout(typing.current);
     if (v.trim().length < 3) { setHits([]); return; }
@@ -88,7 +90,7 @@ export default function AirportPage() {
   const stamp = startAt ? startAt.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
   return (
-    <main className="min-h-screen bg-[#fbf9f3] px-4 pb-32 pt-12 text-[#17342b]">
+    <main className="min-h-screen bg-[#fbf9f3] px-4 pb-52 pt-12 text-[#17342b]">
       <div className="flex items-center gap-3">
         <button onClick={back} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full border border-[#e3e8e2] bg-white"><ArrowLeft size={18} /></button>
         <h1 className="text-xl font-extrabold">{step === 'plan' ? 'Airport ride' : step === 'drivers' ? 'Choose your driver' : 'Review and send'}</h1>
@@ -106,7 +108,7 @@ export default function AirportPage() {
           <div className="relative mt-3 rounded-2xl border border-[#e3e8e2] bg-white px-4">
             <label className="block py-3">
               <span className="text-[11px] font-bold tracking-widest text-[#5d6f67]">{home === 'FROM' ? 'FROM' : 'TO'}</span>
-              <span className="mt-0.5 flex items-center gap-2"><MapPin size={16} className="text-[#1e7a5c]" /><input value={query} onChange={e => onType(e.target.value)} placeholder="Your address" className="w-full bg-transparent text-[15px] font-bold outline-none" /></span>
+              <span className="mt-0.5 flex items-center gap-2"><MapPin size={16} className="text-[#1e7a5c]" /><input value={query} onChange={e => onType(e.target.value)} onFocus={e => e.currentTarget.select()} placeholder="Type your address" className="w-full bg-transparent text-[15px] font-bold outline-none" />{query && <button type="button" onClick={() => { onType(''); setHits([]); }} aria-label="Clear address" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#eceee8] text-base font-bold text-[#5d6f67]">×</button>}</span>
             </label>
             {hits.length > 0 && (
               <ul className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-2xl border border-[#e3e8e2] bg-white shadow-lg">
@@ -207,5 +209,5 @@ export default function AirportPage() {
 }
 
 function Footer({ children }: { children: React.ReactNode }) {
-  return <div className="fixed bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#fbf9f3] via-[#fbf9f3] to-transparent px-4 pb-6 pt-6"><div className="mx-auto max-w-[480px]">{children}</div></div>;
+  return <div className="fixed left-0 right-0 z-20 bg-gradient-to-t from-[#fbf9f3] via-[#fbf9f3] to-transparent px-4 pb-2 pt-6" style={{ bottom: 'calc(92px + env(safe-area-inset-bottom))' }}><div className="mx-auto max-w-[480px]">{children}</div></div>;
 }
