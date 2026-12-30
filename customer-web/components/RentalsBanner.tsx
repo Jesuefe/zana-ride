@@ -6,10 +6,14 @@ import Link from 'next/link';
 export default function RentalsBanner() {
   return (
     <Link href="/rentals" aria-label="Rent a car in Kigali. Browse cars." className="zana-rent-banner">
-      <span className="zana-rent-bg" />
-      <span className="zana-rent-road" />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="zana-rent-car" src="/rental-car.webp" alt="" />
+      {/* The animated scene lives in its own clipped box so iOS Safari cannot paint it over the text. */}
+      <span className="zana-rent-scene" aria-hidden="true">
+        <span className="zana-rent-bg" />
+        <span className="zana-rent-road" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="zana-rent-car" src="/rental-car.webp" alt="" />
+        <span className="zana-rent-shade" />
+      </span>
       <span className="zana-rent-text">
         <small>RENTALS</small>
         <strong>Rent a car in Kigali</strong>
