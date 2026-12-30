@@ -2,10 +2,13 @@
 
 import Link from 'next/link';
 import { ChevronRight, Plane } from 'lucide-react';
+import ActiveBookings from './ActiveBookings';
 
 /** Animated "Airport ride" row shown under the destination card on the home screen. */
 export default function AirportRow() {
   return (
+    <>
+    <div style={{ marginTop: 10 }}><ActiveBookings /></div>
     <Link href="/airport" className="zana-airport-row" aria-label="Book an airport ride">
       <span className="zana-airport-icon"><span className="zana-airport-ring" aria-hidden /><Plane size={20} /></span>
       <span className="zana-airport-text">
@@ -15,5 +18,6 @@ export default function AirportRow() {
       </span>
       <ChevronRight size={20} className="zana-airport-chev" />
     </Link>
+    </>
   );
 }
