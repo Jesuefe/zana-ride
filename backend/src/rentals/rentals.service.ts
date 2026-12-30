@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { PushService } from '../push/push.service';
 import { StorageService } from '../deliveries/storage.service';
+import { EmailService } from '../email/email.service';
 import { BLOCKING_STATUSES, RENTAL, cancelSettlement, parseRange, quote, resolveSplit } from './rentals.util';
 
 const clean = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
@@ -18,6 +19,7 @@ export class RentalsService {
     private gateway: ZanaGateway,
     private storage: StorageService,
     @Optional() private push?: PushService,
+    @Optional() private email?: EmailService,
   ) {}
 
   // ───────────────────────── helpers ─────────────────────────
@@ -26,6 +28,34 @@ export class RentalsService {
     if (!userId) return;
     try { this.gateway.sendToUser(userId, event, { title, body, ...data }); } catch { /* the app will see it on its next refresh */ }
     this.push?.sendToUser(userId, { title, body }, { type: event, ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])) }).catch(() => {});
+    void this.mailUser(userId, event, title, body, data.bookingId);
+  }
+
+  // Same news by email, in the Zana layout, to whoever has an address on file. Best effort only.
+  private async mailUser(userId: string, event: string, title: string, body: string, bookingId?: string) {
+    if (!this.email) return;
+    try {
+      const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, role: true, firstName: true } });
+      if (!u?.email) return;
+      const shop = u.role === 'MERCHANT', admin = u.role === 'ADMIN';
+      const url = admin
+        ? 'https://admin.zanaride.rw/dashboard/rentals'
+        : shop
+          ? `https://merchant.zanaride.rw/booking?id=${bookingId ?? ''}`
+          : `https://app.zanaride.rw/rentals/booking?id=${bookingId ?? ''}`;
+      const good = event === 'rental:accepted' || event === 'rental:refunded' || event === 'rental:car-review';
+      await this.email.sendNotice(u.email, title, {
+        preheader: body,
+        kicker: 'Car rental',
+        title,
+        paragraphs: [u.firstName ? `Hi ${u.firstName},` : 'Hi,', body],
+        button: { label: admin ? 'Open the dashboard' : 'Open in Zana', url },
+        audience: admin ? 'ADMIN' : shop ? 'SHOP' : 'RIDER',
+        hero: good && event === 'rental:accepted' ? 'car' : 'dark',
+        tone: event === 'rental:dispute' ? 'warning' : 'normal',
+        note: 'You are getting this because of a car rental on Zana.',
+      });
+    } catch { /* the push and in-app message already went out */ }
   }
 
   private async myRentalMerchant(userId: string) {
