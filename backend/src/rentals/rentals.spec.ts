@@ -65,25 +65,27 @@ describe('rental rules', () => {
 
 describe('RentalsService money moves', () => {
   const booking: any = { id: 'b1', customerId: 'c1', merchantId: 'm9', status: 'ACCEPTED', rentalPrice: 210_000, depositAmount: 63_000, commissionAmount: 31_500, payBy: new Date(Date.now() + 600_000), updatedAt: new Date(), payState: null, payRef: null, payPhone: null, merchant: { userId: 'm1' }, car: { make: 'Toyota', model: 'RAV4' } };
+  const control: any = { getConfig: jest.fn().mockResolvedValue({ topupRefundFee: 300, topupRefundPercent: 0 }) };
   function make(prisma: any, eversend: any = {}) {
     const p: any = { $transaction: (fn: any) => fn(prisma), rentalBooking: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) }, ...prisma };
-    return new RentalsService(p, { sendToUser: jest.fn() } as any, {} as any, eversend, undefined);
+    return new RentalsService(p, { sendToUser: jest.fn() } as any, {} as any, eversend, control, undefined);
   }
 
   it('collects the whole total (rental plus deposit) from the mobile money number', async () => {
     const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking), update: jest.fn() } };
-    const eversend: any = { collectAmountForExactDebit: jest.fn().mockResolvedValue(264_000), cashin: jest.fn().mockResolvedValue({ ref: 'E1' }) };
+    const eversend: any = { collectionFee: jest.fn().mockResolvedValue({ charges: 8_736, totalToPay: 281_736 }), cashin: jest.fn().mockResolvedValue({ ref: 'E1' }) };
     const svc = make(prisma, eversend);
     const out = await svc.startPayment('c1', 'b1', { phone: '0788123456' });
-    expect(eversend.collectAmountForExactDebit).toHaveBeenCalledWith(273_000);
-    expect(prisma.rentalBooking.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { payPhone: '0788123456', payRef: 'E1', payState: 'PENDING' } });
+    // Zana collects exactly the total; the rider's debit carries the fee on top, recorded separately.
+    expect(eversend.cashin).toHaveBeenCalledWith('0788123456', 273_000, expect.any(String), undefined);
+    expect(prisma.rentalBooking.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { payPhone: '0788123456', payRef: 'E1', payState: 'PENDING', payFee: 8_736 } });
     expect(out).toEqual({ status: 'pending', ref: 'E1' });
   });
 
   it('asks for the confirmation code when the provider wants one', async () => {
     const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking), update: jest.fn() } };
     const err = new Error('otp');
-    const eversend: any = { collectAmountForExactDebit: jest.fn().mockResolvedValue(1), cashin: jest.fn().mockRejectedValue(err), isOtpRequired: () => true, requestCollectionOtp: jest.fn().mockResolvedValue({ pinId: 'P1' }) };
+    const eversend: any = { collectionFee: jest.fn().mockResolvedValue({ charges: 1, totalToPay: 2 }), cashin: jest.fn().mockRejectedValue(err), isOtpRequired: () => true, requestCollectionOtp: jest.fn().mockResolvedValue({ pinId: 'P1' }) };
     const out = await make(prisma, eversend).startPayment('c1', 'b1', { phone: '0788123456' });
     expect(out).toEqual({ otpRequired: true, pinId: 'P1', status: 'otp_required' });
     expect(prisma.rentalBooking.update).not.toHaveBeenCalled();
@@ -96,6 +98,12 @@ describe('RentalsService money moves', () => {
     const out = await make(prisma, eversend).startPayment('c1', 'b1', { phone: '0788123456' });
     expect(out).toEqual({ status: 'pending', ref: 'E1' });
     expect(eversend.cashin).not.toHaveBeenCalled();
+  });
+
+  it('quotes the mobile money fee as its own line on top of the total', async () => {
+    const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking) } };
+    const eversend: any = { collectionFee: jest.fn().mockResolvedValue({ charges: 8_736, totalToPay: 281_735.2 }) };
+    expect(await make(prisma, eversend).payQuote('c1', 'b1')).toEqual({ rentalPrice: 210_000, depositAmount: 63_000, fee: 8_736, total: 281_736 });
   });
 
   it('refuses to start a payment when the booking is not waiting for one', async () => {
@@ -115,7 +123,7 @@ describe('RentalsService money moves', () => {
   });
 
   it('sends everything back when the payment lands after the request already expired', async () => {
-    const pending = { ...booking, status: 'EXPIRED', payState: 'PENDING', payRef: 'E1', payPhone: '0788123456' };
+    const pending = { ...booking, status: 'EXPIRED', payState: 'PENDING', payRef: 'E1', payPhone: '0788123456', payFee: 8_736 };
     const upsert = jest.fn().mockResolvedValue({ id: 'r1', status: 'PENDING' });
     const prisma: any = {
       rentalBooking: { findFirst: jest.fn().mockResolvedValue(pending), updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }) },
@@ -123,7 +131,7 @@ describe('RentalsService money moves', () => {
     };
     const svc = make(prisma, { getTransaction: jest.fn().mockResolvedValue({ status: '' }) });
     await svc.paymentStatus('c1', 'b1');
-    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ kind: 'LATE_PAYMENT', amount: 273_000, phone: '0788123456' }) }));
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ kind: 'LATE_PAYMENT', amount: 281_736, fee: 0, phone: '0788123456' }) }));
   });
 
   it('on hand-over pays the shop its share once and keeps Zana\'s share', async () => {
@@ -141,7 +149,7 @@ describe('RentalsService money moves', () => {
   });
 
   it('pays a refund out to the number that paid, and never twice', async () => {
-    const row = { id: 'abc-123', bookingId: 'b1', kind: 'DEPOSIT', amount: 63_000, phone: '0788123456', attempts: 1 };
+    const row = { id: 'abc-123', bookingId: 'b1', kind: 'DEPOSIT', amount: 63_000, fee: 300, phone: '0788123456', attempts: 1 };
     const prisma: any = {
       rentalRefund: { updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }), findUnique: jest.fn().mockResolvedValue(row), update: jest.fn() },
       rentalBooking: { findUnique: jest.fn().mockResolvedValue({ customerId: 'c1' }) },
@@ -151,12 +159,31 @@ describe('RentalsService money moves', () => {
     await svc.sendRefund('abc-123');
     await svc.sendRefund('abc-123'); // second call loses the claim
     expect(eversend.cashout).toHaveBeenCalledTimes(1);
-    expect(eversend.cashout).toHaveBeenCalledWith('0788123456', 63_000, 'RENTREFUNDabc123');
+    // the rider-chosen refund carries the transfer fee, so 63,000 - 300 is sent
+    expect(eversend.cashout).toHaveBeenCalledWith('0788123456', 62_700, 'RENTREFUNDabc123');
     expect(prisma.rentalRefund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SENT', providerRef: 'P1' }) }));
   });
 
+  it('charges the transfer fee on a refund the rider chose, but not when the shop cancels', async () => {
+    const upsert = jest.fn().mockResolvedValue({ id: 'r', status: 'PENDING' });
+    const svc = make({ rentalRefund: { upsert } });
+    await (svc as any).enqueueRefund({ rentalRefund: { upsert } }, 'b1', 'DEPOSIT', 63_000, '0788123456', true);
+    await (svc as any).enqueueRefund({ rentalRefund: { upsert } }, 'b1', 'SHOP_CANCEL', 281_736, '0788123456');
+    expect(upsert.mock.calls[0][0].create).toMatchObject({ kind: 'DEPOSIT', amount: 63_000, fee: 300 });
+    expect(upsert.mock.calls[1][0].create).toMatchObject({ kind: 'SHOP_CANCEL', amount: 281_736, fee: 0 });
+  });
+
+  it('does not call the provider when the refund is smaller than the transfer fee', async () => {
+    const row = { id: 'r3', bookingId: 'b1', kind: 'CANCEL', amount: 200, fee: 200, phone: '0788123456', attempts: 1 };
+    const prisma: any = { rentalRefund: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findUnique: jest.fn().mockResolvedValue(row), update: jest.fn() }, rentalBooking: { findUnique: jest.fn() } };
+    const eversend: any = { cashout: jest.fn() };
+    await make(prisma, eversend).sendRefund('r3');
+    expect(eversend.cashout).not.toHaveBeenCalled();
+    expect(prisma.rentalRefund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SENT' }) }));
+  });
+
   it('keeps a refund for another try when the payout fails', async () => {
-    const row = { id: 'r2', bookingId: 'b1', kind: 'DEPOSIT', amount: 5_000, phone: '0788123456', attempts: 1 };
+    const row = { id: 'r2', bookingId: 'b1', kind: 'DEPOSIT', amount: 5_000, fee: 0, phone: '0788123456', attempts: 1 };
     const prisma: any = {
       rentalRefund: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findUnique: jest.fn().mockResolvedValue(row), update: jest.fn() },
       rentalBooking: { findUnique: jest.fn() },

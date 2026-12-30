@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { RentalBooking, cancelRentalBooking, carName, errText, fmtStamp, myRental, rentalPayStatus, rwf, savedMomoNumbers, startRentalPayment, timeLeft } from '../../../lib/api/rentals';
+import { RentalBooking, cancelRentalBooking, carName, errText, fmtStamp, myRental, rentalPayQuote, rentalPayStatus, rwf, savedMomoNumbers, startRentalPayment, timeLeft } from '../../../lib/api/rentals';
 
 function Inner() {
   const router = useRouter();
@@ -19,14 +19,16 @@ function Inner() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [quote, setQuote] = useState<{ fee: number; total: number } | null>(null);
 
   const load = useCallback(() => myRental(id).then(setB).catch(e => setErr(errText(e, 'Could not load this rental.'))), [id]);
   useEffect(() => { if (!id) return; load(); const p = setInterval(load, 15000); const t = setInterval(() => tick(n => n + 1), 30000); return () => { clearInterval(p); clearInterval(t); }; }, [id, load]);
   useEffect(() => {
     if (b?.status !== 'ACCEPTED') return;
     try { const last = localStorage.getItem('zana-rent-momo'); if (last) setPhone(p => p || last); } catch { /* optional */ }
+    rentalPayQuote(id).then(q => setQuote({ fee: q.fee, total: q.total })).catch(() => {});
     savedMomoNumbers().then(r => { setSaved(r); setPhone(p => p || r[0]?.phone || ''); }).catch(() => {});
-  }, [b?.status]);
+  }, [b?.status, id]);
   // A payment already waiting on the phone (page was reopened): keep watching it.
   useEffect(() => { if (b?.status === 'ACCEPTED' && b.payState === 'PENDING' && stage === 'form') setStage('waiting'); }, [b?.status, b?.payState, stage]);
   useEffect(() => {
@@ -60,7 +62,9 @@ function Inner() {
   const cancel = async () => { setErr(''); try { await cancelRentalBooking(id); await load(); } catch (e) { setErr(errText(e)); } };
 
   if (!id) return <p className="p-6 text-sm">No rental selected.</p>;
-  const total = b ? (b.totalDue ?? b.rentalPrice + b.depositAmount) : 0;
+  const base = b ? (b.totalDue ?? b.rentalPrice + b.depositAmount) : 0;
+  const fee = b?.status === 'ACCEPTED' ? (quote?.fee ?? 0) : (b?.payFee ?? 0);
+  const total = b?.status === 'ACCEPTED' ? (quote?.total ?? base) : base + fee;
 
   return (
     <main className="min-h-screen bg-[#fbf9f3] px-4 pb-32 pt-12">
@@ -109,7 +113,8 @@ function Inner() {
           <div className="mt-3 divide-y divide-[#eef1ec] rounded-2xl border border-[#e3e8e2] bg-white px-3.5 text-sm">
             <Row k={`${b.days} day${b.days === 1 ? '' : 's'}`} v={rwf(b.rentalPrice)} bold />
             <Row k={`Security deposit (${b.depositPct}%, refundable)`} v={rwf(b.depositAmount)} />
-            <Row k="Total you pay in the app" v={rwf(total)} bold />
+            {(b.status !== 'ACCEPTED' || quote) && fee > 0 && <Row k="Mobile money fee (not refundable)" v={rwf(fee)} />}
+            <Row k={b.status === 'ACCEPTED' ? 'Total you pay now' : 'Total you paid'} v={rwf(total)} bold />
           </div>
 
           {b.status === 'ACCEPTED' && (
@@ -134,8 +139,8 @@ function Inner() {
                   <label className="text-[11px] font-extrabold tracking-[1.5px] text-gray-500">PAY WITH MOBILE MONEY</label>
                   {saved.length > 1 && <div className="mt-2 flex flex-wrap gap-2">{saved.map(n => <button key={n.id} type="button" onClick={() => setPhone(n.phone)} className={`rounded-full border px-3 py-1 text-xs font-bold ${phone === n.phone ? 'border-[#00A082] bg-[#e4f2ec] text-[#145c44]' : 'border-[#e3e8e2] text-gray-600'}`}>{n.phone}</button>)}</div>}
                   <input value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9+]/g, ''))} inputMode="tel" placeholder="07XXXXXXXX" className="mt-2 w-full rounded-xl border border-[#e3e8e2] px-3 py-3 text-base font-bold text-[#17342b]" />
-                  <p className="mt-2 text-[11px] leading-4 text-gray-500">You pay {rwf(total)} once, here. The {rwf(b.depositAmount)} deposit and any refund are always sent back to this same number, never to your wallet.</p>
-                  <button onClick={() => pay(false)} disabled={busy} className="mt-3 w-full rounded-full bg-[#00A082] py-3.5 text-sm font-extrabold text-white disabled:opacity-40">{busy ? 'Please wait…' : `Pay ${rwf(total)}`}</button>
+                  <p className="mt-2 text-[11px] leading-4 text-gray-500">You pay {rwf(total)} once, here, including the mobile money fee. The {rwf(b.depositAmount)} deposit and any refund are always sent back to this same number, never to your wallet, minus the small mobile money transfer fee (shown on your phone when it is sent).</p>
+                  <button onClick={() => pay(false)} disabled={busy || !quote} className="mt-3 w-full rounded-full bg-[#00A082] py-3.5 text-sm font-extrabold text-white disabled:opacity-40">{busy ? 'Please wait…' : quote ? `Pay ${rwf(total)}` : 'Getting your total…'}</button>
                 </div>
               )}
               <button onClick={cancel} disabled={stage === 'waiting'} className="w-full py-2 text-sm font-extrabold text-red-600 disabled:opacity-30">Cancel request</button>

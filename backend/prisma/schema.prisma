@@ -2820,6 +2820,8 @@ model RentalRefund {
   bookingId   String
   kind        String
   amount      Int
+  // Mobile money transfer fee taken out of this refund (0 when the refund is not the rider's choice).
+  fee         Int       @default(0)
   phone       String
   status      String    @default("PENDING")
   providerRef String?
@@ -2873,6 +2875,8 @@ model RentalBooking {
   payRef              String?             @unique
   payState            String?
   paidAmount          Int                 @default(0)
+  // The mobile money fee the rider paid on top of the total (not part of the rental or deposit).
+  payFee              Int                 @default(0)
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   car                 RentalCar           @relation(fields: [carId], references: [id])

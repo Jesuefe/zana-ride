@@ -5,6 +5,7 @@ import { PushService } from '../push/push.service';
 import { StorageService } from '../deliveries/storage.service';
 import { EmailService } from '../email/email.service';
 import { EversendService } from '../wallet/eversend.service';
+import { FinanceControlService, topupRefundFeeFor } from '../finance/finance-control.service';
 import { BLOCKING_STATUSES, RENTAL, cancelSettlement, parseRange, quote, resolveSplit, totalDue } from './rentals.util';
 
 const clean = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
@@ -20,6 +21,7 @@ export class RentalsService {
     private gateway: ZanaGateway,
     private storage: StorageService,
     private eversend: EversendService,
+    private control: FinanceControlService,
     @Optional() private push?: PushService,
     @Optional() private email?: EmailService,
   ) {}
@@ -96,11 +98,13 @@ export class RentalsService {
   // ───────────────────────── refunds to mobile money ─────────────────────────
 
   /** Records a refund owed to the rider. Runs inside the same transaction as the booking change, one per booking and kind. */
-  private async enqueueRefund(db: any, bookingId: string, kind: string, amount: number, phone: string | null | undefined) {
+  private async enqueueRefund(db: any, bookingId: string, kind: string, amount: number, phone: string | null | undefined, chargeTransferFee = false) {
     if (!(amount > 0)) return null;
+    // Refunds the rider chose (a normal return, their own cancellation) carry the mobile money transfer fee; a shop cancelling or a late payment does not.
+    const fee = chargeTransferFee ? Math.min(amount, topupRefundFeeFor(amount, await this.control.getConfig())) : 0;
     const row = await db.rentalRefund.upsert({
       where: { bookingId_kind: { bookingId, kind } },
-      create: { bookingId, kind, amount, phone: phone ?? '', status: phone ? 'PENDING' : 'FAILED', lastError: phone ? null : 'NO_PAYING_NUMBER' },
+      create: { bookingId, kind, amount, fee, phone: phone ?? '', status: phone ? 'PENDING' : 'FAILED', lastError: phone ? null : 'NO_PAYING_NUMBER' },
       update: {},
     });
     return row.status === 'PENDING' ? (row.id as string) : null;
@@ -119,14 +123,19 @@ export class RentalsService {
         const prior = await this.eversend.getTransaction(ref).catch(() => null);
         if (prior && prior.amount > 0 && String(prior.status).toLowerCase() !== 'failed') providerRef = prior.ref;
       }
+      const payout = r.amount - (r.fee ?? 0);
+      if (!providerRef && payout <= 0) {
+        await this.prisma.rentalRefund.update({ where: { id: r.id }, data: { status: 'SENT', sentAt: new Date(), lastError: 'NOTHING_LEFT_AFTER_FEE' } });
+        return;
+      }
       if (!providerRef) {
-        const out = await this.eversend.cashout(r.phone, r.amount, ref);
+        const out = await this.eversend.cashout(r.phone, payout, ref);
         if (String(out.status ?? '').toLowerCase() === 'failed') throw new Error('PAYOUT_FAILED');
         providerRef = out.ref;
       }
       await this.prisma.rentalRefund.update({ where: { id: r.id }, data: { status: 'SENT', providerRef, sentAt: new Date(), lastError: null } });
       const b = await this.prisma.rentalBooking.findUnique({ where: { id: r.bookingId }, select: { customerId: true } });
-      if (b) this.tell(b.customerId, 'rental:refunded', 'Refund sent', `${r.amount.toLocaleString()} RWF was sent to your mobile money number ending ${r.phone.slice(-3)}`, { bookingId: r.bookingId });
+      if (b) this.tell(b.customerId, 'rental:refunded', 'Refund sent', `${(r.amount - (r.fee ?? 0)).toLocaleString()} RWF was sent to your mobile money number ending ${r.phone.slice(-3)}${r.fee ? ` (after the ${r.fee.toLocaleString()} RWF transfer fee)` : ''}`, { bookingId: r.bookingId });
     } catch (e: any) {
       const giveUp = r.attempts >= 6;
       await this.prisma.rentalRefund.update({ where: { id: r.id }, data: { status: giveUp ? 'FAILED' : 'PENDING', lastError: String(e?.message ?? e).slice(0, 300) } });
@@ -158,7 +167,7 @@ export class RentalsService {
       returnedAt: b.returnedAt, completedAt: b.completedAt, fuelLevel: b.fuelLevel, kmAtReturn: b.kmAtReturn,
       damageNote: b.damageNote, resolutionNote: b.resolutionNote, declineReason: b.declineReason, customerNote: b.customerNote, createdAt: b.createdAt,
       commissionAmount: b.commissionAmount, commissionCollected: b.commissionCollected,
-      totalDue: totalDue(b), paidAmount: b.paidAmount ?? 0, payState: b.payState ?? null,
+      totalDue: totalDue(b), payFee: b.payFee ?? 0, paidAmount: b.paidAmount ?? 0, payState: b.payState ?? null,
       car: b.car ? this.carCard(b.car) : undefined,
       shop: b.merchant ? { id: b.merchant.id, name: b.merchant.businessName, address: b.merchant.businessAddress ?? null } : undefined,
       customer: b.customer ? { id: b.customer.id, name: person(b.customer), phone: b.customer.phone } : undefined,
@@ -266,6 +275,21 @@ export class RentalsService {
 
   // ───────────────────────── paying by mobile money ─────────────────────────
 
+  /** The mobile money fee on top of `total` (the provider rounds the rider's debit up to a whole franc). */
+  private async collectionFeeFor(total: number) {
+    const q = await this.eversend.collectionFee(total);
+    return Math.max(0, Math.ceil(q.totalToPay - 1e-9) - total);
+  }
+
+  /** What the rider will be debited: rental, refundable deposit, and the mobile money fee as its own line. */
+  async payQuote(customerId: string, id: string) {
+    const b = await this.prisma.rentalBooking.findFirst({ where: { id, customerId } });
+    if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
+    if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
+    const fee = await this.collectionFeeFor(totalDue(b));
+    return { rentalPrice: b.rentalPrice, depositAmount: b.depositAmount, fee, total: totalDue(b) + fee };
+  }
+
   /** Starts the collection of the whole total (rental + refundable deposit) from the rider's mobile money. */
   async startPayment(customerId: string, id: string, body: { phone?: string; pinId?: string; pin?: string }) {
     const b = await this.prisma.rentalBooking.findFirst({ where: { id, customerId }, include: { car: true } });
@@ -283,10 +307,11 @@ export class RentalsService {
     if (!/^\+?[0-9]{9,15}$/.test(phone)) throw new BadRequestException('INVALID_MOBILE_MONEY_NUMBER');
     const total = totalDue(b);
     let cashin: { ref: string };
+    let fee = 0;
     try {
-      // The rider is debited exactly the total: the provider's fee is taken out of what Zana receives.
-      const collect = await this.eversend.collectAmountForExactDebit(total);
-      cashin = await this.eversend.cashin(phone, collect, `ZANA-RENT-${id}-${Date.now()}`, body.pinId && body.pin ? { pinId: body.pinId, pin: body.pin } : undefined);
+      // Zana collects exactly the total; the provider's fee is added on top, so the rider's mobile money is debited total + fee.
+      fee = await this.collectionFeeFor(total);
+      cashin = await this.eversend.cashin(phone, total, `ZANA-RENT-${id}-${Date.now()}`, body.pinId && body.pin ? { pinId: body.pinId, pin: body.pin } : undefined);
     } catch (err) {
       if (!body.pin && this.eversend.isOtpRequired(err)) {
         const sent = await this.eversend.requestCollectionOtp(phone);
@@ -294,7 +319,7 @@ export class RentalsService {
       }
       throw err;
     }
-    await this.prisma.rentalBooking.update({ where: { id }, data: { payPhone: phone, payRef: cashin.ref, payState: 'PENDING' } });
+    await this.prisma.rentalBooking.update({ where: { id }, data: { payPhone: phone, payRef: cashin.ref, payState: 'PENDING', payFee: fee } });
     return { status: 'pending', ref: cashin.ref };
   }
 
@@ -327,7 +352,7 @@ export class RentalsService {
       return 'paid';
     }
     // Paid too late (the request expired or was cancelled meanwhile): give all of it back.
-    const refundId = await this.enqueueRefund(this.prisma, b.id, 'LATE_PAYMENT', total, b.payPhone);
+    const refundId = await this.enqueueRefund(this.prisma, b.id, 'LATE_PAYMENT', total + (b.payFee ?? 0), b.payPhone);
     if (refundId) void this.sendRefund(refundId);
     return 'paid';
   }
@@ -349,7 +374,7 @@ export class RentalsService {
       // Zana holds the rider's payment: the shop gets its (late-cancel) day of rent, everything else goes back to the rider's mobile money.
       await this.credit(tx, b.merchant.userId, s.shopNet, `RENTAL_LATE_CANCEL:${id}`, 'Late cancellation — one day of rent');
       await tx.rentalBooking.update({ where: { id }, data: { depositRefunded: s.refund, depositToShop: s.toShop, commissionCollected: s.commission } });
-      refundId = await this.enqueueRefund(tx, id, 'CANCEL', s.refund, b.payPhone);
+      refundId = await this.enqueueRefund(tx, id, 'CANCEL', s.refund, b.payPhone, true);
       return { b, ...s };
     });
     if (refundId) void this.sendRefund(refundId);
@@ -569,7 +594,7 @@ export class RentalsService {
       const r = await tx.rentalBooking.updateMany({ where: { id, status: cur.status }, data: { status: 'CANCELLED', cancelledBy: 'SHOP' } });
       if (r.count !== 1) throw new BadRequestException('BOOKING_CHANGED');
       if (cur.status === 'DEPOSIT_PAID') {
-        const all = totalDue(cur);
+        const all = totalDue(cur) + (cur.payFee ?? 0); // everything the rider paid, fee included
         await tx.rentalBooking.update({ where: { id }, data: { depositRefunded: all } });
         refundId = await this.enqueueRefund(tx, id, 'SHOP_CANCEL', all, cur.payPhone);
       }
@@ -600,7 +625,7 @@ export class RentalsService {
       }
       const r = await tx.rentalBooking.updateMany({ where: { id, status: 'ACTIVE' }, data: { status: 'COMPLETED', returnedAt: now, completedAt: now, fuelLevel: fuel, kmAtReturn: km, depositRefunded: cur.depositAmount } });
       if (r.count !== 1) throw new BadRequestException('BOOKING_CHANGED');
-      refundId = await this.enqueueRefund(tx, id, 'DEPOSIT', cur.depositAmount, cur.payPhone);
+      refundId = await this.enqueueRefund(tx, id, 'DEPOSIT', cur.depositAmount, cur.payPhone, true);
       return { disputed: false, cur };
     });
     if (refundId) void this.sendRefund(refundId);
@@ -670,7 +695,7 @@ export class RentalsService {
       });
       if (r.count !== 1) throw new BadRequestException('BOOKING_CHANGED');
       await this.credit(tx, cur.merchant.userId, split.toShop, `RENTAL_DEPOSIT_TO_SHOP:${id}`, 'Deposit paid to the shop after a damage review');
-      refundId = await this.enqueueRefund(tx, id, 'DISPUTE', split.refund, cur.payPhone);
+      refundId = await this.enqueueRefund(tx, id, 'DISPUTE', split.refund, cur.payPhone, true);
       return { cur, split };
     });
     if (refundId) void this.sendRefund(refundId);

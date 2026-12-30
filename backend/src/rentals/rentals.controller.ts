@@ -15,6 +15,7 @@ export class RentalsController {
   @Post('bookings') request(@CurrentUser() u: JwtPayload, @Body() b: any) { return this.s.request(u.sub, b ?? {}); }
   @Get('bookings') mine(@CurrentUser() u: JwtPayload) { return this.s.myBookings(u.sub); }
   @Get('bookings/:id') one(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.myBooking(u.sub, id); }
+  @Get('bookings/:id/pay-quote') payQuote(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.payQuote(u.sub, id); }
   @Post('bookings/:id/pay') pay(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.s.startPayment(u.sub, id, b ?? {}); }
   @Get('bookings/:id/pay-status') payStatus(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.paymentStatus(u.sub, id); }
   @Post('bookings/:id/cancel') cancel(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.customerCancel(u.sub, id); }
