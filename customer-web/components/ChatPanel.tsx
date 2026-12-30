@@ -25,7 +25,7 @@ export default function ChatPanel({
   contextId,
   onClose,
 }: {
-  context: 'trip' | 'delivery';
+  context: 'trip' | 'delivery' | 'airport';
   contextId: string;
   onClose: () => void;
 }) {

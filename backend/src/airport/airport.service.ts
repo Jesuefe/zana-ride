@@ -1,7 +1,9 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
+import { WALLET_PAYER, chargeWallet, walletQuote } from '../wallet/wallet-pay.util';
 import { PushService } from '../push/push.service';
+import { EmailService } from '../email/email.service';
 import { EversendService } from '../wallet/eversend.service';
 import { FinanceControlService, topupRefundFeeFor } from '../finance/finance-control.service';
 import { AIRPORT, TERMINAL, blockWindow, buildIcs, cancelRefund, clashes, dueReminder, reminderText, split } from './airport.util';
@@ -20,6 +22,7 @@ export class AirportService {
     private eversend: EversendService,
     private control: FinanceControlService,
     @Optional() private push?: PushService,
+    @Optional() private email?: EmailService,
   ) {}
 
   // ───────────────────────── helpers ─────────────────────────
@@ -63,7 +66,7 @@ export class AirportService {
   /** Records a refund owed to the rider. The rentals sweep pays RentalRefund rows out, so airport refunds share the same safe path. */
   private async enqueueRefund(db: any, bookingId: string, kind: string, amount: number, phone: string | null | undefined, chargeTransferFee = false) {
     if (!(amount > 0)) return;
-    const fee = chargeTransferFee ? Math.min(amount, topupRefundFeeFor(amount, await this.control.getConfig())) : 0;
+    const fee = chargeTransferFee && phone !== WALLET_PAYER ? Math.min(amount, topupRefundFeeFor(amount, await this.control.getConfig())) : 0;
     await db.rentalRefund.upsert({
       where: { bookingId_kind: { bookingId, kind } },
       create: { bookingId, kind, amount, fee, phone: phone ?? '', status: phone ? 'PENDING' : 'FAILED', lastError: phone ? null : 'NO_PAYING_NUMBER' },
@@ -253,7 +256,8 @@ export class AirportService {
     if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
     if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
     const fee = await this.collectionFeeFor(b.price);
-    return { price: b.price, fee, total: b.price + fee };
+    const wallet = await walletQuote(this.prisma, await this.control.getConfig(), customerId, b.price);
+    return { price: b.price, fee, total: b.price + fee, wallet };
   }
 
   async startPayment(customerId: string, id: string, body: { phone?: string; pinId?: string; pin?: string }) {
@@ -285,6 +289,72 @@ export class AirportService {
     return { status: 'pending', ref: cashin.ref };
   }
 
+  /** Emails the calendar invite (.ics) to the rider and to the driver. Called the moment a ride becomes confirmed. Never blocks or fails the payment. */
+  private async sendInvites(bookingId: string) {
+    try {
+      if (!this.email) return;
+      const b = await this.prisma.airportBooking.findUnique({ where: { id: bookingId }, include: { customer: true, driver: { include: { user: true } } } });
+      if (!b || b.status !== 'PAID' || !b.driver) return;
+      const driverName = person(b.driver.user);
+      const riderName = person(b.customer);
+      const to = b.direction === 'TO_AIRPORT';
+      const ride = { id: b.id, startAt: b.startAt, direction: b.direction, pickupAddress: b.pickupAddress, dropoffAddress: b.dropoffAddress, driverName, plate: b.driver.plate, riderName };
+      const rows = (extra: { label: string; value: string }[]) => [
+        { label: 'When', value: when(b.startAt), strong: true },
+        { label: 'From', value: b.pickupAddress },
+        { label: 'To', value: b.dropoffAddress },
+        ...(b.flightNo ? [{ label: 'Flight', value: b.flightNo }] : []),
+        { label: 'People and bags', value: `${b.passengers} ${b.passengers === 1 ? 'passenger' : 'passengers'}, ${b.bags} ${b.bags === 1 ? 'bag' : 'bags'}` },
+        ...extra,
+      ];
+      const file = (forDriver: boolean) => [{ filename: 'zana-airport-ride.ics', content: buildIcs({ ...ride, forDriver }), contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }];
+      if (b.customer.email) {
+        await this.email.sendNotice(b.customer.email, `Your airport ride is booked: ${when(b.startAt)}`, {
+          preheader: `Your driver ${driverName} will pick you up ${when(b.startAt)}.`, kicker: 'AIRPORT RIDE', title: 'Your airport ride is booked',
+          paragraphs: [`Hello ${riderName || ''}, your payment is confirmed. The calendar invite is attached, open it to add the ride to your calendar. We remind you 24 hours, 6 hours, 2 hours and 30 minutes before.`.replace('Hello , ', 'Hello, ')],
+          rows: rows([{ label: 'Driver', value: `${driverName}${b.driver.plate ? ' (' + b.driver.plate + ')' : ''}` }, { label: 'Paid', value: `${b.price.toLocaleString('en-US')} RWF` }]),
+        }, file(false));
+      }
+      if (b.driver.user.email) {
+        await this.email.sendNotice(b.driver.user.email, `Airport ${to ? 'pick-up' : 'drop-off'} confirmed: ${when(b.startAt)}`, {
+          preheader: `${riderName} has paid. ${when(b.startAt)}.`, kicker: 'AIRPORT RIDE', title: 'Your airport ride is confirmed',
+          paragraphs: ['The rider has paid. The calendar invite is attached, open it to add the ride to your calendar.'],
+          rows: rows([{ label: 'Rider', value: riderName }, { label: 'You earn', value: `${split(b.price, (await this.config()).commissionPct).driver.toLocaleString('en-US')} RWF` }]),
+        }, file(true));
+      }
+    } catch { /* an email problem must never undo a confirmed ride */ }
+  }
+
+  /** Pays the fixed price from the rider's Zana wallet. Instant. */
+  async payWithWallet(customerId: string, id: string) {
+    const b = await this.prisma.airportBooking.findFirst({ where: { id, customerId }, include: { driver: true } });
+    if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
+    if (b.status === 'PAID') return { status: 'paid' };
+    if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
+    if (b.payBy && b.payBy < new Date()) throw new BadRequestException('PAYMENT_TIME_PASSED');
+    if (b.payState === 'PENDING' && b.payRef) {
+      const earlier = await this.confirmPayment(b);
+      if (earlier === 'paid') return { status: 'paid' };
+      if (earlier === 'pending' && Date.now() - b.updatedAt.getTime() < 10 * 60_000) throw new BadRequestException('PAYMENT_ALREADY_PENDING');
+    }
+    const claimed = await this.prisma.airportBooking.updateMany({
+      where: { id, status: 'ACCEPTED', OR: [{ payState: null }, { payState: 'FAILED' }, { payState: 'PENDING' }] },
+      data: { payState: 'PAID', payPhone: WALLET_PAYER, payRef: `WALLET-${id}`, payFee: 0, paidAmount: b.price },
+    });
+    if (claimed.count !== 1) throw new BadRequestException('BOOKING_CHANGED');
+    try {
+      await chargeWallet(this.prisma, await this.control.getConfig(), { userId: customerId, price: b.price, reference: `AIRPORT:${id}`, description: 'Airport ride' });
+    } catch (e) {
+      await this.prisma.airportBooking.updateMany({ where: { id, payRef: `WALLET-${id}` }, data: { payState: null, payPhone: null, payRef: null, paidAmount: 0 } });
+      throw e;
+    }
+    await this.prisma.airportBooking.updateMany({ where: { id, status: 'ACCEPTED' }, data: { status: 'PAID', paidAt: new Date() } });
+    if (b.driver) this.tell(b.driver.userId, 'airport:paid', 'Ride confirmed', `The rider paid. Your airport ride on ${when(b.startAt)} is confirmed.`, { bookingId: id });
+    this.tell(customerId, 'airport:confirmed', 'Ride confirmed', `Your airport ride on ${when(b.startAt)} is booked.`, { bookingId: id });
+    void this.sendInvites(id);
+    return { status: 'paid' };
+  }
+
   async paymentStatus(customerId: string, id: string) {
     const b = await this.prisma.airportBooking.findFirst({ where: { id, customerId } });
     if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
@@ -308,6 +378,7 @@ export class AirportService {
       const full = await this.prisma.airportBooking.findUnique({ where: { id: b.id }, include: { driver: true } });
       if (full?.driver) this.tell(full.driver.userId, 'airport:paid', 'Ride confirmed', `The rider paid. Your airport ride on ${when(full.startAt)} is confirmed.`, { bookingId: b.id });
       this.tell(b.customerId, 'airport:confirmed', 'Ride confirmed', `Your airport ride on ${when(b.startAt)} is booked.`, { bookingId: b.id });
+      void this.sendInvites(b.id);
       return 'paid';
     }
     // Paid after the request was cancelled or timed out: give it all back.
@@ -376,6 +447,7 @@ export class AirportService {
     });
     const name = person((await this.prisma.user.findUnique({ where: { id: userId } })) as any);
     this.tell(o.booking.customerId, 'airport:accepted', 'Your driver said yes', paid ? `${name} will pick you up ${when(o.booking.startAt)}.` : `${name} accepted. Please pay within ${cfg.payMinutes} minutes to confirm your ride.`, { bookingId: o.bookingId });
+    if (paid) void this.sendInvites(o.bookingId);
     return this.driverHome(userId);
   }
 

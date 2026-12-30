@@ -50,3 +50,17 @@ describe('airport rides', () => {
     expect(ics.match(/BEGIN:VALARM/g)).toHaveLength(2);
   });
 });
+
+describe('invite file', () => {
+  const ride = { id: 'a1', startAt: new Date('2026-12-31T04:00:00Z'), direction: 'TO_AIRPORT', pickupAddress: 'Home', dropoffAddress: 'KGL', driverName: 'Dee', plate: 'RAB 1', riderName: 'Sam' };
+  it('names the rider for the driver and the driver for the rider, with the same UID', () => {
+    const rider = buildIcs(ride);
+    const driver = buildIcs({ ...ride, forDriver: true });
+    expect(rider).toContain('SUMMARY:Zana ride to the airport');
+    expect(rider).toContain('Driver: Dee');
+    expect(driver).toContain('SUMMARY:Zana airport pick-up - Sam');
+    expect(driver).toContain('Rider: Sam');
+    expect(rider).toContain('UID:airport-a1@zanaride.rw');
+    expect(driver).toContain('UID:airport-a1@zanaride.rw');
+  });
+});

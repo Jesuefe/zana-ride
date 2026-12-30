@@ -92,11 +92,11 @@ export class EmailService {
   }
 
   /** Branded notice email from the shared layout (approvals, rentals, alerts). */
-  async sendNotice(to: string, subject: string, notice: Parameters<typeof noticeEmail>[0]): Promise<boolean> {
-    return this.send(to, subject, noticeEmail(notice));
+  async sendNotice(to: string, subject: string, notice: Parameters<typeof noticeEmail>[0], attachments?: { filename: string; content: string; contentType: string }[]): Promise<boolean> {
+    return this.send(to, subject, noticeEmail(notice), undefined, attachments ?? []);
   }
 
-  async send(to: string, subject: string, html: string, replyTo?: string): Promise<boolean> {
+  async send(to: string, subject: string, html: string, replyTo?: string, extraAttachments: { filename: string; content: string; contentType: string }[] = []): Promise<boolean> {
     // Older emails written as bare HTML get the same Zana layout; finished ones pass through.
     if (!html.includes(LAYOUT_MARKER) && !/^\s*<!DOCTYPE/i.test(html)) html = wrapFragment(html);
     const finalReplyTo = replyTo || this.defaultReplyTo;
@@ -109,9 +109,12 @@ export class EmailService {
           html,
           text: this.toText(html),
           replyTo: finalReplyTo,
-          attachments: html.includes('cid:zana-logo')
-            ? [{ filename: 'zana-logo.png', content: Buffer.from(ZANA_LOGO_PNG_BASE64, 'base64'), cid: 'zana-logo', contentType: 'image/png', contentDisposition: 'inline' as const }]
-            : [],
+          attachments: [
+            ...(html.includes('cid:zana-logo')
+              ? [{ filename: 'zana-logo.png', content: Buffer.from(ZANA_LOGO_PNG_BASE64, 'base64'), cid: 'zana-logo', contentType: 'image/png', contentDisposition: 'inline' as const }]
+              : []),
+            ...extraAttachments.map(a => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
+          ],
           headers: {
             'Auto-Submitted': 'auto-generated',
             'X-Auto-Response-Suppress': 'OOF, AutoReply',
@@ -134,6 +137,7 @@ export class EmailService {
       const replyToList = finalReplyTo.split(',').map(s => s.trim()).filter(Boolean);
       const { error } = await this.client.emails.send({
         from: this.fromAddress, to, subject, html, text: this.toText(html),
+        ...(extraAttachments.length ? { attachments: extraAttachments.map(a => ({ filename: a.filename, content: Buffer.from(a.content) })) } : {}),
         ...(replyToList.length ? { replyTo: replyToList } : {}),
       });
       if (error) {

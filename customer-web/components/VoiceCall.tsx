@@ -15,6 +15,7 @@ type CallState = 'connecting' | 'ringing' | 'connected' | 'reconnecting' | 'ende
 type Props = {
   // For outgoing calls
   rideId?: string;
+  airportId?: string;
   // For incoming calls (driver receiving)
   incomingCallId?: string;
   roomName?: string;
@@ -26,6 +27,7 @@ type Props = {
 
 export default function VoiceCall({
   rideId,
+  airportId,
   incomingCallId,
   roomName: incomingRoom,
   wsUrl: incomingWsUrl,
@@ -305,12 +307,12 @@ export default function VoiceCall({
           callIdRef.current = incomingCallId;
           setState('connected');
           await connectToRoom(incomingWsUrl, incomingToken, incomingCallId);
-        } else if (rideId) {
+        } else if (rideId || airportId) {
           // Outgoing call — create via API
           setState('connecting');
           const res = await api.post<{
             callId: string; roomName: string; wsUrl: string; token: string;
-          }>('/calls', { rideId });
+          }>('/calls', airportId ? { context: 'airport', contextId: airportId } : { rideId });
 
           if (cancelled) return;
 

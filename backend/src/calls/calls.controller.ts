@@ -15,7 +15,7 @@ export class CallsController {
     @CurrentUser() user: JwtPayload,
     // rideId kept for backward compatibility with the two callers (customer
     // and driver apps) already sending it that way.
-    @Body() body: { rideId?: string; context?: 'trip' | 'delivery'; contextId?: string },
+    @Body() body: { rideId?: string; context?: 'trip' | 'delivery' | 'airport'; contextId?: string },
   ) {
     const context = body.context ?? 'trip';
     const contextId = body.contextId ?? body.rideId!;

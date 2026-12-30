@@ -156,12 +156,27 @@ export class CallsService {
 
   // ── CREATE CALL ─────────────────────────────────────────────────────────
 
-  async createCall(callerId: string, context: 'trip' | 'delivery', contextId: string) {
+  async createCall(callerId: string, context: 'trip' | 'delivery' | 'airport', contextId: string) {
     let receiverId: string;
     let callerName: string;
     let receiverName: string;
 
-    if (context === 'delivery') {
+    if (context === 'airport') {
+      const a = await this.prisma.airportBooking.findUnique({
+        where: { id: contextId },
+        include: { customer: { select: { id: true, firstName: true } }, driver: { include: { user: { select: { id: true, firstName: true } } } } },
+      });
+      if (!a) throw new NotFoundException('BOOKING_NOT_FOUND');
+      const isCustomer = a.customerId === callerId;
+      const isDriver = a.driver?.user?.id === callerId;
+      if (!isCustomer && !isDriver) throw new ForbiddenException('CALL_NOT_AUTHORIZED');
+      // Talk once the driver has accepted, until a few hours after the pick-up time.
+      if (!['ACCEPTED', 'PAID'].includes(a.status) || Date.now() > a.startAt.getTime() + 4 * 3_600_000) throw new BadRequestException('RIDE_NOT_ACTIVE');
+      if (!a.driver) throw new NotFoundException('DRIVER_NOT_FOUND');
+      receiverId = isCustomer ? a.driver.user.id : a.customerId;
+      callerName = isCustomer ? (a.customer.firstName ?? 'Customer') : (a.driver.user.firstName ?? 'Driver');
+      receiverName = isCustomer ? (a.driver.user.firstName ?? 'Driver') : (a.customer.firstName ?? 'Customer');
+    } else if (context === 'delivery') {
       const delivery = await this.getDeliveryParties(contextId);
 
       const merchantUserId = delivery.order?.merchant?.userId;
@@ -212,7 +227,7 @@ export class CallsService {
 
     const existing = await this.prisma.call.findFirst({
       where: {
-        ...(context === 'delivery' ? { deliveryId: contextId } : { rideId: contextId }),
+        ...(context === 'delivery' ? { deliveryId: contextId } : context === 'airport' ? { airportId: contextId } : { rideId: contextId }),
         status: { in: [CallStatus.RINGING, CallStatus.ACCEPTED, CallStatus.CONNECTING, CallStatus.CONNECTED] },
       },
     });
@@ -228,7 +243,7 @@ export class CallsService {
     const call = await this.prisma.call.create({
       data: {
         id: callId,
-        ...(context === 'delivery' ? { deliveryId: contextId } : { rideId: contextId }),
+        ...(context === 'delivery' ? { deliveryId: contextId } : context === 'airport' ? { airportId: contextId } : { rideId: contextId }),
         callerId,
         receiverId,
         roomName,
@@ -290,7 +305,19 @@ export class CallsService {
         driver: { select: { user: { select: { id: true, phone: true } } } },
       },
     });
-    if (!trip) throw new NotFoundException('Ride not found');
+    if (!trip) {
+      const a = await this.prisma.airportBooking.findUnique({
+        where: { id: rideId },
+        select: { status: true, startAt: true, customerId: true, customer: { select: { phone: true } }, driver: { select: { user: { select: { id: true, phone: true } } } } },
+      });
+      if (!a) throw new NotFoundException('Ride not found');
+      const cust = a.customerId === userId;
+      if (!cust && a.driver?.user?.id !== userId) throw new ForbiddenException('CALL_NOT_AUTHORIZED');
+      if (!['ACCEPTED', 'PAID'].includes(a.status) || Date.now() > a.startAt.getTime() + 4 * 3_600_000) throw new BadRequestException('RIDE_NOT_ACTIVE');
+      const ph = cust ? a.driver?.user?.phone : a.customer?.phone;
+      if (!ph) throw new NotFoundException('NO_PHONE_NUMBER');
+      return { phone: ph };
+    }
     const isCustomer = trip.customerId === userId;
     const isDriver = trip.driver?.user?.id === userId;
     if (!isCustomer && !isDriver) throw new ForbiddenException('CALL_NOT_AUTHORIZED');

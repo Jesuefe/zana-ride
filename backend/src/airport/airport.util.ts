@@ -71,10 +71,12 @@ const icsDate = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{
 const icsText = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 
 /** A calendar file the rider can open in any calendar app. */
-export function buildIcs(b: { id: string; startAt: Date; direction: string; pickupAddress: string; dropoffAddress: string; driverName?: string | null; plate?: string | null }) {
+export function buildIcs(b: { id: string; startAt: Date; direction: string; pickupAddress: string; dropoffAddress: string; driverName?: string | null; plate?: string | null; riderName?: string | null; forDriver?: boolean }) {
   const end = new Date(b.startAt.getTime() + 60 * 60_000);
-  const title = b.direction === 'TO_AIRPORT' ? 'Zana ride to the airport' : 'Zana ride from the airport';
-  const desc = [`From: ${b.pickupAddress}`, `To: ${b.dropoffAddress}`, b.driverName ? `Driver: ${b.driverName}${b.plate ? ' (' + b.plate + ')' : ''}` : ''].filter(Boolean).join('\n');
+  const title = b.forDriver
+    ? (b.direction === 'TO_AIRPORT' ? 'Zana airport pick-up' : 'Zana airport drop-off') + (b.riderName ? ` - ${b.riderName}` : '')
+    : (b.direction === 'TO_AIRPORT' ? 'Zana ride to the airport' : 'Zana ride from the airport');
+  const desc = [`From: ${b.pickupAddress}`, `To: ${b.dropoffAddress}`, b.forDriver ? (b.riderName ? `Rider: ${b.riderName}` : '') : (b.driverName ? `Driver: ${b.driverName}${b.plate ? ' (' + b.plate + ')' : ''}` : '')].filter(Boolean).join('\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Zana//Airport rides//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT',

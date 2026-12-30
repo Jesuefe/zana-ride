@@ -101,9 +101,9 @@ describe('RentalsService money moves', () => {
   });
 
   it('quotes the mobile money fee as its own line on top of the total', async () => {
-    const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking) } };
+    const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking) }, wallet: { findUnique: jest.fn().mockResolvedValue({ balance: 300_000 }) } };
     const eversend: any = { collectionFee: jest.fn().mockResolvedValue({ charges: 8_736, totalToPay: 281_735.2 }) };
-    expect(await make(prisma, eversend).payQuote('c1', 'b1')).toEqual({ rentalPrice: 210_000, depositAmount: 63_000, fee: 8_736, total: 281_736 });
+    expect(await make(prisma, eversend).payQuote('c1', 'b1')).toEqual({ rentalPrice: 210_000, depositAmount: 63_000, fee: 8_736, total: 281_736, wallet: { balance: 300_000, charge: 0, total: 273_000, enough: true } });
   });
 
   it('refuses to start a payment when the booking is not waiting for one', async () => {
