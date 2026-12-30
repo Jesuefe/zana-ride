@@ -145,6 +145,11 @@ export class DriversController {
     return this.driversService.listVehicles(user.sub);
   }
 
+  @Patch('vehicle-picture')
+  setOwnVehiclePicture(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    return this.driversService.setOwnVehiclePicture(user.sub, body);
+  }
+
   @Post('vehicles')
   createVehicle(@CurrentUser() user: JwtPayload, @Body() body: any) {
     return this.driversService.createVehicle(user.sub, body);
@@ -220,6 +225,11 @@ export class AdminDriversController {
   @Patch(':id/profile')
   updateProfile(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: any) {
     return this.driversService.updateDriverProfile(id, body, user.sub);
+  }
+
+  @Patch(':id/vehicle-picture')
+  setVehiclePicture(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: any) {
+    return this.driversService.setVehiclePicture(id, body, user.sub);
   }
 
   @Patch(':id/vehicles/:vehicleId')

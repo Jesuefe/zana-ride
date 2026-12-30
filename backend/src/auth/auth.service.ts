@@ -394,6 +394,10 @@ export class AuthService {
     firstName?: string;
     lastName?: string;
     vehicle: string;
+    vehicleMake?: string;
+    vehicleModel?: string;
+    vehicleColor?: string;
+    vehicleBodyType?: string;
     plate: string;
     serviceType: 'BIKE' | 'ECONOMY' | 'COMFORT';
     vehicleKind?: 'BICYCLE';
@@ -428,11 +432,16 @@ export class AuthService {
                 vehicles: { create: { vehicleType: 'BICYCLE', plate: 'BICYCLE', make: data.vehicle || null } },
               } as any
             : {
-                vehicle: data.vehicle,
+                // A car picked from the catalogue is saved as "Make Model" so every screen that shows the text keeps working.
+                vehicle: data.vehicleMake?.trim() && data.vehicleModel?.trim() ? `${data.vehicleMake.trim()} ${data.vehicleModel.trim()}` : data.vehicle,
+                vehicleMake: data.vehicleMake?.trim() || null,
+                vehicleModel: data.vehicleModel?.trim() || null,
+                vehicleColor: data.vehicleColor?.trim() || null,
+                vehicleBodyType: data.vehicleBodyType?.trim() || null,
                 plate: data.plate,
                 serviceType: data.serviceType as any,
                 approvalStatus: 'PENDING',
-              },
+              } as any,
         },
       },
       include: { driver: true },

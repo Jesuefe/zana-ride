@@ -1,4 +1,4 @@
-import { Equals, IsBoolean, IsEmail, IsOptional, IsString, Matches, MinLength, Length, IsIn } from 'class-validator';
+import { Equals, IsBoolean, IsEmail, IsOptional, IsString, Matches, MinLength, Length, IsIn, MaxLength } from 'class-validator';
 
 export class RegisterDto {
   @IsString()
@@ -53,6 +53,12 @@ export class RegisterDriverDto {
 
   @IsString()
   vehicle: string;
+
+  // Chosen from the vehicle catalogue (all optional: older app versions send only `vehicle`).
+  @IsOptional() @IsString() @MaxLength(60) vehicleMake?: string;
+  @IsOptional() @IsString() @MaxLength(60) vehicleModel?: string;
+  @IsOptional() @IsString() @MaxLength(30) vehicleColor?: string;
+  @IsOptional() @IsString() @MaxLength(30) vehicleBodyType?: string;
 
   @IsString()
   plate: string;

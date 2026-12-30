@@ -970,6 +970,7 @@ export class DriversService {
         model: body.model ? String(body.model).trim() : null,
         year: body.year ? Number(body.year) : null,
         color: body.color ? String(body.color).trim() : null,
+        bodyType: body.bodyType ? String(body.bodyType).trim().slice(0, 30) : null,
         registrationNumber: body.registrationNumber ? String(body.registrationNumber).trim() : null,
         chassisNumber: body.chassisNumber ? String(body.chassisNumber).trim() : null,
         ownershipType: body.ownershipType ? String(body.ownershipType).trim() : 'SELF',
@@ -979,7 +980,56 @@ export class DriversService {
       actorId: userId, action: 'DRIVER_VEHICLE_SUBMITTED', entityType: 'DriverVehicle', entityId: vehicle.id,
       afterJson: JSON.stringify(vehicle), metadataJson: JSON.stringify({ source: 'DRIVER_APP' }),
     } });
+    await this.syncPrimaryVehiclePicture(driver.id);
     return vehicle;
+  }
+
+  // The rider-facing car (make, model, colour, body type) lives on the Driver row so it travels
+  // with every trip. It always mirrors the driver's first vehicle when that vehicle was picked
+  // from the catalogue (make and model both set).
+  private async syncPrimaryVehiclePicture(driverId: string) {
+    const primary = await this.prisma.driverVehicle.findFirst({ where: { driverId }, orderBy: { createdAt: 'asc' } });
+    if (!primary?.make || !primary.model) return;
+    await this.prisma.driver.update({ where: { id: driverId }, data: {
+      vehicle: `${primary.make} ${primary.model}`.slice(0, 120),
+      vehicleMake: primary.make, vehicleModel: primary.model,
+      vehicleColor: primary.color ?? null, vehicleBodyType: primary.bodyType ?? null,
+    } as any });
+  }
+
+  private cleanPicture(body: any) {
+    const make = String(body?.make ?? '').trim().slice(0, 60);
+    const model = String(body?.model ?? '').trim().slice(0, 60);
+    const color = body?.color ? String(body.color).trim().slice(0, 30) : null;
+    const bodyType = body?.bodyType ? String(body.bodyType).trim().toLowerCase().slice(0, 30) : null;
+    if (!make || !model) throw new BadRequestException('Choose the vehicle make and model.');
+    return { make, model, color, bodyType };
+  }
+
+  // Sets how a driver's car is shown to riders. This is display information only: it never
+  // changes the vehicle's approval status or the documents, so it is safe for already-approved
+  // drivers. Admin version: any time, with an audit entry.
+  async setVehiclePicture(driverId: string, body: any, actorId: string) {
+    const { make, model, color, bodyType } = this.cleanPicture(body);
+    const driver = await this.prisma.driver.findUnique({ where: { id: driverId } });
+    if (!driver) throw new NotFoundException('Driver not found.');
+    const primary = await this.prisma.driverVehicle.findFirst({ where: { driverId }, orderBy: { createdAt: 'asc' } });
+    const before = { vehicle: driver.vehicle, make: (driver as any).vehicleMake, model: (driver as any).vehicleModel, color: (driver as any).vehicleColor, bodyType: (driver as any).vehicleBodyType };
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (primary) await tx.driverVehicle.update({ where: { id: primary.id }, data: { make, model, color, bodyType } as any });
+      const d = await tx.driver.update({ where: { id: driverId }, data: { vehicle: `${make} ${model}`.slice(0, 120), vehicleMake: make, vehicleModel: model, vehicleColor: color, vehicleBodyType: bodyType } as any });
+      await tx.auditLog.create({ data: { actorId, action: 'DRIVER_VEHICLE_PICTURE_SET', entityType: 'Driver', entityId: driverId, beforeJson: JSON.stringify(before), afterJson: JSON.stringify({ make, model, color, bodyType }), metadataJson: JSON.stringify({ reason: String(body?.reason ?? '').slice(0, 200) }) } });
+      return d;
+    });
+    return updated;
+  }
+
+  // Driver version: a driver can fill this in once for themselves (for accounts created before
+  // the catalogue existed). After that, changes go through Operations.
+  async setOwnVehiclePicture(userId: string, body: any) {
+    const driver = await this.findByUserId(userId);
+    if ((driver as any).vehicleModel) throw new ForbiddenException('Your vehicle details are already set. Ask Operations to change them.');
+    return this.setVehiclePicture(driver.id, body, userId);
   }
 
   async listVehicles(userId: string) {
