@@ -16,7 +16,7 @@ export type RentalBooking = {
   answerBy: string; payBy: string | null; fuelLevel: string | null; damageNote: string | null; resolutionNote: string | null; declineReason: string | null; createdAt: string;
   car?: RentalCar; shop?: { id: string; name: string; address: string | null };
   refund?: number;
-  totalDue?: number; payState?: string | null; paidAmount?: number; payPhoneHint?: string | null;
+  totalDue?: number; payFee?: number; payState?: string | null; paidAmount?: number; payPhoneHint?: string | null;
 };
 
 export const browseRentalCars = (q: { from?: string; to?: string; bodyType?: string }) => {
@@ -33,6 +33,7 @@ export const myRentals = () => api.get<RentalBooking[]>('/rentals/bookings');
 export const myRental = (id: string) => api.get<RentalBooking>(`/rentals/bookings/${id}`);
 export type RentalPayStart = { status: string; ref?: string; otpRequired?: boolean; pinId?: string };
 export const startRentalPayment = (id: string, body: { phone: string; pinId?: string; pin?: string }) => api.post<RentalPayStart>(`/rentals/bookings/${id}/pay`, body);
+export const rentalPayQuote = (id: string) => api.get<{ rentalPrice: number; depositAmount: number; fee: number; total: number }>(`/rentals/bookings/${id}/pay-quote`);
 export const rentalPayStatus = (id: string) => api.get<{ status: 'paid' | 'failed' | 'pending' | 'none' }>(`/rentals/bookings/${id}/pay-status`);
 export const savedMomoNumbers = () => api.get<{ id: string; phone: string }[]>('/wallet/saved-numbers');
 export const cancelRentalBooking = (id: string) => api.post<RentalBooking>(`/rentals/bookings/${id}/cancel`);

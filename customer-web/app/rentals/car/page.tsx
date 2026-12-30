@@ -66,7 +66,7 @@ function Inner() {
 
           <h2 className="mt-5 text-[11px] font-extrabold tracking-[1.5px] text-gray-500">GOOD TO KNOW</h2>
           <div className="mt-2 space-y-2 rounded-2xl border border-[#e3e8e2] bg-white p-3.5 text-xs leading-5 text-gray-600">
-            <p>You pay in the app by mobile money after the shop says yes: the rental price plus a refundable security deposit of {car.depositPct ?? 30}%. The deposit goes back to the same mobile money number when the car is returned in the same condition.</p>
+            <p>You pay in the app by mobile money after the shop says yes: the rental price plus a refundable security deposit of {car.depositPct ?? 30}%, and the small mobile money fee. The deposit goes back to the same mobile money number when the car is returned in the same condition, minus the transfer fee.</p>
             {!driver && <p>Self-drive: bring your valid driving licence and ID to the pick-up. The shop checks them before handing over the keys.</p>}
             <p><b className="text-[#17342b]">Tip:</b> before you drive off, take photos of the car with your own phone (front, back, both sides, inside and the dashboard). They help if there is ever a disagreement.</p>
           </div>
@@ -86,7 +86,7 @@ function Inner() {
             <div>
               <div className="text-xl font-extrabold text-[#17342b]">{rwf(q.rentalPrice)}</div>
               <div className="text-[11px] text-gray-500">{q.days} day{q.days === 1 ? '' : 's'} · {fmtStamp(from)} to {fmtStamp(to)}</div>
-              <div className="text-[11px] font-bold text-[#145c44]">+ {rwf(q.depositAmount)} refundable deposit = {rwf(q.rentalPrice + q.depositAmount)}</div>
+              <div className="text-[11px] font-bold text-[#145c44]">+ {rwf(q.depositAmount)} refundable deposit = {rwf(q.rentalPrice + q.depositAmount)} + mobile money fee</div>
             </div>
             <button onClick={send} disabled={busy} className="rounded-full bg-[#00A082] px-6 py-3.5 text-sm font-extrabold text-white disabled:opacity-60">{busy ? 'Sending…' : 'Request this car'}</button>
           </div>
