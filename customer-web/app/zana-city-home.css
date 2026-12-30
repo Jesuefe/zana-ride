@@ -993,3 +993,12 @@ html.zana-lock-home .app-shell {
 .zana-home-c .zana-rent-banner{height:76px}
 .zana-home-c .zana-rent-text{top:8px}
 .zana-home-c .zana-front-card{height:84px}
+
+/* Rentals banner: scene (animated) and text are separate layers so text always shows on iOS */
+.zana-rent-banner{isolation:auto;-webkit-transform:none;transform:none;overflow:visible;background:transparent}
+.zana-rent-banner::before{display:none}
+.zana-rent-scene{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;overflow:hidden;border-radius:inherit;background:#17342b;-webkit-mask-image:-webkit-radial-gradient(white,black);transform:translateZ(0)}
+.zana-rent-shade{position:absolute;top:0;right:0;bottom:0;left:0;z-index:3;background:linear-gradient(90deg,rgba(10,30,24,.72) 0,rgba(10,30,24,.35) 55%,transparent 80%);pointer-events:none}
+.zana-rent-banner .zana-rent-text{position:absolute;z-index:10;animation:none;opacity:1;transform:translate3d(0,0,0);-webkit-transform:translate3d(0,0,0);color:#fff}
+.zana-rent-banner .zana-rent-text small{color:#9fd8c0;display:block}
+.zana-rent-banner .zana-rent-text strong{color:#fff;display:block}
