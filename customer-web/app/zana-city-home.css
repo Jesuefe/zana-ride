@@ -907,3 +907,20 @@ html.zana-lock-home .app-shell {
 @keyframes zana-coach-tap{0%,100%{transform:translateY(0)}40%{transform:translateY(5px)}55%{transform:translateY(0)}}
 @keyframes zana-coach-ripple{0%,35%{opacity:0;transform:scale(.4)}50%{opacity:1}100%{opacity:0;transform:scale(1.7)}}
 @media (prefers-reduced-motion: reduce){.zana-coach-target,.zana-coach,.zana-coach-hand,.zana-coach-ring{animation:none}.zana-coach-ring{opacity:0}}
+
+/* Car rentals banner on the home sheet */
+.zana-rent-banner{position:relative;display:block;height:132px;margin:12px 0 4px;border-radius:18px;overflow:hidden;background:#17342b;color:#fff;text-decoration:none}
+.zana-rent-bg{position:absolute;top:0;bottom:0;left:-8px;width:370px;background:url(/kigali-skyline.webp) left bottom/cover no-repeat;animation:zana-rent-pan 9s ease-in-out infinite alternate}
+.zana-rent-road{position:absolute;left:0;right:0;bottom:0;height:26px;background-color:#26272b;background-image:linear-gradient(90deg,#e9e9e9 0,#e9e9e9 22px,transparent 22px);background-size:58px 2px;background-repeat:repeat-x;background-position:0 12px;animation:zana-rent-road .9s linear infinite}
+.zana-rent-car{position:absolute;right:6px;bottom:4px;width:158px;height:auto;animation:zana-rent-drive 1.3s cubic-bezier(.15,.8,.2,1) both,zana-rent-rock 1.7s ease-in-out 1.3s infinite}
+.zana-rent-text{position:absolute;left:14px;top:14px;width:170px;display:flex;flex-direction:column;text-shadow:0 1px 6px rgba(0,0,0,.45);animation:zana-rent-in .6s ease-out .9s both}
+.zana-rent-text small{font-size:10px;letter-spacing:2px;font-weight:700;color:#9fd8c0}
+.zana-rent-text strong{font-size:18px;line-height:21px;font-weight:800;margin-top:3px}
+.zana-rent-text em{font-style:normal;font-size:11px;color:#d4eadf;margin-top:3px}
+.zana-rent-text b{align-self:flex-start;margin-top:8px;padding:6px 12px;border-radius:14px;background:#fff;color:#145c44;font-size:11px;font-weight:800;text-shadow:none}
+@keyframes zana-rent-drive{from{transform:translateX(-340px)}to{transform:translateX(0)}}
+@keyframes zana-rent-rock{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-1.5px) rotate(.25deg)}}
+@keyframes zana-rent-road{from{background-position:0 12px}to{background-position:-58px 12px}}
+@keyframes zana-rent-pan{from{transform:translateX(0)}to{transform:translateX(-14px)}}
+@keyframes zana-rent-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.zana-rent-bg,.zana-rent-road,.zana-rent-car,.zana-rent-text{animation:none}}

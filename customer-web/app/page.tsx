@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import BrandedMap from '../components/BrandedMap';
 import StorefrontSlider from '../components/StorefrontSlider';
+import RentalsBanner from '../components/RentalsBanner';
 import RatePrompt from '../components/RatePrompt';
 import { SERVICES } from '../lib/services';
 import { fetchMe, ApiUser } from '../lib/api/auth';
@@ -329,6 +330,7 @@ export default function HomePage() {
                 </button>
               ))}
             </div>
+            <RentalsBanner />
           </div>
 
           <div className="zana-city-sheet-secondary">
