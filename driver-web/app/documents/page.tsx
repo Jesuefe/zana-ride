@@ -1,5 +1,6 @@
 'use client';
 
+import VehiclePicker from '../../components/VehiclePicker';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Clock, Upload, FileText, Bike, CarFront, Plus, X, ShieldCheck } from 'lucide-react';
@@ -71,7 +72,10 @@ export default function Documents() {
           const created = await api.post<Vehicle>('/driver/vehicles', {
             vehicleType: driver.isBicycle ? 'BICYCLE' : driver.serviceType === 'BIKE' ? 'MOTORCYCLE' : 'CAR',
             plate: driver.plate,
-            make: driver.vehicle || null,
+            make: driver.vehicleMake || driver.vehicle || null,
+            model: driver.vehicleModel || null,
+            color: driver.vehicleColor || null,
+            bodyType: driver.vehicleBodyType || null,
           });
           registered = created ? [created] : [];
         }
@@ -142,6 +146,9 @@ export default function Documents() {
     }).length;
   }, 0);
   const outstanding = personalOutstanding + vehicleOutstanding;
+  const [needsCar, setNeedsCar] = useState(false);
+  const [savingCar, setSavingCar] = useState(false);
+  useEffect(() => { api.get<any>('/driver/me').then(d => setNeedsCar(!!d && !d.isBicycle && !d.vehicleModel)).catch(() => {}); }, []);
   const addVehicle = async () => {
     if (!newVehiclePlate.trim()) { setError('Enter the vehicle registration plate.'); return; }
     setAddingVehicle(true); setError(''); setNote('');
@@ -177,6 +184,7 @@ export default function Documents() {
 
   return <div className="min-h-screen bg-gray-50 pb-24">
     <div className="flex items-center gap-3 bg-white px-4 pb-4 pt-12"><button onClick={() => router.back()} className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-50"><ArrowLeft size={18} className="text-gray-700"/></button><div><h1 className="text-xl font-black text-gray-900">{dt('Driver verification')}</h1><p className="text-xs text-gray-500">{outstanding > 0 ? outstanding + ' items need attention' : 'Complete all required uploads for review'}</p></div></div>
+    {needsCar && <div className="mx-4 mt-3 rounded-2xl border border-gray-100 bg-white p-4"><p className="mb-1 text-sm font-extrabold text-gray-900">{dt('Choose your car')}</p><p className="mb-3 text-xs text-gray-500">{dt('Customers will see this picture when you come to pick them up. You can pick it once, ask Operations to change it later.')}</p><VehiclePicker saving={savingCar} onSave={async (c) => { setSavingCar(true); setError(''); try { await api.patch('/driver/vehicle-picture', c); setNeedsCar(false); setNote('Your car has been saved.'); } catch (e: any) { setError(e?.message || 'Could not save your car.'); } finally { setSavingCar(false); } }} /></div>}
     {note && <div className="mx-4 mt-4 rounded-xl bg-zana-primary-light px-4 py-3"><p className="text-xs text-gray-700">{note}</p></div>}
     {error && <div role="alert" className="mx-4 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>}
     {loading ? <p className="py-12 text-center text-sm text-gray-500">{dt('Loading…')}</p> : <div className="space-y-6 px-4 pt-5">

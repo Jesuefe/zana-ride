@@ -7,6 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { registerDriver } from '../../lib/api/auth';
 import { ApiError } from '../../lib/api/client';
 import { useLang } from '../../lib/LangContext';
+import VehiclePicker, { VehicleChoice } from '../../components/VehiclePicker';
 
 const services: { value: 'BIKE' | 'ECONOMY' | 'COMFORT' | 'BICYCLE'; label: string }[] = [
   { value: 'BIKE', label: 'Moto' },
@@ -24,6 +25,8 @@ export default function SignupPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [vehicle, setVehicle] = useState('');
+  const [car, setCar] = useState<VehicleChoice | null>(null);
+  const [listFailed, setListFailed] = useState(false);
   const [plate, setPlate] = useState('');
   const [serviceType, setServiceType] = useState<'BIKE' | 'ECONOMY' | 'COMFORT' | 'BICYCLE'>('BIKE');
   const [acceptedLegal, setAcceptedLegal] = useState(false);
@@ -37,7 +40,7 @@ export default function SignupPage() {
     /\S+@\S+\.\S+/.test(email) &&
     phone.replace(/\D/g, '').length >= 9 &&
     password.length >= 6 &&
-    vehicle.trim() &&
+    (serviceType === 'BICYCLE' || listFailed ? vehicle.trim() : car) &&
     (serviceType === 'BICYCLE' || plate.trim()) &&
     confirmedAdult &&
     acceptedLegal;
@@ -54,7 +57,8 @@ export default function SignupPage() {
         phone: `+250${phone.replace(/\D/g, '')}`,
         password,
         confirmedAdult: true,
-        vehicle: vehicle.trim(),
+        vehicle: car && serviceType !== 'BICYCLE' && !listFailed ? `${car.make} ${car.model}` : vehicle.trim(),
+        ...(car && serviceType !== 'BICYCLE' && !listFailed ? { vehicleMake: car.make, vehicleModel: car.model, vehicleColor: car.color, vehicleBodyType: car.bodyType } : {}),
         plate: serviceType === 'BICYCLE' ? 'BICYCLE' : plate.trim(),
         serviceType: serviceType === 'BICYCLE' ? 'BIKE' : serviceType,
         ...(serviceType === 'BICYCLE' ? { vehicleKind: 'BICYCLE' as const } : {}),
@@ -135,11 +139,17 @@ export default function SignupPage() {
           </div>
         </div>
 
+        {serviceType !== 'BICYCLE' && (
+          <div className={listFailed ? 'hidden' : 'rounded-lg border border-zana-border p-3'}>
+            <p className="mb-2 text-xs font-medium text-zana-muted">{dt('Your car or motorbike')}</p>
+            <VehiclePicker key={serviceType === 'BIKE' ? 'moto' : 'car'} onlyMoto={serviceType === 'BIKE'} onChange={setCar} onFailed={() => setListFailed(true)} />
+          </div>
+        )}
         <input
           value={vehicle}
           onChange={(e) => setVehicle(e.target.value)}
           placeholder={serviceType === 'BICYCLE' ? dt('Bicycle description (e.g. Red mountain bike)') : dt('Vehicle description (e.g. TVS Motorcycle - Black)')}
-          className="w-full border border-zana-border rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30"
+          className={`w-full border border-zana-border rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-zana-primary/30 ${serviceType !== 'BICYCLE' && !listFailed ? 'hidden' : ''}`}
         />
         {serviceType === 'BICYCLE' ? (
           <p className="rounded-lg bg-zana-primary-light px-4 py-3 text-xs font-semibold text-zana-primary">{dt('Bicycle couriers deliver food and small items up to 4 km. You only need your National ID and photos of yourself and your bicycle. No licence or plate.')}</p>
