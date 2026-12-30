@@ -8,6 +8,7 @@ import DriverBottomNav from '../../components/DriverBottomNav';
 import SlideToConfirm from '../../components/SlideToConfirm';
 import { useLang } from '../../lib/LangContext';
 import { weightLabel, cashDue } from '../../lib/deliveryInfo';
+import { useAirportDriver } from '../../lib/airport';
 
 type Pending = {
   id: string;
@@ -41,6 +42,9 @@ type Active = {
 
 export default function DeliveryPoolPage() {
   const router = useRouter();
+  const airportDriver = useAirportDriver();
+  // Airport drivers do not take deliveries; send them to their own tab.
+  useEffect(() => { if (airportDriver) router.replace('/appointments'); }, [airportDriver, router]);
   const { dt } = useLang();
   const [pool, setPool] = useState<Pending[]>([]);
   const [active, setActive] = useState<Active[]>([]);

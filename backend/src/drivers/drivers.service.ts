@@ -276,8 +276,9 @@ export class DriversService {
   }
 
   async updateDriverMode(driverId: string, mode: 'RIDES' | 'DELIVERIES' | 'BOTH') {
-    const who = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true } });
+    const who = await this.prisma.driver.findUnique({ where: { id: driverId }, select: { isBicycle: true, isAirportDriver: true } });
     if (who?.isBicycle && mode !== 'DELIVERIES') throw new BadRequestException('Bicycle couriers only take deliveries.');
+    if (who?.isAirportDriver && mode !== 'RIDES') throw new BadRequestException('Airport drivers take rides and appointments, not deliveries.');
     return this.prisma.driver.update({ where: { id: driverId }, data: { driverMode: mode as any } });
   }
 

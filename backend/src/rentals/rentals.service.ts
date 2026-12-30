@@ -678,6 +678,27 @@ export class RentalsService {
     return rows.map((b: any) => this.shape(b));
   }
 
+  /** Requests no shop has answered yet, with the shop's phone so staff can call at once. */
+  async adminWaiting(now = new Date()) {
+    const rows = await this.prisma.rentalBooking.findMany({
+      where: { status: 'REQUESTED' as any }, orderBy: { createdAt: 'asc' }, take: 100,
+      include: { car: true, merchant: { select: { id: true, userId: true, businessName: true, whatsappPhone: true } }, customer: { select: { id: true, firstName: true, lastName: true } } },
+    });
+    const users = await this.prisma.user.findMany({ where: { id: { in: rows.map((r: any) => r.merchant.userId) } }, select: { id: true, phone: true } });
+    const phone = new Map(users.map((u: any) => [u.id, u.phone]));
+    return rows.map((b: any) => {
+      const waitingMin = Math.max(0, Math.round((now.getTime() - b.createdAt.getTime()) / 60_000));
+      const overdueMin = Math.max(0, Math.round((now.getTime() - b.answerBy.getTime()) / 60_000));
+      const renter = person(b.customer);
+      return {
+        bookingId: b.id, car: `${b.car.make} ${b.car.model}`, renter, startAt: b.startAt, endAt: b.endAt,
+        shop: { id: b.merchant.id, name: b.merchant.businessName, phone: phone.get(b.merchant.userId) ?? b.merchant.whatsappPhone ?? null },
+        createdAt: b.createdAt, answerBy: b.answerBy, waitingMin, overdueMin, overdue: overdueMin > 0, isNew: waitingMin < 10,
+        script: `Hello, this is Zana. You have a car rental request from ${renter} waiting. Please open it and accept or decline.`,
+      };
+    });
+  }
+
   async adminResolve(s: Staff, id: string, body: { refundToCustomer?: number; note?: string }) {
     if (!this.canAct(s)) throw new ForbiddenException('Not allowed');
     const note = clean(body.note, 500);

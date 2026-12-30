@@ -11,6 +11,7 @@ datasource db {
 model User {
   id                   String               @id @default(uuid())
   rentalBookings       RentalBooking[]      @relation("RentalCustomer")
+  airportBookings      AirportBooking[]     @relation("AirportCustomer")
   publicId             String               @unique @default(cuid())
   phone                String               @unique
   phoneVerified        Boolean              @default(true)
@@ -106,6 +107,11 @@ model Driver {
   holdReason         String?
   cashRestricted     Boolean            @default(false)
   cashRestrictedReason String?
+  // Airport drivers get Rides and Appointments tabs instead of Deliveries. Switched on by Zana staff.
+  isAirportDriver  Boolean              @default(false)
+  airportOpen      Boolean              @default(true)
+  airportMissed    Int                  @default(0)
+  airportBookings  AirportBooking[]     @relation("AirportDriver")
   createdAt        DateTime             @default(now())
   commissionDebts  CommissionDebt[]     @relation("DriverDebts")
   debtSettlements  DebtSettlement[]     @relation("DriverSettlements")
@@ -2886,4 +2892,79 @@ model RentalBooking {
   @@index([carId, status])
   @@index([merchantId, status])
   @@index([customerId, createdAt])
+}
+
+// ───────────── Airport rides: booked ahead, one driver at a time gets 30 minutes to accept ─────────────
+
+model AirportConfig {
+  id            String   @id @default("default")
+  // One fixed price for every airport ride, set by Zana staff.
+  price         Int      @default(15000)
+  acceptMinutes Int      @default(30)
+  payMinutes    Int      @default(60)
+  commissionPct Int      @default(15)
+  freeCancelHrs Int      @default(24)
+  updatedAt     DateTime @updatedAt
+}
+
+model AirportBooking {
+  id             String    @id @default(uuid())
+  customerId     String
+  driverId       String?
+  // TO_AIRPORT or FROM_AIRPORT
+  direction      String
+  pickupAddress  String
+  pickupLat      Float?
+  pickupLng      Float?
+  dropoffAddress String
+  dropoffLat     Float?
+  dropoffLng     Float?
+  startAt        DateTime
+  passengers     Int       @default(1)
+  bags           Int       @default(0)
+  flightNo       String?
+  // Body type the rider picked, used to find the next driver with the same kind of car.
+  vehicleType    String?
+  price          Int
+  // REQUESTED (a driver is deciding), ACCEPTED (waiting for payment), PAID (confirmed appointment),
+  // NO_DRIVER, EXPIRED (not paid in time), CANCELLED, COMPLETED
+  status         String    @default("REQUESTED")
+  acceptedAt     DateTime?
+  payBy          DateTime?
+  payPhone       String?
+  payRef         String?   @unique
+  payState       String?
+  payFee         Int       @default(0)
+  paidAmount     Int       @default(0)
+  paidAt         DateTime?
+  cancelledBy    String?
+  cancelReason   String?
+  // Which reminders went out, e.g. "24,6,2,30".
+  remindersSent  String    @default("")
+  stillOnAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  offers         AirportOffer[]
+  customer       User           @relation("AirportCustomer", fields: [customerId], references: [id])
+  driver         Driver?        @relation("AirportDriver", fields: [driverId], references: [id])
+
+  @@index([customerId, startAt])
+  @@index([driverId, status, startAt])
+  @@index([status, startAt])
+}
+
+model AirportOffer {
+  id          String         @id @default(uuid())
+  bookingId   String
+  driverId    String
+  // PENDING, ACCEPTED, DECLINED, EXPIRED, CANCELLED
+  status      String         @default("PENDING")
+  offeredAt   DateTime       @default(now())
+  expiresAt   DateTime
+  respondedAt DateTime?
+  booking     AirportBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, driverId])
+  @@index([driverId, status])
+  @@index([status, expiresAt])
 }

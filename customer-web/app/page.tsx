@@ -20,6 +20,7 @@ import { useLang } from '../lib/LangContext';
 import { LOCATION_ERROR_MESSAGE } from '../lib/location';
 import { useNearbyRiders } from '../lib/zanaRiders';
 import { useLivePickup } from '../lib/useLivePickup';
+import AirportRow from '../components/AirportRow';
 import { useDocLock } from '../lib/useDocLock';
 import './zana-city-home.css';
 
@@ -291,36 +292,7 @@ export default function HomePage() {
             )}
           </div>
 
-          <div className="zana-city-place-row">
-            <button className="zana-city-place-chip" onClick={() => openSavedPlace(savedHome, 'Home')}>
-              <Home size={15} />{savedHome?.address ? <span className="zana-city-place-copy"><strong>{t('Home')}</strong><small>{savedHome.address.split(',')[0]}</small></span> : <span>{t('Add a place')}</span>}
-            </button>
-            <button className="zana-city-place-chip" onClick={() => openSavedPlace(savedWork, 'Work')}>
-              <Briefcase size={15} />{savedWork?.address ? <span className="zana-city-place-copy"><strong>{t('Work')}</strong><small>{savedWork.address.split(',')[0]}</small></span> : <span>{t('Add a place')}</span>}
-            </button>
-            {placeHint && !savedHome && !savedWork && !(bookCoach && !recentPlace) && (
-              <div className="zana-city-place-hint" role="status">
-                {t('Add a place for faster bookings.')}
-                <button onClick={() => {
-                  setPlaceHint(false);
-                  try { sessionStorage.setItem('zana-home-place-hint-seen', '1'); } catch {}
-                }} aria-label={t('Dismiss hint')}>×</button>
-              </div>
-            )}
-          </div>
-
-          <div className="zana-city-recents">
-            <div className="zana-city-section-label"><strong>{t('Recent places')}</strong><span>{recentPlace ? t('Last trip') : ''}</span></div>
-            {recentPlace ? (
-              <button className="zana-city-recent-row" onClick={openRecent}>
-                <span className="zana-city-recent-icon"><Clock3 size={15} /></span>
-                <span><strong>{recentPlace.address.split(',')[0]}</strong><small>{recentPlace.address}</small></span>
-                <ArrowRight size={15} />
-              </button>
-            ) : (
-              <div className="zana-city-recent-empty">{t('Your recent destinations will appear here.')}</div>
-            )}
-          </div>
+          <AirportRow />
 
           <div className="zana-city-services-block">
             <div className="zana-city-service-strip">

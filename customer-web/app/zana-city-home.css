@@ -925,3 +925,19 @@ html.zana-lock-home .app-shell {
 @keyframes zana-rent-pan{from{transform:translateX(-8px)}to{transform:translateX(8px)}}
 @keyframes zana-rent-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.zana-rent-bg,.zana-rent-road,.zana-rent-car{animation:none}}
+
+/* Airport ride row */
+.zana-airport-row { display: flex; align-items: center; gap: 12px; min-height: 64px; margin: 10px 0 0; padding: 12px 14px; border-radius: 18px; background: #e4f2ec; border: 1px solid #c7e3d6; color: #17342b; text-decoration: none; }
+.zana-airport-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex: none; border-radius: 50%; background: #17342b; color: #fff; }
+.zana-airport-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #1e7a5c; animation: zana-airport-pulse 2.4s ease-out infinite; }
+.zana-airport-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.zana-airport-text b { font-size: 15px; font-weight: 800; }
+.zana-airport-text small { font-size: 12px; color: #3f6357; }
+.zana-airport-track { position: relative; display: block; height: 12px; margin-top: 4px; overflow: hidden; }
+.zana-airport-track i { position: absolute; left: 0; right: 0; top: 6px; border-top: 2px dashed #9fcdb9; }
+.zana-airport-fly { position: absolute; top: 0; left: 0; color: #1e7a5c; transform: rotate(45deg); animation: zana-airport-fly 3.6s ease-in-out infinite; }
+.zana-airport-chev { color: #145c44; flex: none; animation: zana-airport-nudge 1.8s ease-in-out infinite; }
+@keyframes zana-airport-pulse { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes zana-airport-fly { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: calc(100% - 14px); opacity: 0; } }
+@keyframes zana-airport-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .zana-airport-ring, .zana-airport-fly, .zana-airport-chev { animation: none; } .zana-airport-ring { display: none; } .zana-airport-fly { opacity: 1; left: 40%; } }

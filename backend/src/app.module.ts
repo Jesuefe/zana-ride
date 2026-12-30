@@ -46,6 +46,7 @@ import { MerchantPlacesModule } from './merchant-places/merchant-places.module';
 import { PlacesModule } from './places/places.module';
 import { CancellationsModule } from './cancellations/cancellations.module';
 import { RentalsModule } from './rentals/rentals.module';
+import { AirportModule } from './airport/airport.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { CallsModule } from './calls/calls.module';
@@ -107,6 +108,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     AccountDeletionModule,
     CancellationsModule,
     RentalsModule,
+    AirportModule,
     NavigationModule,
     RoadReportsModule,
     JobsModule,
