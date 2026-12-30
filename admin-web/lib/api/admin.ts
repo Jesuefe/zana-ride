@@ -358,3 +358,5 @@ export const getRiderRegistration = (id: string) => api.get<any>(`/admin/rider-r
 export const getPendingOnboarding = (kind: OnboardingKind) => api.get<Array<{ userId: string; name: string; phone: string }>>(`/admin/onboarding/pending/${kind}`);
 export const getOnboardingChecklist = (kind: OnboardingKind, userId: string) => api.get<OnboardingChecklist>(`/admin/onboarding/${kind}/${encodeURIComponent(userId)}`);
 export const uploadOnboardingFile = (kind: OnboardingKind, userId: string, data: { label: string; imageBase64: string; expiresAt?: string }) => api.post<OnboardingChecklist>(`/admin/onboarding/${kind}/${encodeURIComponent(userId)}/documents`, data);
+
+export async function setDriverVehiclePicture(driverId: string, data: { make: string; model: string; color?: string; bodyType?: string }) { return api.patch<any>('/admin/drivers/' + driverId + '/vehicle-picture', data); }

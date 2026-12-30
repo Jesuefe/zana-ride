@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { X, Check, AlertTriangle } from 'lucide-react';
 import { api } from '../lib/api/client';
-import { approveDriver, rejectDriver, verifyDriverDocument } from '../lib/api/admin';
+import { approveDriver, rejectDriver, verifyDriverDocument, setDriverVehiclePicture } from '../lib/api/admin';
+import VehiclePicker from './VehiclePicker';
 import SecureImage from './SecureImage';
 import { StatusBadge } from './ui';
 
@@ -25,6 +26,7 @@ export default function DriverReviewDrawer({ driver, onClose, onChanged }: { dri
   const [busy, setBusy] = useState('');
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [editCar, setEditCar] = useState(false);
 
   const load = useCallback(() => {
     api.get<any[]>(`/admin/drivers/${driver.id}/documents`).then(d => setDocs((d || []).filter(x => !x.supersededAt))).catch(e => setError(e?.message || 'Could not load documents'));
@@ -98,6 +100,11 @@ export default function DriverReviewDrawer({ driver, onClose, onChanged }: { dri
           {!docs ? <p className="py-10 text-center text-sm text-slate-500">Loading uploads…</p> : (<>
             {missing.length > 0 && <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span><b>Not uploaded yet:</b> {missing.join(', ')}</span></div>}
             {docs.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">This driver has not uploaded anything yet.</p>}
+            <section>
+              <div className="flex items-center justify-between"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Car shown to customers</h3><button onClick={() => setEditCar(v => !v)} className="text-xs font-bold text-emerald-700">{editCar ? 'Close' : 'Change'}</button></div>
+              <p className="mt-1 text-sm text-slate-700">{driver.vehicleMake ? `${driver.vehicleMake} ${driver.vehicleModel}${driver.vehicleColor ? ' · ' + driver.vehicleColor : ''}` : (driver.vehicle || 'Not chosen yet')}</p>
+              {editCar && <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3"><VehiclePicker initial={{ make: driver.vehicleMake, model: driver.vehicleModel, color: driver.vehicleColor, bodyType: driver.vehicleBodyType }} saving={busy === 'car'} onSave={c => run('car', async () => { await setDriverVehiclePicture(driver.id, c); setEditCar(false); })} /></div>}
+            </section>
             {photo && <section><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Profile photo (shown to customers once approved)</h3><div className="grid gap-3 sm:grid-cols-2">{card(photo)}</div></section>}
             {personal.length > 0 && <section><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Identity documents</h3><div className="grid gap-3 sm:grid-cols-2">{personal.map(card)}</div></section>}
             {vehicle.length > 0 && <section><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Vehicle documents and photos</h3><div className="grid gap-3 sm:grid-cols-2">{vehicle.map(card)}</div></section>}
