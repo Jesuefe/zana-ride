@@ -1,4 +1,4 @@
-import { BadGatewayException, BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, ServiceUnavailableException, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, StreamableFile, ServiceUnavailableException, UseGuards, UseInterceptors } from '@nestjs/common';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
@@ -908,6 +908,14 @@ export class AdminController {
   @Get('merchants')
   getMerchants(@Query('status') status?: MerchantStatus) {
     return this.adminService.getMerchants(status);
+  }
+
+  @Get('merchants/:id/file/:kind')
+  @Roles('ADMIN', 'STAFF')
+  async merchantFile(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Param('kind') kind: string) {
+    if (kind !== 'certificate' && kind !== 'premises') throw new BadRequestException('Unknown file');
+    const file = await this.adminService.readMerchantFile(id, kind, user.sub);
+    return new StreamableFile(file.data, { type: file.contentType, disposition: 'inline' });
   }
 
   @Get('merchants/:id/detail')
