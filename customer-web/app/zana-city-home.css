@@ -946,7 +946,7 @@ html.zana-lock-home .app-shell {
    Compact rhythm so destination, booked ride, airport, services, rentals, restaurants and shortcuts
    all fit without scrolling on a normal phone. Small screens still scroll as a fallback. */
 .zana-city-home.zana-home-c .zana-city-greeting{display:none}
-.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 92px);max-height:calc(100dvh - 92px)}
+.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 160px);max-height:calc(100dvh - 160px)}
 .zana-home-c .zana-city-sheet-scroll{padding:0 14px calc(92px + env(safe-area-inset-bottom))}
 .zana-home-c .zana-city-booking-heading{margin:0 1px 8px}
 .zana-home-c .zana-city-booking-heading h1{font-size:20px}
