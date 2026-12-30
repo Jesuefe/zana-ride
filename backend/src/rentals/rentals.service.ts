@@ -6,6 +6,7 @@ import { StorageService } from '../deliveries/storage.service';
 import { EmailService } from '../email/email.service';
 import { EversendService } from '../wallet/eversend.service';
 import { FinanceControlService, topupRefundFeeFor } from '../finance/finance-control.service';
+import { WALLET_PAYER, chargeWallet, refundToWallet, walletQuote } from '../wallet/wallet-pay.util';
 import { BLOCKING_STATUSES, RENTAL, cancelSettlement, parseRange, quote, resolveSplit, totalDue } from './rentals.util';
 
 const clean = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
@@ -101,7 +102,7 @@ export class RentalsService {
   private async enqueueRefund(db: any, bookingId: string, kind: string, amount: number, phone: string | null | undefined, chargeTransferFee = false) {
     if (!(amount > 0)) return null;
     // Refunds the rider chose (a normal return, their own cancellation) carry the mobile money transfer fee; a shop cancelling or a late payment does not.
-    const fee = chargeTransferFee ? Math.min(amount, topupRefundFeeFor(amount, await this.control.getConfig())) : 0;
+    const fee = chargeTransferFee && phone !== WALLET_PAYER ? Math.min(amount, topupRefundFeeFor(amount, await this.control.getConfig())) : 0;
     const row = await db.rentalRefund.upsert({
       where: { bookingId_kind: { bookingId, kind } },
       create: { bookingId, kind, amount, fee, phone: phone ?? '', status: phone ? 'PENDING' : 'FAILED', lastError: phone ? null : 'NO_PAYING_NUMBER' },
@@ -118,6 +119,17 @@ export class RentalsService {
     if (!r) return;
     const ref = `RENTREFUND${r.id.replace(/-/g, '')}`;
     try {
+      if (r.phone === WALLET_PAYER) {
+        // Paid from the wallet: the refund goes back to the wallet, instantly and without a transfer fee.
+        const rb = await this.prisma.rentalBooking.findUnique({ where: { id: r.bookingId }, select: { customerId: true } });
+        const ab = rb ? null : await this.prisma.airportBooking.findUnique({ where: { id: r.bookingId }, select: { customerId: true } });
+        const userId = rb?.customerId ?? ab?.customerId;
+        if (!userId) throw new Error('BOOKING_NOT_FOUND');
+        await refundToWallet(this.prisma, { userId, amount: r.amount, refundId: r.id, purchaseRef: `${rb ? 'RENTAL' : 'AIRPORT'}:${r.bookingId}`, description: rb ? 'Car rental refund' : 'Airport ride refund' });
+        await this.prisma.rentalRefund.update({ where: { id: r.id }, data: { status: 'SENT', sentAt: new Date(), lastError: null } });
+        this.tell(userId, rb ? 'rental:refunded' : 'airport:refunded', 'Refund sent', `${r.amount.toLocaleString()} RWF is back in your Zana wallet`, { bookingId: r.bookingId });
+        return;
+      }
       let providerRef: string | null = null;
       if (r.attempts > 1) {
         const prior = await this.eversend.getTransaction(ref).catch(() => null);
@@ -270,7 +282,7 @@ export class RentalsService {
       include: { car: { include: { merchant: { select: { id: true, businessName: true } } } }, merchant: { select: { id: true, businessName: true, businessAddress: true } } },
     });
     if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
-    return { ...this.shape(b), payPhoneHint: b.payPhone ? String(b.payPhone).slice(-3) : null };
+    return { ...this.shape(b), payPhoneHint: b.payPhone && b.payPhone !== WALLET_PAYER ? String(b.payPhone).slice(-3) : null, paidWith: b.payPhone === WALLET_PAYER ? 'WALLET' : b.payPhone ? 'MOMO' : null };
   }
 
   // ───────────────────────── paying by mobile money ─────────────────────────
@@ -287,7 +299,8 @@ export class RentalsService {
     if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
     if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
     const fee = await this.collectionFeeFor(totalDue(b));
-    return { rentalPrice: b.rentalPrice, depositAmount: b.depositAmount, fee, total: totalDue(b) + fee };
+    const wallet = await walletQuote(this.prisma, await this.control.getConfig(), customerId, totalDue(b));
+    return { rentalPrice: b.rentalPrice, depositAmount: b.depositAmount, fee, total: totalDue(b) + fee, wallet };
   }
 
   /** Starts the collection of the whole total (rental + refundable deposit) from the rider's mobile money. */
@@ -321,6 +334,37 @@ export class RentalsService {
     }
     await this.prisma.rentalBooking.update({ where: { id }, data: { payPhone: phone, payRef: cashin.ref, payState: 'PENDING', payFee: fee } });
     return { status: 'pending', ref: cashin.ref };
+  }
+
+  /** Pays the whole total (rental + refundable deposit) from the rider's Zana wallet. Instant. */
+  async payWithWallet(customerId: string, id: string) {
+    const b = await this.prisma.rentalBooking.findFirst({ where: { id, customerId }, include: { car: true } });
+    if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
+    if (b.status === 'DEPOSIT_PAID') return { status: 'paid' };
+    if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
+    if (b.payBy && b.payBy < new Date()) throw new BadRequestException('PAYMENT_TIME_PASSED');
+    if (b.payState === 'PENDING' && b.payRef) {
+      const earlier = await this.confirmPayment(b);
+      if (earlier === 'paid') return { status: 'paid' };
+      if (earlier === 'pending' && Date.now() - b.updatedAt.getTime() < 10 * 60_000) throw new BadRequestException('PAYMENT_ALREADY_PENDING');
+    }
+    const total = totalDue(b);
+    // Claim the booking first so two taps can never take the money twice.
+    const claimed = await this.prisma.rentalBooking.updateMany({
+      where: { id, status: 'ACCEPTED', OR: [{ payState: null }, { payState: 'FAILED' }, { payState: 'PENDING' }] },
+      data: { payState: 'PAID', payPhone: WALLET_PAYER, payRef: `WALLET-${id}`, payFee: 0, paidAmount: total },
+    });
+    if (claimed.count !== 1) throw new BadRequestException('BOOKING_CHANGED');
+    try {
+      await chargeWallet(this.prisma, await this.control.getConfig(), { userId: customerId, price: total, reference: `RENTAL:${id}`, description: `Car rental — ${b.car.make} ${b.car.model}` });
+    } catch (e) {
+      await this.prisma.rentalBooking.updateMany({ where: { id, payRef: `WALLET-${id}` }, data: { payState: null, payPhone: null, payRef: null, paidAmount: 0 } });
+      throw e;
+    }
+    await this.prisma.rentalBooking.updateMany({ where: { id, status: 'ACCEPTED' }, data: { status: 'DEPOSIT_PAID', depositPaidAt: new Date() } });
+    const full = await this.prisma.rentalBooking.findUnique({ where: { id }, include: { car: true, merchant: true } });
+    if (full) this.tell(full.merchant.userId, 'rental:paid', 'Payment received', `${full.car.make} ${full.car.model} is locked in for the customer`, { bookingId: id });
+    return { status: 'paid' };
   }
 
   /** The app polls this while the rider approves the prompt on the phone. */

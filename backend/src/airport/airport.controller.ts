@@ -18,6 +18,7 @@ export class AirportController {
   calendar(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.calendarFile(u.sub, id); }
   @Get('bookings/:id/pay-quote') payQuote(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.payQuote(u.sub, id); }
   @Post('bookings/:id/pay') pay(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.s.startPayment(u.sub, id, b ?? {}); }
+  @Post('bookings/:id/pay-wallet') payWallet(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.payWithWallet(u.sub, id); }
   @Get('bookings/:id/pay-status') payStatus(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.paymentStatus(u.sub, id); }
   @Post('bookings/:id/cancel') cancel(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.customerCancel(u.sub, id); }
 }

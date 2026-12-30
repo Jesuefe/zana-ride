@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, Phone, Plane, Users, Briefcase, Check, X } from 'lucide-react';
+import { CalendarClock, MessageCircle, Phone, Plane, Users, Briefcase, Check, X } from 'lucide-react';
+import ChatPanel from '../../components/ChatPanel';
+import VoiceCall from '../../components/VoiceCall';
 import DriverBottomNav from '../../components/DriverBottomNav';
 import { useLang } from '../../lib/LangContext';
 import {
@@ -48,7 +50,7 @@ function OfferCard({ o, busy, onAccept, onDecline }: { o: AirportOffer; busy: bo
   );
 }
 
-function Appointment({ a, busy, onStillOn, onCancel, onComplete }: { a: AirportAppointment; busy: boolean; onStillOn: () => void; onCancel: () => void; onComplete: () => void }) {
+function Appointment({ a, busy, onStillOn, onCancel, onComplete, onChat, onCall }: { a: AirportAppointment; busy: boolean; onStillOn: () => void; onCancel: () => void; onComplete: () => void; onChat: () => void; onCall: () => void }) {
   const { dt } = useLang();
   const hoursLeft = (new Date(a.startAt).getTime() - Date.now()) / 3_600_000;
   const needsConfirm = a.status === 'PAID' && !a.stillOnAt && hoursLeft <= 2.5 && hoursLeft > 0;
@@ -77,7 +79,8 @@ function Appointment({ a, busy, onStillOn, onCancel, onComplete }: { a: AirportA
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        {a.rider.phone && <a href={`tel:${a.rider.phone}`} className="flex items-center justify-center gap-1.5 rounded-full border border-gray-200 px-4 py-2.5 text-sm font-bold text-gray-800"><Phone size={14} />{dt('Call')}</a>}
+        <button onClick={onChat} aria-label={dt('Chat')} className="flex items-center justify-center gap-1.5 rounded-full border border-gray-200 px-4 py-2.5 text-sm font-bold text-gray-800"><MessageCircle size={14} />{dt('Chat')}</button>
+        <button onClick={onCall} aria-label={dt('Call')} className="flex items-center justify-center gap-1.5 rounded-full border border-gray-200 px-4 py-2.5 text-sm font-bold text-gray-800"><Phone size={14} />{dt('Call')}</button>
         {canComplete && <button disabled={busy} onClick={onComplete} className="flex-1 rounded-full bg-zana-primary py-2.5 text-sm font-extrabold text-white disabled:opacity-50">{dt('Complete ride')}</button>}
         {!needsConfirm && !canComplete && <button disabled={busy} onClick={onCancel} className="flex-1 rounded-full border border-gray-200 py-2.5 text-sm font-bold text-gray-600 disabled:opacity-50">{dt('I cannot make it')}</button>}
       </div>
@@ -91,6 +94,8 @@ export default function AppointmentsPage() {
   const [home, setHome] = useState<AirportHome | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [chatFor, setChatFor] = useState<string | null>(null);
+  const [callFor, setCallFor] = useState<{ id: string; name: string } | null>(null);
 
   const load = useCallback(() => { getAirportHome().then(h => { setHome(h); setErr(''); }).catch(e => setErr(String(e?.message ?? '').includes('NOT_AN_AIRPORT_DRIVER') ? 'NOT_AIRPORT' : 'Could not load')); }, []);
   useEffect(() => { load(); const t = setInterval(load, 8000); return () => clearInterval(t); }, [load]);
@@ -130,10 +135,14 @@ export default function AppointmentsPage() {
           <Appointment key={a.bookingId} a={a} busy={busy}
             onStillOn={() => act(() => confirmStillOn(a.bookingId))}
             onCancel={() => { if (window.confirm(dt('Cancel this airport ride? We will find another driver.'))) act(() => cancelAirportRide(a.bookingId)); }}
+            onChat={() => setChatFor(a.bookingId)}
+            onCall={() => setCallFor({ id: a.bookingId, name: a.rider.name })}
             onComplete={() => act(() => completeAirportRide(a.bookingId))} />
         ))}
         {!home && !err && <p className="py-10 text-center text-sm text-gray-400">{dt('Loading…')}</p>}
       </div>
+      {chatFor && <ChatPanel context="airport" contextId={chatFor} onClose={() => setChatFor(null)} />}
+      {callFor && <VoiceCall airportId={callFor.id} participantLabel={callFor.name} onClose={() => setCallFor(null)} />}
       <DriverBottomNav />
     </div>
   );

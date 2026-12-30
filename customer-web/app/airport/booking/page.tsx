@@ -3,9 +3,12 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, CalendarPlus, Phone } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, MessageCircle, Phone } from 'lucide-react';
 import { savedMomoNumbers } from '../../../lib/api/rentals';
-import { AirportBooking, addToCalendar, airportPayQuote, airportPayStatus, cancelAirportRide, errText, fmtStamp, myAirportRide, rwf, startAirportPayment } from '../../../lib/api/airport';
+import { PayMethodTabs, WalletPayCard, WalletQuote } from '../../../components/PayMethod';
+import ChatPanel from '../../../components/ChatPanel';
+import VoiceCall from '../../../components/VoiceCall';
+import { AirportBooking, addToCalendar, airportPayQuote, payAirportWithWallet, airportPayStatus, cancelAirportRide, errText, fmtStamp, myAirportRide, rwf, startAirportPayment } from '../../../lib/api/airport';
 
 const left = (iso: string | null) => {
   if (!iso) return '';
@@ -26,13 +29,17 @@ function Inner() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState<{ fee: number; total: number } | null>(null);
+  const [wallet, setWallet] = useState<WalletQuote | null>(null);
+  const [method, setMethod] = useState<'wallet' | 'momo'>('wallet');
+  const [chat, setChat] = useState(false);
+  const [calling, setCalling] = useState(false);
 
   const load = useCallback(() => myAirportRide(id).then(setB).catch(e => setErr(errText(e, 'Could not load this ride.'))), [id]);
   useEffect(() => { if (!id) return; load(); const p = setInterval(load, 15000); const t = setInterval(() => tick(n => n + 1), 30000); return () => { clearInterval(p); clearInterval(t); }; }, [id, load]);
   useEffect(() => {
     if (b?.status !== 'ACCEPTED') return;
     try { const last = localStorage.getItem('zana-rent-momo'); if (last) setPhone(p => p || last); } catch { /* optional */ }
-    airportPayQuote(id).then(q => setQuote({ fee: q.fee, total: q.total })).catch(() => {});
+    airportPayQuote(id).then(q => { setQuote({ fee: q.fee, total: q.total }); setWallet(q.wallet); setMethod(q.wallet.enough ? 'wallet' : 'momo'); }).catch(() => {});
     savedMomoNumbers().then(r => { setSaved(r); setPhone(p => p || r[0]?.phone || ''); }).catch(() => {});
   }, [b?.status, id]);
   useEffect(() => { if (b?.status === 'ACCEPTED' && b.payState === 'PENDING' && stage === 'form') setStage('waiting'); }, [b?.status, b?.payState, stage]);
@@ -61,13 +68,17 @@ function Inner() {
       if (r.status === 'paid') { setStage('form'); await load(); } else setStage('waiting');
     } catch (e) { setErr(errText(e, 'Could not reach the payment provider.')); } finally { setBusy(false); }
   };
+  const payWallet = async () => {
+    setErr(''); setBusy(true);
+    try { await payAirportWithWallet(id); await load(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
   const cancel = async () => {
     if (!window.confirm('Cancel this airport ride?')) return;
     setErr(''); try { await cancelAirportRide(id); await load(); } catch (e) { setErr(errText(e)); }
   };
 
   if (!id) return <p className="p-6 text-sm">No ride selected.</p>;
-  const total = b ? (b.status === 'ACCEPTED' ? (quote?.total ?? b.price) : b.paidAmount || b.price) : 0;
+  const total = b ? (b.status === 'ACCEPTED' ? (method === 'wallet' ? (wallet?.total ?? b.price) : (quote?.total ?? b.price)) : b.paidAmount || b.price) : 0;
   const first = b?.driver?.name.split(' ')[0] ?? 'Your driver';
   const dir = b?.direction === 'TO_AIRPORT' ? 'To the airport' : 'From the airport';
 
@@ -130,7 +141,7 @@ function Inner() {
           )}
           <div className="mt-3 divide-y divide-[#eef1ec] rounded-2xl border border-[#e3e8e2] bg-white px-3.5 text-sm">
             <div className="flex items-center justify-between py-2.5"><span className="text-xs text-gray-500">Fixed price</span><b>{rwf(b.price)}</b></div>
-            {(b.status === 'ACCEPTED' ? quote?.fee : b.payFee) ? <div className="flex items-center justify-between py-2.5"><span className="text-xs text-gray-500">Mobile money fee</span><b>{rwf(b.status === 'ACCEPTED' ? quote!.fee : b.payFee)}</b></div> : null}
+            {(b.status === 'ACCEPTED' ? (method === 'momo' ? quote?.fee : 0) : b.payFee) ? <div className="flex items-center justify-between py-2.5"><span className="text-xs text-gray-500">Mobile money fee</span><b>{rwf(b.status === 'ACCEPTED' ? quote!.fee : b.payFee)}</b></div> : null}
             {['ACCEPTED', 'PAID', 'COMPLETED'].includes(b.status) && <div className="flex items-center justify-between py-2.5"><span className="text-xs text-gray-500">{b.status === 'ACCEPTED' ? 'Total you pay now' : 'Total you paid'}</span><b>{rwf(total)}</b></div>}
           </div>
 
@@ -150,7 +161,9 @@ function Inner() {
                   <button onClick={() => pay(false)} disabled={busy} className="mt-2 w-full py-2 text-xs font-extrabold text-[#145c44] disabled:opacity-40">Send a new code</button>
                 </div>
               )}
-              {stage === 'form' && (
+              {stage === 'form' && <PayMethodTabs method={method} onChange={setMethod} wallet={wallet} />}
+              {stage === 'form' && method === 'wallet' && <WalletPayCard wallet={wallet} price={b.price} busy={busy} onPay={payWallet} />}
+              {stage === 'form' && method === 'momo' && (
                 <div className="rounded-2xl border border-[#e3e8e2] bg-white p-3.5">
                   <label className="text-[11px] font-extrabold tracking-[1.5px] text-gray-500">PAY WITH MOBILE MONEY</label>
                   {saved.length > 1 && <div className="mt-2 flex flex-wrap gap-2">{saved.map(n => <button key={n.id} type="button" onClick={() => setPhone(n.phone)} className={`rounded-full border px-3 py-1 text-xs font-bold ${phone === n.phone ? 'border-[#00A082] bg-[#e4f2ec]' : 'border-[#e3e8e2]'}`}>{n.phone}</button>)}</div>}
@@ -159,6 +172,12 @@ function Inner() {
                 </div>
               )}
               <button onClick={cancel} disabled={stage === 'waiting'} className="w-full py-2 text-sm font-extrabold text-red-600 disabled:opacity-30">Cancel ride</button>
+            </div>
+          )}
+          {['ACCEPTED', 'PAID'].includes(b.status) && b.driver && (
+            <div className="mt-3 flex gap-2">
+              <button onClick={() => setChat(true)} className="flex flex-1 items-center justify-center gap-2 rounded-full border border-[#cfd8d1] bg-white py-3 text-sm font-extrabold"><MessageCircle size={17} />Chat</button>
+              <button onClick={() => setCalling(true)} className="flex flex-1 items-center justify-center gap-2 rounded-full border border-[#cfd8d1] bg-white py-3 text-sm font-extrabold"><Phone size={17} />Call</button>
             </div>
           )}
           {b.status === 'REQUESTED' && <button onClick={cancel} className="mt-4 w-full rounded-full border border-red-200 bg-white py-3.5 text-sm font-extrabold text-red-600">Cancel request</button>}
@@ -171,6 +190,8 @@ function Inner() {
           )}
         </>
       )}
+      {chat && <ChatPanel context="airport" contextId={id} onClose={() => setChat(false)} />}
+      {calling && <VoiceCall airportId={id} participantLabel={first} onClose={() => setCalling(false)} />}
     </main>
   );
 }

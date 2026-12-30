@@ -13,7 +13,7 @@ export type ChatMessage = {
 };
 
 export async function sendMessage(
-  context: 'trip' | 'delivery',
+  context: 'trip' | 'delivery' | 'airport',
   contextId: string,
   content: string,
   senderLang: Lang,
@@ -22,7 +22,7 @@ export async function sendMessage(
 }
 
 export async function getMessages(
-  context: 'trip' | 'delivery',
+  context: 'trip' | 'delivery' | 'airport',
   contextId: string,
   lang: Lang,
 ) {

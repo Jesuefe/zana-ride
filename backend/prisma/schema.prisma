@@ -810,6 +810,8 @@ model ChatMessage {
   id              String    @id @default(uuid())
   tripId          String?
   deliveryId      String?
+  // Airport ride the message belongs to (plain id, no relation).
+  airportId       String?
   senderId        String
   content         String
   originalLang    String    @default("en")
@@ -914,6 +916,7 @@ model Call {
   id            String     @id @default(uuid())
   rideId        String?
   deliveryId    String?
+  airportId     String?
   callerId      String
   receiverId    String
   roomName      String     @unique

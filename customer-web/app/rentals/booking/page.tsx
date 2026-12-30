@@ -4,7 +4,8 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { RentalBooking, cancelRentalBooking, carName, errText, fmtStamp, myRental, rentalPayQuote, rentalPayStatus, rwf, savedMomoNumbers, startRentalPayment, timeLeft } from '../../../lib/api/rentals';
+import { RentalBooking, cancelRentalBooking, carName, errText, fmtStamp, myRental, rentalPayQuote, payRentalWithWallet, rentalPayStatus, rwf, savedMomoNumbers, startRentalPayment, timeLeft } from '../../../lib/api/rentals';
+import { PayMethodTabs, WalletPayCard, WalletQuote } from '../../../components/PayMethod';
 
 function Inner() {
   const router = useRouter();
@@ -20,13 +21,15 @@ function Inner() {
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [quote, setQuote] = useState<{ fee: number; total: number } | null>(null);
+  const [wallet, setWallet] = useState<WalletQuote | null>(null);
+  const [method, setMethod] = useState<'wallet' | 'momo'>('wallet');
 
   const load = useCallback(() => myRental(id).then(setB).catch(e => setErr(errText(e, 'Could not load this rental.'))), [id]);
   useEffect(() => { if (!id) return; load(); const p = setInterval(load, 15000); const t = setInterval(() => tick(n => n + 1), 30000); return () => { clearInterval(p); clearInterval(t); }; }, [id, load]);
   useEffect(() => {
     if (b?.status !== 'ACCEPTED') return;
     try { const last = localStorage.getItem('zana-rent-momo'); if (last) setPhone(p => p || last); } catch { /* optional */ }
-    rentalPayQuote(id).then(q => setQuote({ fee: q.fee, total: q.total })).catch(() => {});
+    rentalPayQuote(id).then(q => { setQuote({ fee: q.fee, total: q.total }); setWallet(q.wallet); setMethod(q.wallet.enough ? 'wallet' : 'momo'); }).catch(() => {});
     savedMomoNumbers().then(r => { setSaved(r); setPhone(p => p || r[0]?.phone || ''); }).catch(() => {});
   }, [b?.status, id]);
   // A payment already waiting on the phone (page was reopened): keep watching it.
@@ -59,12 +62,16 @@ function Inner() {
     } catch (e) { setErr(errText(e, 'Could not reach the payment provider.')); }
     finally { setBusy(false); }
   };
+  const payWallet = async () => {
+    setErr(''); setBusy(true);
+    try { await payRentalWithWallet(id); await load(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
   const cancel = async () => { setErr(''); try { await cancelRentalBooking(id); await load(); } catch (e) { setErr(errText(e)); } };
 
   if (!id) return <p className="p-6 text-sm">No rental selected.</p>;
   const base = b ? (b.totalDue ?? b.rentalPrice + b.depositAmount) : 0;
-  const fee = b?.status === 'ACCEPTED' ? (quote?.fee ?? 0) : (b?.payFee ?? 0);
-  const total = b?.status === 'ACCEPTED' ? (quote?.total ?? base) : base + fee;
+  const fee = b?.status === 'ACCEPTED' ? (method === 'momo' ? (quote?.fee ?? 0) : 0) : (b?.payFee ?? 0);
+  const total = b?.status === 'ACCEPTED' ? (method === 'wallet' ? (wallet?.total ?? base) : (quote?.total ?? base)) : base + fee;
 
   return (
     <main className="min-h-screen bg-[#fbf9f3] px-4 pb-32 pt-12">
@@ -100,7 +107,7 @@ function Inner() {
             <div className="mt-4 rounded-2xl bg-gray-100 p-4 text-center">
               <div className="text-lg font-extrabold text-[#17342b]">{b.status === 'DECLINED' ? 'The shop could not rent you this car' : b.status === 'EXPIRED' ? 'This request ran out of time' : 'Cancelled'}</div>
               {b.declineReason && <p className="mt-1 text-xs text-gray-600">“{b.declineReason}”</p>}
-              {b.depositRefunded > 0 && <p className="mt-1 text-xs text-gray-600">{rwf(b.depositRefunded)} is being sent back to your mobile money number{b.payPhoneHint ? ` ending ${b.payPhoneHint}` : ''}.</p>}
+              {b.depositRefunded > 0 && <p className="mt-1 text-xs text-gray-600">{rwf(b.depositRefunded)} is being sent back to {b.payPhoneHint ? `your mobile money number ending ${b.payPhoneHint}` : "your Zana wallet"}.</p>}
               <Link href="/rentals" className="mt-3 inline-block rounded-full bg-[#00A082] px-5 py-2.5 text-xs font-extrabold text-white">Find another car</Link>
             </div>
           )}
@@ -134,7 +141,9 @@ function Inner() {
                   <button onClick={() => pay(false)} disabled={busy} className="mt-2 w-full py-2 text-xs font-extrabold text-[#145c44] disabled:opacity-40">Send a new code</button>
                 </div>
               )}
-              {stage === 'form' && (
+              {stage === 'form' && <PayMethodTabs method={method} onChange={setMethod} wallet={wallet} />}
+              {stage === 'form' && method === 'wallet' && <WalletPayCard wallet={wallet} price={b.rentalPrice + b.depositAmount} busy={busy} onPay={payWallet} />}
+              {stage === 'form' && method === 'momo' && (
                 <div className="rounded-2xl border border-[#e3e8e2] bg-white p-3.5">
                   <label className="text-[11px] font-extrabold tracking-[1.5px] text-gray-500">PAY WITH MOBILE MONEY</label>
                   {saved.length > 1 && <div className="mt-2 flex flex-wrap gap-2">{saved.map(n => <button key={n.id} type="button" onClick={() => setPhone(n.phone)} className={`rounded-full border px-3 py-1 text-xs font-bold ${phone === n.phone ? 'border-[#00A082] bg-[#e4f2ec] text-[#145c44]' : 'border-[#e3e8e2] text-gray-600'}`}>{n.phone}</button>)}</div>}

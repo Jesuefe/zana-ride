@@ -33,7 +33,8 @@ export const myRentals = () => api.get<RentalBooking[]>('/rentals/bookings');
 export const myRental = (id: string) => api.get<RentalBooking>(`/rentals/bookings/${id}`);
 export type RentalPayStart = { status: string; ref?: string; otpRequired?: boolean; pinId?: string };
 export const startRentalPayment = (id: string, body: { phone: string; pinId?: string; pin?: string }) => api.post<RentalPayStart>(`/rentals/bookings/${id}/pay`, body);
-export const rentalPayQuote = (id: string) => api.get<{ rentalPrice: number; depositAmount: number; fee: number; total: number }>(`/rentals/bookings/${id}/pay-quote`);
+export const rentalPayQuote = (id: string) => api.get<{ rentalPrice: number; depositAmount: number; fee: number; total: number; wallet: { balance: number; charge: number; total: number; enough: boolean } }>(`/rentals/bookings/${id}/pay-quote`);
+export const payRentalWithWallet = (id: string) => api.post<{ status: string }>(`/rentals/bookings/${id}/pay-wallet`);
 export const rentalPayStatus = (id: string) => api.get<{ status: 'paid' | 'failed' | 'pending' | 'none' }>(`/rentals/bookings/${id}/pay-status`);
 export const savedMomoNumbers = () => api.get<{ id: string; phone: string }[]>('/wallet/saved-numbers');
 export const cancelRentalBooking = (id: string) => api.post<RentalBooking>(`/rentals/bookings/${id}/cancel`);
@@ -80,6 +81,10 @@ export function errText(e: unknown, fallback = 'Something went wrong. Try again.
     CANNOT_RENT_YOUR_OWN_CAR: 'You cannot rent your own car.',
     PAYMENT_TIME_PASSED: 'The time to pay has passed. Send a new request.',
     BOOKING_NOT_WAITING_FOR_PAYMENT: 'This booking is not waiting for a payment.',
+    INSUFFICIENT_WALLET_BALANCE: 'Your wallet does not have enough. Top it up or pay with mobile money.',
+    WALLET_NOT_FOUND: 'You do not have a wallet yet. Pay with mobile money.',
+    PAYMENT_ALREADY_PENDING: 'A mobile money payment is still waiting. Approve it on your phone first.',
+    BOOKING_CHANGED: 'This booking just changed. Reload and try again.',
     INVALID_MOBILE_MONEY_NUMBER: 'Enter a valid mobile money number.',
     CANNOT_CANCEL_NOW: 'This rental can no longer be cancelled here.',
   };

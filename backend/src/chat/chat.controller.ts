@@ -17,7 +17,7 @@ export class ChatController {
   @Post(':context/:id')
   async send(
     @CurrentUser() user: JwtPayload,
-    @Param('context') context: 'trip' | 'delivery',
+    @Param('context') context: 'trip' | 'delivery' | 'airport',
     @Param('id') id: string,
     @Body() body: { content: string; senderLang?: Lang },
   ) {
@@ -25,6 +25,7 @@ export class ChatController {
       senderId: user.sub,
       tripId: context === 'trip' ? id : undefined,
       deliveryId: context === 'delivery' ? id : undefined,
+      airportId: context === 'airport' ? id : undefined,
       content: body.content,
       senderLang: body.senderLang ?? 'en',
     });
@@ -33,7 +34,7 @@ export class ChatController {
   @Get(':context/:id')
   async getMessages(
     @CurrentUser() user: JwtPayload,
-    @Param('context') context: 'trip' | 'delivery',
+    @Param('context') context: 'trip' | 'delivery' | 'airport',
     @Param('id') id: string,
     @Query('lang') lang: Lang = 'en',
   ) {

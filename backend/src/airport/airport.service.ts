@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ZanaGateway } from '../gateway/zana.gateway';
+import { WALLET_PAYER, chargeWallet, walletQuote } from '../wallet/wallet-pay.util';
 import { PushService } from '../push/push.service';
 import { EversendService } from '../wallet/eversend.service';
 import { FinanceControlService, topupRefundFeeFor } from '../finance/finance-control.service';
@@ -63,7 +64,7 @@ export class AirportService {
   /** Records a refund owed to the rider. The rentals sweep pays RentalRefund rows out, so airport refunds share the same safe path. */
   private async enqueueRefund(db: any, bookingId: string, kind: string, amount: number, phone: string | null | undefined, chargeTransferFee = false) {
     if (!(amount > 0)) return;
-    const fee = chargeTransferFee ? Math.min(amount, topupRefundFeeFor(amount, await this.control.getConfig())) : 0;
+    const fee = chargeTransferFee && phone !== WALLET_PAYER ? Math.min(amount, topupRefundFeeFor(amount, await this.control.getConfig())) : 0;
     await db.rentalRefund.upsert({
       where: { bookingId_kind: { bookingId, kind } },
       create: { bookingId, kind, amount, fee, phone: phone ?? '', status: phone ? 'PENDING' : 'FAILED', lastError: phone ? null : 'NO_PAYING_NUMBER' },
@@ -253,7 +254,8 @@ export class AirportService {
     if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
     if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
     const fee = await this.collectionFeeFor(b.price);
-    return { price: b.price, fee, total: b.price + fee };
+    const wallet = await walletQuote(this.prisma, await this.control.getConfig(), customerId, b.price);
+    return { price: b.price, fee, total: b.price + fee, wallet };
   }
 
   async startPayment(customerId: string, id: string, body: { phone?: string; pinId?: string; pin?: string }) {
@@ -283,6 +285,35 @@ export class AirportService {
     }
     await this.prisma.airportBooking.update({ where: { id }, data: { payPhone: phone, payRef: cashin.ref, payState: 'PENDING', payFee: fee } });
     return { status: 'pending', ref: cashin.ref };
+  }
+
+  /** Pays the fixed price from the rider's Zana wallet. Instant. */
+  async payWithWallet(customerId: string, id: string) {
+    const b = await this.prisma.airportBooking.findFirst({ where: { id, customerId }, include: { driver: true } });
+    if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
+    if (b.status === 'PAID') return { status: 'paid' };
+    if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
+    if (b.payBy && b.payBy < new Date()) throw new BadRequestException('PAYMENT_TIME_PASSED');
+    if (b.payState === 'PENDING' && b.payRef) {
+      const earlier = await this.confirmPayment(b);
+      if (earlier === 'paid') return { status: 'paid' };
+      if (earlier === 'pending' && Date.now() - b.updatedAt.getTime() < 10 * 60_000) throw new BadRequestException('PAYMENT_ALREADY_PENDING');
+    }
+    const claimed = await this.prisma.airportBooking.updateMany({
+      where: { id, status: 'ACCEPTED', OR: [{ payState: null }, { payState: 'FAILED' }, { payState: 'PENDING' }] },
+      data: { payState: 'PAID', payPhone: WALLET_PAYER, payRef: `WALLET-${id}`, payFee: 0, paidAmount: b.price },
+    });
+    if (claimed.count !== 1) throw new BadRequestException('BOOKING_CHANGED');
+    try {
+      await chargeWallet(this.prisma, await this.control.getConfig(), { userId: customerId, price: b.price, reference: `AIRPORT:${id}`, description: 'Airport ride' });
+    } catch (e) {
+      await this.prisma.airportBooking.updateMany({ where: { id, payRef: `WALLET-${id}` }, data: { payState: null, payPhone: null, payRef: null, paidAmount: 0 } });
+      throw e;
+    }
+    await this.prisma.airportBooking.updateMany({ where: { id, status: 'ACCEPTED' }, data: { status: 'PAID', paidAt: new Date() } });
+    if (b.driver) this.tell(b.driver.userId, 'airport:paid', 'Ride confirmed', `The rider paid. Your airport ride on ${when(b.startAt)} is confirmed.`, { bookingId: id });
+    this.tell(customerId, 'airport:confirmed', 'Ride confirmed', `Your airport ride on ${when(b.startAt)} is booked.`, { bookingId: id });
+    return { status: 'paid' };
   }
 
   async paymentStatus(customerId: string, id: string) {

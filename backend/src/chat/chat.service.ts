@@ -15,11 +15,12 @@ export class ChatService {
     senderId: string;
     tripId?: string;
     deliveryId?: string;
+    airportId?: string;
     content: string;
     senderLang: Lang;
   }) {
-    if (!data.tripId && !data.deliveryId) {
-      throw new Error('Either tripId or deliveryId is required');
+    if (!data.tripId && !data.deliveryId && !data.airportId) {
+      throw new Error('Either tripId, deliveryId or airportId is required');
     }
 
     // Translate immediately so the recipient always sees their language
@@ -31,6 +32,7 @@ export class ChatService {
         senderId: data.senderId,
         tripId: data.tripId,
         deliveryId: data.deliveryId,
+        airportId: data.airportId,
         content: data.content,
         originalLang: data.senderLang,
         translatedEn: translations.en,
@@ -53,6 +55,7 @@ export class ChatService {
       this.gateway.sendToUser(recipientId, 'chat:message', {
         tripId: data.tripId,
         deliveryId: data.deliveryId,
+        airportId: data.airportId,
         senderId: data.senderId,
         senderName: message.sender.firstName,
         preview: data.content,
@@ -62,7 +65,12 @@ export class ChatService {
     return message;
   }
 
-  private async resolveRecipientId(data: { senderId: string; tripId?: string; deliveryId?: string }): Promise<string | null> {
+  private async resolveRecipientId(data: { senderId: string; tripId?: string; deliveryId?: string; airportId?: string }): Promise<string | null> {
+    if (data.airportId) {
+      const a = await this.prisma.airportBooking.findUnique({ where: { id: data.airportId }, select: { customerId: true, driver: { select: { userId: true } } } });
+      if (!a) return null;
+      return a.customerId === data.senderId ? (a.driver?.userId ?? null) : a.customerId;
+    }
     if (data.tripId) {
       const trip = await this.prisma.trip.findUnique({
         where: { id: data.tripId },
@@ -96,10 +104,10 @@ export class ChatService {
     return null;
   }
 
-  async getMessages(context: 'trip' | 'delivery', contextId: string, lang: Lang = 'en', adminView = false, userId?: string) {
+  async getMessages(context: 'trip' | 'delivery' | 'airport', contextId: string, lang: Lang = 'en', adminView = false, userId?: string) {
     const where = context === 'trip'
       ? { tripId: contextId }
-      : { deliveryId: contextId };
+      : context === 'airport' ? { airportId: contextId } : { deliveryId: contextId };
 
     if (!adminView && userId) {
       const allowed = await this.isParticipant(context, contextId, userId);
@@ -151,7 +159,11 @@ export class ChatService {
     }));
   }
 
-  private async isParticipant(context: 'trip' | 'delivery', contextId: string, userId: string): Promise<boolean> {
+  private async isParticipant(context: 'trip' | 'delivery' | 'airport', contextId: string, userId: string): Promise<boolean> {
+    if (context === 'airport') {
+      const a = await this.prisma.airportBooking.findUnique({ where: { id: contextId }, select: { customerId: true, driver: { select: { userId: true } } } });
+      return !!a && (a.customerId === userId || a.driver?.userId === userId);
+    }
     if (context === 'trip') {
       const trip = await this.prisma.trip.findUnique({
         where: { id: contextId },
@@ -185,10 +197,10 @@ export class ChatService {
 
   // Called when a ride/delivery ends — hides messages from users but keeps
   // them permanently for admin review.
-  async archiveMessages(context: 'trip' | 'delivery', contextId: string) {
+  async archiveMessages(context: 'trip' | 'delivery' | 'airport', contextId: string) {
     const where = context === 'trip'
       ? { tripId: contextId }
-      : { deliveryId: contextId };
+      : context === 'airport' ? { airportId: contextId } : { deliveryId: contextId };
 
     return this.prisma.chatMessage.updateMany({
       where,
