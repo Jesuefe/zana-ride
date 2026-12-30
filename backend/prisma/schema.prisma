@@ -10,6 +10,7 @@ datasource db {
 
 model User {
   id                   String               @id @default(uuid())
+  rentalBookings       RentalBooking[]      @relation("RentalCustomer")
   publicId             String               @unique @default(cuid())
   phone                String               @unique
   phoneVerified        Boolean              @default(true)
@@ -178,6 +179,8 @@ model Merchant {
   // Storefront controls: the merchant's own open/closed switch and weekly hours
   // (null = always open), plus an admin-chosen featured slot.
   merchantType             MerchantType         @default(RESTAURANT)
+  rentalCars               RentalCar[]
+  rentalBookings           RentalBooking[]
   packagingMaxHold         Int?                 // max boxes of each kind this merchant may hold; null = Zana default (50)
   packagingRules           PackagingRule[]
   packagingStock           MerchantPackagingStock[]
@@ -1888,6 +1891,7 @@ model TrustedDevice {
 enum MerchantType {
   RESTAURANT
   RETAIL_STORE
+  CAR_RENTAL
 }
 
 enum PackagingCategory {
@@ -2738,4 +2742,120 @@ model Tip {
   @@index([driverUserId, createdAt])
   @@index([customerId, createdAt])
   @@index([flagged, createdAt])
+}
+
+
+// ── Car rentals (merchant type CAR_RENTAL). Additive only. ────────────────────
+enum RentalCarStatus {
+  ACTIVE
+  PAUSED
+  GARAGE
+}
+
+enum RentalCarApproval {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RentalBookingStatus {
+  REQUESTED
+  ACCEPTED
+  DEPOSIT_PAID
+  ACTIVE
+  COMPLETED
+  DISPUTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+model RentalCar {
+  id            String            @id @default(uuid())
+  merchantId    String
+  catalogueId   String?
+  make          String
+  model         String
+  bodyType      String            @default("sedan")
+  color         String
+  plate         String
+  seats         Int               @default(5)
+  gearbox       String            @default("AUTO")
+  fuel          String            @default("PETROL")
+  pricePerDay   Int
+  driverPerDay  Int?
+  selfDrive     Boolean           @default(true)
+  pickupArea    String?
+  imageUrl      String?
+  photoUrls     String[]          @default([])
+  papersRef     String?
+  status        RentalCarStatus   @default(ACTIVE)
+  approval      RentalCarApproval @default(PENDING)
+  rejectReason  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  merchant      Merchant          @relation(fields: [merchantId], references: [id])
+  bookings      RentalBooking[]
+  blocks        RentalBlock[]
+
+  @@unique([merchantId, plate])
+  @@index([approval, status])
+}
+
+model RentalBlock {
+  id        String    @id @default(uuid())
+  carId     String
+  startAt   DateTime
+  endAt     DateTime
+  note      String?
+  createdAt DateTime  @default(now())
+  car       RentalCar @relation(fields: [carId], references: [id], onDelete: Cascade)
+
+  @@index([carId, startAt])
+}
+
+model RentalBooking {
+  id                  String              @id @default(uuid())
+  carId               String
+  merchantId          String
+  customerId          String
+  status              RentalBookingStatus @default(REQUESTED)
+  startAt             DateTime
+  endAt               DateTime
+  days                Int
+  withDriver          Boolean             @default(false)
+  pricePerDay         Int
+  driverPerDay        Int                 @default(0)
+  rentalPrice         Int
+  depositPct          Int                 @default(30)
+  depositAmount       Int
+  commissionPct       Int                 @default(15)
+  commissionAmount    Int                 @default(0)
+  commissionCollected Int                 @default(0)
+  answerBy            DateTime
+  payBy               DateTime?
+  acceptedAt          DateTime?
+  depositPaidAt       DateTime?
+  pickedUpAt          DateTime?
+  returnedAt          DateTime?
+  completedAt         DateTime?
+  fuelLevel           String?
+  kmAtReturn          Int?
+  depositRefunded     Int                 @default(0)
+  depositToShop       Int                 @default(0)
+  damageNote          String?
+  resolutionNote      String?
+  resolvedById        String?
+  declineReason       String?
+  cancelledBy         String?
+  customerNote        String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  car                 RentalCar           @relation(fields: [carId], references: [id])
+  merchant            Merchant            @relation(fields: [merchantId], references: [id])
+  customer            User                @relation("RentalCustomer", fields: [customerId], references: [id])
+
+  @@index([carId, status])
+  @@index([merchantId, status])
+  @@index([customerId, createdAt])
 }

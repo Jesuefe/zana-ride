@@ -423,7 +423,7 @@ export class PackagingService {
   }
 
   async adminSetMerchantType(id: string, type: string) {
-    if (type !== 'RESTAURANT' && type !== 'RETAIL_STORE') throw new BadRequestException('INVALID_TYPE');
+    if (type !== 'RESTAURANT' && type !== 'RETAIL_STORE' && type !== 'CAR_RENTAL') throw new BadRequestException('INVALID_TYPE');
     return this.prisma.merchant.update({ where: { id }, data: { merchantType: type as any }, select: { id: true, merchantType: true } });
   }
 
