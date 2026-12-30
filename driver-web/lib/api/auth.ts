@@ -30,6 +30,10 @@ export async function registerDriver(data: {
   plate: string;
   serviceType: 'BIKE' | 'ECONOMY' | 'COMFORT';
   vehicleKind?: 'BICYCLE';
+  vehicleMake?: string;
+  vehicleModel?: string;
+  vehicleColor?: string;
+  vehicleBodyType?: string;
   confirmedAdult: boolean;
 }) {
   const result = await api.post<AuthResponse>('/auth/register-driver', data);
