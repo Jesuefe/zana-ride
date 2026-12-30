@@ -120,13 +120,19 @@ export default function MerchantsPage() {
                     <button onClick={() => router.push('/dashboard/merchants/view?id=' + encodeURIComponent(m.id))} className="rounded-xl bg-zana-primary px-4 py-2.5 text-xs font-bold text-white">Open merchant</button>
                     <button onClick={() => router.push('/dashboard/merchant-review?id=' + encodeURIComponent(m.id))} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:border-zana-primary">Review application</button>
                     {m.status === 'APPROVED' && (
-                      <button
-                        onClick={() => act(m.id, () => setMerchantType(m.id, m.merchantType === 'RETAIL_STORE' ? 'RESTAURANT' : 'RETAIL_STORE'), `${m.businessName} is now a ${m.merchantType === 'RETAIL_STORE' ? 'restaurant' : 'retail store'}`)}
-                        disabled={acting === m.id}
-                        className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:border-zana-primary disabled:opacity-50"
-                      >
-                        {m.merchantType === 'RETAIL_STORE' ? 'Retail store · switch' : 'Restaurant · switch'}
-                      </button>
+                      <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                        Type
+                        <select
+                          value={m.merchantType}
+                          disabled={acting === m.id}
+                          onChange={e => { const t = e.target.value as 'RESTAURANT' | 'RETAIL_STORE' | 'CAR_RENTAL'; if (t !== m.merchantType) act(m.id, () => setMerchantType(m.id, t), `${m.businessName} is now a ${t === 'RETAIL_STORE' ? 'retail store' : t === 'CAR_RENTAL' ? 'car rental shop' : 'restaurant'}`); }}
+                          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold normal-case tracking-normal text-slate-700 hover:border-zana-primary disabled:opacity-50"
+                        >
+                          <option value="RESTAURANT">Restaurant</option>
+                          <option value="RETAIL_STORE">Retail store</option>
+                          <option value="CAR_RENTAL">Car rental shop</option>
+                        </select>
+                      </label>
                     )}
                     {m.status === 'APPROVED' && m.businessLat != null && m.locationStatus !== 'VERIFIED' && (
                       <button

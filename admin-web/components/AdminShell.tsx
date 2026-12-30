@@ -44,6 +44,7 @@ const SENIOR_NAV = [
   { label: 'Security centre', href: '/dashboard/security', icon: ShieldCheck, group: 'Operations' },
   { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
   { label: 'Cancellations', href: '/dashboard/cancellations', icon: Ban, group: 'Operations' },
+  { label: 'Car rentals', href: '/dashboard/rentals', icon: Car, group: 'Operations' },
   { label: 'Zana Maps', href: '/dashboard/maps', icon: MapPin, group: 'Operations' },
   { label: 'Rating Flags', href: '/dashboard/rating-flags', icon: Star, group: 'Operations' },
   { label: 'Surge Pricing', href: '/dashboard/surge', icon: Zap, group: 'Operations' },
@@ -89,6 +90,7 @@ const ALL_WORKER_NAV = [
   { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' },
   { label: 'Account deletions', href: '/dashboard/account-deletions', icon: UserX, group: 'Operations' },
   { label: 'Cancellations', href: '/dashboard/cancellations', icon: Ban, group: 'Operations' },
+  { label: 'Car rentals', href: '/dashboard/rentals', icon: Car, group: 'Operations' },
   { label: 'Ride Dispatch', href: '/dashboard/ride-dispatch', icon: Send, group: 'Operations' },
   { label: 'Dispatch', href: '/dashboard/dispatch', icon: Send, group: 'Operations' },
   { label: 'Tracking', href: '/dashboard/tracking', icon: Search, group: 'Operations' },
@@ -97,7 +99,7 @@ const ALL_WORKER_NAV = [
 
 // Each staff type sees only the pages its job needs, and those match what the API lets it call.
 const STAFF_PAGES: Record<string, string[]> = {
-  OPERATIONS: ['Team requests', 'My performance', 'Account deletions', 'Cancellations', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
+  OPERATIONS: ['Team requests', 'My performance', 'Account deletions', 'Cancellations', 'Car rentals', 'Orders', 'Merchants', 'Dispatch', 'Ride Dispatch', 'Tracking', 'Active Deliveries'],
   DRIVER_OPERATIONS: ['Team requests', 'My performance', 'Assisted Onboarding', 'Pending Drivers', 'Driver Operations', 'Tracking', 'Active Deliveries'],
   MARKET_OPERATIONS: ['Team requests', 'My performance', 'Orders', 'Merchants', 'Tracking', 'Active Deliveries'],
   MERCHANT_OPERATIONS: ['Team requests', 'My performance', 'Assisted Onboarding', 'Pending Products', 'Orders', 'Merchants', 'Packaging'],
