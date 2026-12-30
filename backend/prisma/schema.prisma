@@ -75,6 +75,11 @@ model Driver {
   id               String               @id @default(uuid())
   userId           String               @unique
   vehicle          String
+  // What the rider sees: the car's make, model, colour and body type, chosen from the vehicle catalogue.
+  vehicleMake      String?
+  vehicleModel     String?
+  vehicleColor     String?
+  vehicleBodyType  String?
   plate            String
   serviceType      ServiceType
   approvalStatus   DriverApprovalStatus @default(PENDING)
@@ -139,6 +144,7 @@ model DriverVehicle {
   model              String?
   year               Int?
   color              String?
+  bodyType           String?
   plate              String
   registrationNumber String?
   chassisNumber      String?
