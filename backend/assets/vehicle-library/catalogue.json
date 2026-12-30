@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "bodyTypes": [
+    {
+      "id": "hatchback",
+      "label": "Hatchback"
+    },
+    {
+      "id": "sedan",
+      "label": "Sedan"
+    },
+    {
+      "id": "suv",
+      "label": "SUV"
+    },
+    {
+      "id": "pickup",
+      "label": "Pickup"
+    },
+    {
+      "id": "van",
+      "label": "Van"
+    },
+    {
+      "id": "minibus",
+      "label": "Minibus"
+    },
+    {
+      "id": "moto",
+      "label": "Motorbike"
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "car-byd-seagull",
+      "make": "BYD",
+      "model": "Seagull",
+      "bodyType": "hatchback"
+    },
+    {
+      "id": "car-toyota-prius",
+      "make": "Toyota",
+      "model": "Prius",
+      "bodyType": "hatchback"
+    },
+    {
+      "id": "car-toyota-vitz",
+      "make": "Toyota",
+      "model": "Vitz",
+      "bodyType": "hatchback"
+    },
+    {
+      "id": "car-suzuki-swift",
+      "make": "Suzuki",
+      "model": "Swift",
+      "bodyType": "hatchback"
+    },
+    {
+      "id": "car-suzuki-alto",
+      "make": "Suzuki",
+      "model": "Alto",
+      "bodyType": "hatchback"
+    },
+    {
+      "id": "car-hyundai-i10",
+      "make": "Hyundai",
+      "model": "i10",
+      "bodyType": "hatchback"
+    },
+    {
+      "id": "car-kia-picanto",
+      "make": "KIA",
+      "model": "Picanto",
+      "bodyType": "hatchback"
+    },
+    {
+      "id": "car-dongfeng-e70",
+      "make": "Dongfeng",
+      "model": "E70",
+      "bodyType": "sedan"
+    },
+    {
+      "id": "car-toyota-corolla",
+      "make": "Toyota",
+      "model": "Corolla",
+      "bodyType": "sedan"
+    },
+    {
+      "id": "car-hyundai-accent",
+      "make": "Hyundai",
+      "model": "Accent",
+      "bodyType": "sedan"
+    },
+    {
+      "id": "car-byd-yuan-up",
+      "make": "BYD",
+      "model": "Yuan Up",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-byd-atto-3",
+      "make": "BYD",
+      "model": "Atto 3",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-byd-song-plus",
+      "make": "BYD",
+      "model": "Song Plus",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-toyota-rav4",
+      "make": "Toyota",
+      "model": "RAV4",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-toyota-prado",
+      "make": "Toyota",
+      "model": "Land Cruiser Prado",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-toyota-bz3x",
+      "make": "Toyota",
+      "model": "bZ3X",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-toyota-bz4x",
+      "make": "Toyota",
+      "model": "bZ4X",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-kia-ev5",
+      "make": "KIA",
+      "model": "EV5",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-geely-starwish",
+      "make": "Geely",
+      "model": "Starwish",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-neta-v",
+      "make": "Neta",
+      "model": "V",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-weltmeister-ex5",
+      "make": "Weltmeister",
+      "model": "EX5",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-dongfeng-namio",
+      "make": "Dongfeng",
+      "model": "Namio",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-hyundai-tucson",
+      "make": "Hyundai",
+      "model": "Tucson",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-kia-sportage",
+      "make": "KIA",
+      "model": "Sportage",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-nissan-x-trail",
+      "make": "Nissan",
+      "model": "X-Trail",
+      "bodyType": "suv"
+    },
+    {
+      "id": "car-toyota-hilux",
+      "make": "Toyota",
+      "model": "Hilux",
+      "bodyType": "pickup"
+    },
+    {
+      "id": "car-toyota-hiace",
+      "make": "Toyota",
+      "model": "Hiace",
+      "bodyType": "van"
+    },
+    {
+      "id": "car-toyota-coaster",
+      "make": "Toyota",
+      "model": "Coaster",
+      "bodyType": "minibus"
+    },
+    {
+      "id": "moto-electric-taxi",
+      "make": "Electric",
+      "model": "Moto-taxi (swappable battery)",
+      "bodyType": "moto"
+    },
+    {
+      "id": "moto-electric-commuter",
+      "make": "Electric",
+      "model": "Commuter bike",
+      "bodyType": "moto"
+    },
+    {
+      "id": "moto-electric-sport",
+      "make": "Electric",
+      "model": "Sport bike",
+      "bodyType": "moto"
+    },
+    {
+      "id": "moto-electric-scooter",
+      "make": "Electric",
+      "model": "Scooter",
+      "bodyType": "moto"
+    }
+  ]
+}

@@ -24,6 +24,7 @@ import { WalletModule } from './wallet/wallet.module';
 import { TipsModule } from './tips/tips.module';
 import { MerchantModule } from './merchant/merchant.module';
 import { DeliveriesModule } from './deliveries/deliveries.module';
+import { VehicleCatalogueModule } from './vehicle-catalogue/vehicle-catalogue.module';
 import { AdminModule } from './admin/admin.module';
 import { ChatModule } from './chat/chat.module';
 import { SosModule } from './sos/sos.module';
@@ -87,6 +88,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     DiscoveryModule,
     PackagingModule,
     DeliveriesModule,
+    VehicleCatalogueModule,
     FoodPartnerModule,
     AdminModule,
     ChatModule,
