@@ -32,7 +32,7 @@ export default function BottomNav() {
     document.addEventListener('focusout', off);
     return () => { document.removeEventListener('focusin', on); document.removeEventListener('focusout', off); delete document.documentElement.dataset.kb; };
   }, []);
-  const hidden = ['/login', '/signup', '/verify', '/waitlist', '/onboarding', '/forgot-password', '/search', '/ride-options', '/tracking'].includes(pathname);
+  const hidden = ['/login', '/signup', '/verify', '/waitlist', '/onboarding', '/forgot-password', '/search', '/ride-options', '/tracking', '/rentals/car'].includes(pathname);
   if (hidden) return null;
 
   return (
