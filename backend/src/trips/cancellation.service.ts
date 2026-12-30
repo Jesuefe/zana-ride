@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 // Rider: this many cancellations after a driver was assigned, within 24 hours,
 // stop new ride requests until the oldest one is more than 24 hours old.
-const RIDER_LIMIT = Number(process.env.ZANA_RIDER_CANCEL_LIMIT ?? 3);
+export const RIDER_LIMIT = Number(process.env.ZANA_RIDER_CANCEL_LIMIT ?? 3);
 // Driver: this many cancellations after accepting, within 24 hours, put the
 // driver offline on hold for DRIVER_HOLD_HOURS.
 const DRIVER_LIMIT = Number(process.env.ZANA_DRIVER_CANCEL_LIMIT ?? 4);
@@ -48,7 +48,7 @@ export class CancellationService {
   /** Blocks a new ride request from a rider who keeps cancelling after a driver is on the way. */
   async assertCustomerCanRequest(customerId: string) {
     const rows = await this.prisma.tripCancellation.findMany({
-      where: { customerId, cancelledBy: 'CUSTOMER', stage: { not: 'BEFORE_ASSIGN' }, createdAt: { gte: new Date(Date.now() - DAY) } },
+      where: { customerId, cancelledBy: 'CUSTOMER', stage: { not: 'BEFORE_ASSIGN' }, forgivenAt: null, createdAt: { gte: new Date(Date.now() - DAY) } },
       orderBy: { createdAt: 'asc' },
       select: { createdAt: true },
     });

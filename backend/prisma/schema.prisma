@@ -2418,6 +2418,9 @@ model TripCancellation {
   stage       String
   reason      String?
   createdAt   DateTime @default(now())
+  // Set when Operations lift a rider's lock: the record stays for reporting but no longer counts toward the limit.
+  forgivenAt  DateTime?
+  forgivenBy  String?
 
   @@index([customerId, createdAt])
   @@index([driverId, createdAt])

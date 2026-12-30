@@ -4,8 +4,28 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/api/client';
 import { HoldForm } from '../../../components/DriverHold';
 
+// Operations lift a rider's lock (3 late cancellations in 24 h) so they can book now. Frees one ride only.
+function LiftLock({ id, until, onDone, onError }: { id: string; until: string; onDone: () => void; onError: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-1 space-y-1.5">
+      <div className="flex items-center gap-2"><span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">Locked until {new Date(until).toLocaleTimeString('en-GB', { timeZone: 'Africa/Kigali', hour: '2-digit', minute: '2-digit' })}</span>
+        {!open && <button onClick={() => setOpen(true)} className="text-xs font-bold text-slate-700 underline">Lift lock</button>}</div>
+      {open && (
+        <div className="flex flex-wrap gap-2">
+          <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Why? (e.g. support chat, ride was cancelled by driver)" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs" />
+          <button disabled={busy || reason.trim().length < 5} onClick={async () => { setBusy(true); try { await api.post(`/admin/cancellations/customers/${id}/lift-lock`, { reason: reason.trim() }); onDone(); } catch (e) { onError(String((e as any)?.message ?? 'That did not work')); } finally { setBusy(false); } }} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Let them book one ride</button>
+          <button onClick={() => setOpen(false)} className="text-xs font-bold text-slate-500">Cancel</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Row = { id: string; tripId: string; cancelledBy: 'CUSTOMER' | 'DRIVER'; stage: string; reason?: string | null; createdAt: string; customerName?: string | null; driverName?: string | null; driverPlate?: string | null };
-type Top = { id: string; name?: string | null; phone?: string | null; plate?: string | null; total: number; counted: number; beforePickup: number; afterArrived: number; inProgress: number; rides?: number; accepted?: number; cancelRate: number | null; holdUntil?: string | null; approvalStatus?: string | null };
+type Top = { id: string; name?: string | null; phone?: string | null; plate?: string | null; total: number; counted: number; beforePickup: number; afterArrived: number; inProgress: number; rides?: number; lockedUntil?: string | null; accepted?: number; cancelRate: number | null; holdUntil?: string | null; approvalStatus?: string | null };
 type Summary = { days: number; totals: Record<string, number>; customers: Top[]; drivers: Top[] };
 
 const STAGE: Record<string, string> = { BEFORE_ASSIGN: 'Before a driver', BEFORE_PICKUP: 'Driver on the way', AFTER_ARRIVED: 'Driver had arrived', IN_PROGRESS: 'During the ride' };
@@ -60,6 +80,7 @@ export default function CancellationsPage() {
               <li key={c.id} className="py-2.5 text-sm">
                 <div className="flex items-center justify-between gap-3"><b className="text-slate-900">{c.name ?? 'Unknown'}</b><span className="font-bold text-slate-900">{c.counted} late <span className="font-normal text-slate-500">of {c.total}</span></span></div>
                 <p className="text-xs text-slate-500">{c.phone} · {c.rides ?? 0} rides requested{c.cancelRate != null ? ` · ${c.cancelRate}% cancelled` : ''} · driver on the way {c.beforePickup}, driver arrived {c.afterArrived}, mid-ride {c.inProgress}</p>
+                {c.lockedUntil && new Date(c.lockedUntil) > new Date() && <LiftLock id={c.id} until={c.lockedUntil} onDone={load} onError={setErr} />}
               </li>
             ))}
           </ul>

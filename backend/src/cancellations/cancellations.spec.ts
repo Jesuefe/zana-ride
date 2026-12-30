@@ -67,3 +67,26 @@ describe('who may act', () => {
     await expect(svc.hold(s, 'd1', { hours: 2, reason: 'no' })).rejects.toThrow(/reason/);
   });
 });
+
+
+describe('lifting a rider lock', () => {
+  const staff = { userId: 'ops1', admin: false, accessRole: 'OPERATIONS' };
+  const mk = (n: number) => {
+    const rows = Array.from({ length: n }, (_, i) => ({ id: 'r' + i }));
+    const updateMany = jest.fn(async () => ({}));
+    const prisma: any = { tripCancellation: { findMany: async () => rows, updateMany }, auditLog: { create: jest.fn(async () => ({})) }, $transaction: async (ops: any[]) => Promise.all(ops) };
+    return { svc: new CancellationsService(prisma), updateMany, prisma };
+  };
+  it('frees one ride: forgives the oldest so the rider sits at 2', async () => {
+    const { svc, updateMany } = mk(3);
+    await svc.liftRiderLock(staff, 'c1', { reason: 'Support asked' });
+    expect((updateMany.mock.calls[0] as any)[0].where.id.in).toEqual(['r0']);
+  });
+  it('refuses a rider who is not locked and requires a reason', async () => {
+    await expect(mk(2).svc.liftRiderLock(staff, 'c1', { reason: 'Support asked' })).rejects.toThrow(/not locked/);
+    await expect(mk(3).svc.liftRiderLock(staff, 'c1', { reason: '' })).rejects.toThrow(/reason/);
+  });
+  it('is not open to customer support alone', async () => {
+    await expect(mk(3).svc.liftRiderLock({ ...staff, accessRole: 'SUPPORT' }, 'c1', { reason: 'Support asked' })).rejects.toThrow(/Only operations/);
+  });
+});
