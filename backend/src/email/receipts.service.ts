@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { EmailService } from './email.service';
 import { noticeEmail } from './notice-template';
+import { emailShell, heroDark, noteBlock, rowsBlock } from './layout';
 
 // Customer receipts for completed rides, package deliveries and food/market
 // orders. Every trigger is fire-and-forget and idempotent (one email per
@@ -286,53 +287,17 @@ export class ReceiptsService {
           <div style="font-size:15px;color:${INK};font-weight:600;">${esc(place)}</div>
         </td></tr>`;
 
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(r.kicker)}</title></head>
-<body style="margin:0;padding:0;background:#F4F3EF;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(r.preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F3EF;"><tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
-  <tr><td style="background:${GREEN};padding:22px 28px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td style="color:#ffffff;font-size:22px;font-weight:800;letter-spacing:.3px;">zana</td>
-      <td align="right" style="color:#E6F6F2;font-size:13px;">${esc(r.kicker)}</td>
-    </tr></table>
-  </td></tr>
-  <tr><td style="height:4px;background:${YELLOW};font-size:0;line-height:0;">&nbsp;</td></tr>
-  <tr><td style="padding:28px 28px 8px;">
-    <div style="font-size:16px;color:${INK};">${esc(r.greeting)}</div>
-    <div style="margin-top:14px;font-size:13px;color:${MUTED};">Total</div>
-    <div style="font-size:40px;line-height:1.1;font-weight:800;color:${INK};letter-spacing:-.5px;">${esc(rwf(r.total))}</div>
-    <div style="margin-top:6px;font-size:12px;color:${MUTED};">Receipt ${esc(r.reference)}</div>
-  </td></tr>
-  <tr><td style="padding:16px 28px 4px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F9F8F4;border-radius:12px;padding:14px 16px;">
+    const routeBlock = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F6F2;border-radius:14px;margin:0 0 8px;"><tr><td style="padding:14px 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${stop(GREEN, 'From', r.route.from, r.route.fromTime)}
       ${stop(YELLOW, 'To', r.route.to, r.route.toTime)}
-    </table>
-  </td></tr>
-  <tr><td style="padding:18px 28px 0;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-      ${rows(r.breakdown)}
-      <tr><td colspan="2" style="border-top:1px solid ${LINE};font-size:0;line-height:0;padding-top:4px;">&nbsp;</td></tr>
-      <tr>
-        <td style="padding:4px 0 8px;font-size:16px;font-weight:800;color:${INK};">Total paid</td>
-        <td align="right" style="padding:4px 0 8px;font-size:16px;font-weight:800;color:${GREEN};white-space:nowrap;">${esc(rwf(r.total))}</td>
-      </tr>
-    </table>
-  </td></tr>
-  <tr><td style="padding:10px 28px 4px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${LINE};">
-      ${rows(r.details, true)}
-    </table>
-  </td></tr>
-  <tr><td style="padding:16px 28px 26px;">
-    <div style="font-size:13px;line-height:1.55;color:${MUTED};">${esc(r.note)}</div>
-  </td></tr>
-  <tr><td style="background:#F9F8F4;padding:18px 28px;border-top:1px solid ${LINE};">
-    <div style="font-size:12px;line-height:1.6;color:${MUTED};">Zana Ride · Kigali, Rwanda · <a href="mailto:support@zanaride.rw" style="color:${GREEN};text-decoration:none;">support@zanaride.rw</a><br>You're receiving this receipt because you used Zana with this email address.</div>
-  </td></tr>
-</table>
-</td></tr></table>
-</body></html>`;
+    </table></td></tr></table>`;
+    const toRows = (list: Row[]) => list.map((x) => ({ label: x.label, value: x.value }));
+    return emailShell({
+      preheader: r.preheader,
+      audience: 'RIDER',
+      title: r.kicker,
+      hero: heroDark({ kicker: r.kicker, title: r.greeting, big: rwf(r.total), sub: `Total paid · Receipt ${r.reference}` }),
+      body: routeBlock + rowsBlock(toRows(r.breakdown), { label: 'Total paid', value: rwf(r.total) }) + rowsBlock(toRows(r.details)) + noteBlock(r.note),
+    });
   }
 }

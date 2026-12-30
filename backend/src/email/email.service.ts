@@ -4,6 +4,8 @@ import { Resend } from 'resend';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { ZANA_LOGO_PNG_BASE64 } from './logo';
+import { LAYOUT_MARKER, codeEmail, emailShell, wrapFragment } from './layout';
+import { noticeEmail } from './notice-template';
 
 // Transactional email for Zana. Primary path is Zana's own mail server
 // (Postfix + OpenDKIM on the VPS, sending as noreply@zanaride.rw with
@@ -80,27 +82,23 @@ export class EmailService {
   // mark, footer) rather than every email inventing its own bare
   // HTML. Anything passed as bodyHtml is dropped into the middle.
   private letterhead(bodyHtml: string, extraFooterHtml = ''): string {
-    return `
-      <div style="font-family: -apple-system, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background: #ffffff;">
-        <div style="background: #00A082; padding: 24px 32px; text-align: center;">
-          <img src="cid:zana-logo" width="64" height="64" alt="Zana" style="display: block; margin: 0 auto 10px; border-radius: 14px; background: #ffffff;" />
-          <span style="color: #ffffff; font-size: 22px; font-weight: 800; letter-spacing: 0.5px;">ZANA RIDE</span>
-        </div>
-        <div style="padding: 32px; color: #1F2937; font-size: 15px; line-height: 1.6;">
-          ${bodyHtml}
-        </div>
-        <div style="background: #F7F5EF; padding: 20px 32px; border-top: 3px solid #FFC244;">
-          <p style="margin: 0; color: #6B7280; font-size: 12px;">
-            Zana Ride &middot; Kigali, Rwanda<br />
-            This email was sent by Zana Ride. If you weren't expecting it, you can safely ignore it.<br />
-            ${extraFooterHtml}
-            <a href="https://zanaride.rw/privacy" style="color: #6B7280; text-decoration: underline;">Privacy Policy</a>
-          </p>
-        </div>
-      </div>`;
+    return emailShell({
+      preheader: '',
+      audience: 'ACCOUNT',
+      body: `<div style="font-size:15px;line-height:25px;color:#3B4147;">${bodyHtml}</div>${
+        extraFooterHtml ? `<p style="margin:18px 0 0;font-size:12px;line-height:18px;color:#5B6670;">${extraFooterHtml}</p>` : ''
+      }`,
+    });
+  }
+
+  /** Branded notice email from the shared layout (approvals, rentals, alerts). */
+  async sendNotice(to: string, subject: string, notice: Parameters<typeof noticeEmail>[0]): Promise<boolean> {
+    return this.send(to, subject, noticeEmail(notice));
   }
 
   async send(to: string, subject: string, html: string, replyTo?: string): Promise<boolean> {
+    // Older emails written as bare HTML get the same Zana layout; finished ones pass through.
+    if (!html.includes(LAYOUT_MARKER) && !/^\s*<!DOCTYPE/i.test(html)) html = wrapFragment(html);
     const finalReplyTo = replyTo || this.defaultReplyTo;
     if (this.smtp) {
       try {
@@ -152,13 +150,8 @@ export class EmailService {
   async sendPasswordResetCode(to: string, code: string): Promise<boolean> {
     return this.send(
       to,
-      'Reset your Zana Ride password',
-      this.letterhead(`
-        <h2 style="margin: 0 0 16px;">Reset your password</h2>
-        <p>Use this verification code to reset your Zana Ride password:</p>
-        <p style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #00A082;">${code}</p>
-        <p style="color: #6B7280; font-size: 13px;">This code expires in 5 minutes. If you did not request a password reset, you can safely ignore this email.</p>
-      `),
+      'Reset your Zana password',
+      codeEmail({ kicker: 'Password reset', title: 'Reset your password', code, sub: 'Valid for 5 minutes · works once', paragraph: 'Enter this code in the Zana app to choose a new password.', warning: 'Never share this code. Zana staff will never ask for it. If you did not ask for a password reset, ignore this email.' }),
     );
   }
 
@@ -166,11 +159,7 @@ export class EmailService {
     return this.send(
       to,
       'Your Zana verification code',
-      this.letterhead(`
-        <p>Your verification code is:</p>
-        <p style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #00A082;">${code}</p>
-        <p style="color: #6B7280; font-size: 13px;">This code expires in 5 minutes. If you didn't request this, you can safely ignore this email.</p>
-      `),
+      codeEmail({ kicker: 'Verification code', title: 'Here is your code', code, sub: 'Valid for 5 minutes · works once', paragraph: 'Enter this code in the Zana app to finish signing in.', warning: 'Never share this code. Zana staff will never ask for it by phone, WhatsApp or email. Did not ask for it? Ignore this email.' }),
     );
   }
 

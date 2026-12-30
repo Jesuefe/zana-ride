@@ -471,15 +471,71 @@ export class AdminService {
   }
 
   async approveDriver(driverId: string) {
-    return this.prisma.driver.update({ where: { id: driverId }, data: { approvalStatus: 'APPROVED' } });
+    const out = await this.prisma.driver.update({ where: { id: driverId }, data: { approvalStatus: 'APPROVED' } });
+    void this.decisionMail('driver', driverId, 'APPROVED');
+    return out;
   }
 
   async rejectDriver(driverId: string, reason?: string) {
-    return this.prisma.driver.update({ where: { id: driverId }, data: { approvalStatus: 'REJECTED' } });
+    const out = await this.prisma.driver.update({ where: { id: driverId }, data: { approvalStatus: 'REJECTED' } });
+    void this.decisionMail('driver', driverId, 'REJECTED', reason);
+    return out;
   }
 
   async suspendDriver(driverId: string) {
-    return this.prisma.driver.update({ where: { id: driverId }, data: { approvalStatus: 'SUSPENDED' } });
+    const out = await this.prisma.driver.update({ where: { id: driverId }, data: { approvalStatus: 'SUSPENDED' } });
+    void this.decisionMail('driver', driverId, 'SUSPENDED');
+    return out;
+  }
+
+  // Branded email to the person whose application was decided. Best effort: never blocks or fails the decision.
+  private async decisionMail(kind: 'driver' | 'merchant', id: string, status: 'APPROVED' | 'REJECTED' | 'SUSPENDED', reason?: string) {
+    try {
+      const rec: any = kind === 'driver'
+        ? await this.prisma.driver.findUnique({ where: { id }, select: { user: { select: { email: true, firstName: true } } } })
+        : await this.prisma.merchant.findUnique({ where: { id }, select: { businessName: true, merchantType: true, user: { select: { email: true, firstName: true } } } });
+      const to = rec?.user?.email;
+      if (!to) return;
+      const name = rec.user.firstName || (kind === 'merchant' ? rec.businessName : '') || 'there';
+      const audience = kind === 'driver' ? 'DRIVER' : 'SHOP';
+      const url = kind === 'driver' ? 'https://driver.zanaride.rw' : 'https://merchant.zanaride.rw';
+      const clean = String(reason ?? '').trim().slice(0, 500);
+      if (status === 'APPROVED') {
+        const rental = kind === 'merchant' && rec.merchantType === 'CAR_RENTAL';
+        await this.emailService.sendNotice(to, kind === 'driver' ? 'You are approved to drive with Zana' : `${rec.businessName} is approved on Zana`, {
+          preheader: kind === 'driver' ? 'Go online and take your first ride.' : 'Your shop is approved. Go live in three steps.',
+          kicker: 'Application approved',
+          title: kind === 'driver' ? `Welcome to Zana, ${name}` : `Welcome to Zana, ${rec.businessName}`,
+          paragraphs: [kind === 'driver'
+            ? 'Our team checked your documents and you are approved. You can now go online in the Zana driver app.'
+            : 'Our team checked your documents and your business is approved. You can now sign in to the Zana shop app.'],
+          steps: kind === 'driver'
+            ? ['Open the Zana driver app and sign in', 'Check your vehicle and documents are up to date', 'Slide to go online and wait for your first request']
+            : rental
+              ? ['Add your cars with photos, prices and papers', 'Set your pick-up area', 'Switch a car to Available so riders can request it']
+              : ['Add your products with photos and prices', 'Set your opening hours', 'Switch your shop to open'],
+          button: { label: kind === 'driver' ? 'Open the driver app' : 'Open the shop app', url },
+          audience, hero: rental ? 'car' : 'dark',
+          tip: kind === 'driver' ? 'Keep your documents valid. We remind you before they expire.' : 'Clear photos get your first order or request faster.',
+        });
+      } else if (status === 'REJECTED') {
+        await this.emailService.sendNotice(to, 'About your Zana application', {
+          preheader: 'We could not approve your application yet.',
+          kicker: 'Application update',
+          title: 'We could not approve your application yet',
+          paragraphs: [clean ? `Reason: ${clean}` : 'Some of your details or documents need to be corrected.', 'You can fix this and apply again. If you think this is a mistake, reply to this email and our team will help.'],
+          button: { label: 'Open the app', url }, audience, tone: 'warning',
+        });
+      } else {
+        await this.emailService.sendNotice(to, 'Your Zana account is suspended', {
+          preheader: 'Your account is suspended for now.',
+          kicker: 'Account update',
+          title: 'Your account is suspended',
+          paragraphs: ['Your Zana account is suspended for now, so you cannot take new work. If you think this is a mistake, reply to this email and our team will look at it.'],
+          audience, tone: 'danger',
+        });
+      }
+    } catch { /* an email problem must never undo a decision */ }
   }
 
   // ─── MERCHANTS ────────────────────────────────────────────────────────────
@@ -532,6 +588,7 @@ export class AdminService {
   async approveMerchant(merchantId: string, actorId?: string) {
     const before = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { status: true } });
     const updated = await this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'APPROVED' } });
+    void this.decisionMail('merchant', merchantId, 'APPROVED');
     await this.prisma.auditLog.create({ data: { actorId: actorId ?? null, action: 'MERCHANT_APPROVED', entityType: 'MERCHANT', entityId: merchantId, beforeJson: JSON.stringify({ status: before?.status }), afterJson: JSON.stringify({ status: 'APPROVED' }) } }).catch(() => undefined);
     return updated;
   }
@@ -539,6 +596,7 @@ export class AdminService {
   async suspendMerchant(merchantId: string, actorId?: string) {
     const before = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { status: true } });
     const updated = await this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'SUSPENDED' } });
+    void this.decisionMail('merchant', merchantId, 'SUSPENDED');
     await this.prisma.auditLog.create({ data: { actorId: actorId ?? null, action: 'MERCHANT_SUSPENDED', entityType: 'MERCHANT', entityId: merchantId, beforeJson: JSON.stringify({ status: before?.status }), afterJson: JSON.stringify({ status: 'SUSPENDED' }) } }).catch(() => undefined);
     return updated;
   }
@@ -554,6 +612,7 @@ export class AdminService {
     if (!merchant) throw new NotFoundException('MERCHANT_NOT_FOUND');
     if (merchant.status === 'APPROVED') throw new BadRequestException('APPROVED_MERCHANT_CANNOT_BE_REJECTED_SUSPEND_INSTEAD');
     const updated = await this.prisma.merchant.update({ where: { id: merchantId }, data: { status: 'REJECTED' } });
+    void this.decisionMail('merchant', merchantId, 'REJECTED', clean);
     await this.prisma.auditLog.create({
       data: {
         actorId, action: 'MERCHANT_REJECTED', entityType: 'MERCHANT', entityId: merchantId,
