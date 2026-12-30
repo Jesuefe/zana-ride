@@ -85,7 +85,7 @@ function Inner() {
   return (
     <main className="min-h-screen bg-[#fbf9f3] px-4 pb-40 pt-12 text-[#17342b]">
       <div className="flex items-center gap-3">
-        <button onClick={() => router.push('/')} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full border border-[#e3e8e2] bg-white"><ArrowLeft size={18} /></button>
+        <button onClick={() => router.push('/airport/mine')} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full border border-[#e3e8e2] bg-white"><ArrowLeft size={18} /></button>
         <h1 className="text-xl font-extrabold">{b?.status === 'PAID' ? 'Ride booked' : b?.status === 'ACCEPTED' ? 'Driver accepted' : 'Airport ride'}</h1>
       </div>
       {err && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{err}</p>}

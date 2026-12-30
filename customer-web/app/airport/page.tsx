@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Briefcase, CalendarDays, Check, Clock, MapPin, Plane, Users } from 'lucide-react';
 import { useLivePickup } from '../../lib/useLivePickup';
@@ -93,7 +94,8 @@ export default function AirportPage() {
     <main className="min-h-screen bg-[#fbf9f3] px-4 pb-52 pt-12 text-[#17342b]">
       <div className="flex items-center gap-3">
         <button onClick={back} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full border border-[#e3e8e2] bg-white"><ArrowLeft size={18} /></button>
-        <h1 className="text-xl font-extrabold">{step === 'plan' ? 'Airport ride' : step === 'drivers' ? 'Choose your driver' : 'Review and send'}</h1>
+        <h1 className="flex-1 text-xl font-extrabold">{step === 'plan' ? 'Airport ride' : step === 'drivers' ? 'Choose your driver' : 'Review and send'}</h1>
+        {step === 'plan' && <Link href="/airport/mine" className="text-xs font-extrabold text-[#00A082]">My rides</Link>}
       </div>
       {err && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{err}</p>}
 

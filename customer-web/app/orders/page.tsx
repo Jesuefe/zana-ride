@@ -11,6 +11,7 @@ import { fetchMyDeliveries, cancelDelivery, Delivery } from '../../lib/api/deliv
 import { fetchMyOrders } from '../../lib/api/trips';
 import { cancelOrder } from '../../lib/api/orders';
 import ZanaLoading from '../../components/ZanaLoading';
+import ActiveBookings from '../../components/ActiveBookings';
 
 type OrderCategory = 'DELIVERY' | 'FOOD' | 'SHOP' | 'GIFTS';
 type View = 'ACTIVE' | 'HISTORY';
@@ -199,6 +200,8 @@ function OrdersContent() {
       <button onClick={()=>load(true)} disabled={refreshing} className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-gray-600" aria-label={t('Refresh orders')}><RefreshCw size={17} className={refreshing?'animate-spin':''}/></button>
     </header>
     {offline && <div className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{t('You are offline. Showing the last available orders.')}{lastUpdated&&<span className="mt-1 block">{t('Last updated')}: {lastUpdated.toLocaleTimeString()}</span>}</div>}
+
+    <ActiveBookings airport rentals />
 
     <div className="mb-4 grid grid-cols-2 rounded-2xl bg-[var(--zana-primary-light)] p-1" role="tablist">
       {(['ACTIVE','HISTORY'] as View[]).map(value=><button key={value} role="tab" aria-selected={view===value} onClick={()=>setView(value)} className={`rounded-xl py-2.5 text-sm font-bold ${view===value?'bg-white text-[#007D68] shadow-sm':'text-gray-500'}`}>{t(value==='ACTIVE'?'Active':'History')}<span className="ml-1 text-[10px]">{entries.filter(e=>value==='ACTIVE'?isActive(e):!isActive(e)).length}</span></button>)}
