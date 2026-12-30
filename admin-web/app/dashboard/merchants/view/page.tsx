@@ -72,7 +72,7 @@ function Content() {
               <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold">
                 <span className="rounded-full bg-slate-100 px-2 py-0.5">{m.status}</span>
                 <span className={`rounded-full px-2 py-0.5 ${m.isOpenNow ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{m.isOpenNow ? 'Open now' : 'Closed now'}</span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5">{m.merchantType === 'RETAIL_STORE' ? 'Retail store' : 'Restaurant'}</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5">{m.merchantType === 'RETAIL_STORE' ? 'Retail store' : m.merchantType === 'CAR_RENTAL' ? 'Car rental shop' : 'Restaurant'}</span>
                 {m.featured && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">Featured (by rating)</span>}
               </div>
               <p className="mt-1.5 text-sm text-slate-600">{m.owner?.name} · {m.owner?.phone}</p>
