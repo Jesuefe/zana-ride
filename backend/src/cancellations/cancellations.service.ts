@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { RIDER_LIMIT } from '../trips/cancellation.service';
 
 type Staff = { userId: string; admin: boolean; accessRole: string };
 const DAY = 24 * 60 * 60 * 1000;
@@ -99,12 +100,20 @@ export class CancellationsService {
     const dMap = new Map(drivers.map(d => [d.id, d]));
     const cT = new Map(custTrips.map(t => [t.customerId, t._count._all]));
     const dT = new Map(drvTrips.map(t => [t.driverId as string, t._count._all]));
+    const live = await this.prisma.tripCancellation.findMany({
+      where: { customerId: { in: topCustomers.map(c => c.id) }, cancelledBy: 'CUSTOMER', stage: { not: 'BEFORE_ASSIGN' }, forgivenAt: null, createdAt: { gte: new Date(Date.now() - DAY) } },
+      orderBy: { createdAt: 'asc' }, select: { customerId: true, createdAt: true },
+    });
+    const lockOf = (id: string) => {
+      const mine = live.filter(r => r.customerId === id);
+      return mine.length >= RIDER_LIMIT ? new Date(mine[mine.length - RIDER_LIMIT].createdAt.getTime() + DAY) : null;
+    };
     const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
 
     return {
       days,
       totals,
-      customers: topCustomers.map(c => ({ ...c, name: name(cMap.get(c.id)) ?? cMap.get(c.id)?.phone ?? null, phone: cMap.get(c.id)?.phone ?? null, rides: cT.get(c.id) ?? 0, cancelRate: pct(c.total, cT.get(c.id) ?? 0) })),
+      customers: topCustomers.map(c => ({ ...c, name: name(cMap.get(c.id)) ?? cMap.get(c.id)?.phone ?? null, phone: cMap.get(c.id)?.phone ?? null, rides: cT.get(c.id) ?? 0, lockedUntil: lockOf(c.id), cancelRate: pct(c.total, cT.get(c.id) ?? 0) })),
       drivers: topDrivers.map(d => ({
         ...d,
         name: name(dMap.get(d.id)?.user),
@@ -115,6 +124,32 @@ export class CancellationsService {
         approvalStatus: dMap.get(d.id)?.approvalStatus ?? null,
       })),
     };
+  }
+
+  /**
+   * Support lifts a rider's cancellation lock so they can book now. It frees exactly one ride:
+   * the oldest late cancellations stop counting, but the rider stays one cancellation away from
+   * being locked again. Nothing is deleted; the records stay for reporting and the action is audited.
+   */
+  async liftRiderLock(s: Staff, customerId: string, body: { reason?: string }) {
+    if (!canAct(s)) throw new ForbiddenException('Only operations or admins can lift a rider lock');
+    const reason = clean(body?.reason, 300);
+    if (reason.length < 5) throw new BadRequestException('Write the reason (at least 5 characters)');
+    const rows = await this.prisma.tripCancellation.findMany({
+      where: { customerId, cancelledBy: 'CUSTOMER', stage: { not: 'BEFORE_ASSIGN' }, forgivenAt: null, createdAt: { gte: new Date(Date.now() - DAY) } },
+      orderBy: { createdAt: 'asc' }, select: { id: true },
+    });
+    if (rows.length < RIDER_LIMIT) throw new BadRequestException('This rider is not locked right now');
+    const ids = rows.slice(0, rows.length - (RIDER_LIMIT - 1)).map(r => r.id);
+    await this.prisma.$transaction([
+      this.prisma.tripCancellation.updateMany({ where: { id: { in: ids } }, data: { forgivenAt: new Date(), forgivenBy: s.userId } }),
+      this.prisma.auditLog.create({ data: {
+        actorId: s.userId, action: 'RIDER_CANCEL_LOCK_LIFTED', entityType: 'User', entityId: customerId,
+        beforeJson: JSON.stringify({ counted: rows.length }), afterJson: JSON.stringify({ counted: RIDER_LIMIT - 1 }),
+        metadataJson: JSON.stringify({ reason, forgiven: ids }),
+      } }),
+    ]);
+    return { ok: true, canBookNow: true, note: 'One more late cancellation locks this rider again.' };
   }
 
   /** Emergency control: take a driver offline now and keep them from going online for a set time. */
