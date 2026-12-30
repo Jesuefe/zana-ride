@@ -11,8 +11,10 @@ import StorefrontPanel from '../components/StorefrontPanel';
 import { fetchMyMerchant, fetchDeliveries, fetchWallet, fetchMyOrders, updateMerchantTimings, ApiMerchant, ApiDelivery } from '../lib/api/merchant';
 import { ApiError, api } from '../lib/api/client';
 import { useRouter } from 'next/navigation';
+import RentalHome from '../components/RentalHome';
+import { fetchMerchantType } from '../lib/api/rentals';
 
-export default function OverviewPage() {
+function FoodOverview() {
   const { t } = useLang();
   const router = useRouter();
   const [brandingBusy, setBrandingBusy] = useState<'logo' | 'cover' | null>(null);
@@ -282,4 +284,14 @@ export default function OverviewPage() {
       )}
     </div>
   );
+}
+
+// Car rental shops see their own dashboard; everyone else sees the usual one.
+export default function OverviewPage() {
+  const [kind, setKind] = useState<'loading' | 'rental' | 'other'>('loading');
+  useEffect(() => {
+    fetchMerchantType().then(m => setKind(m.merchantType === 'CAR_RENTAL' ? 'rental' : 'other')).catch(() => setKind('other'));
+  }, []);
+  if (kind === 'loading') return <div className="min-h-screen flex items-center justify-center text-sm text-zana-muted">Loading…</div>;
+  return kind === 'rental' ? <RentalHome /> : <FoodOverview />;
 }
