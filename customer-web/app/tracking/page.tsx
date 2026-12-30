@@ -75,7 +75,7 @@ function DriverCard({ trip, seatLabel, onChat, onCall, onOpen, hasUnreadMessage 
             {(driver as any).totalTrips && <span>· {(driver as any).totalTrips} {t('rides')}</span>}
           </div>
         </div>
-        <CarArt serviceType={trip.serviceType} width={64} className="shrink-0" />
+        <CarArt serviceType={trip.serviceType} driver={driver as any} width={64} className="shrink-0" />
         </div>
         <div className="flex items-center gap-2">
           {onChat && (
