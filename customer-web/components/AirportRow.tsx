@@ -8,7 +8,7 @@ import ActiveBookings from './ActiveBookings';
 export default function AirportRow() {
   return (
     <>
-    <div style={{ marginTop: 10 }}><ActiveBookings /></div>
+    <div className="zana-home-active"><ActiveBookings /></div>
     <Link href="/airport" className="zana-airport-row" aria-label="Book an airport ride">
       <span className="zana-airport-icon"><span className="zana-airport-ring" aria-hidden /><Plane size={20} /></span>
       <span className="zana-airport-text">

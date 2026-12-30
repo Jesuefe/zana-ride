@@ -71,7 +71,7 @@ export default function HomePage() {
   const nearbyRiders = useNearbyRiders(pickup);
   const [loadError, setLoadError] = useState(false);
   const [recoveringRide, setRecoveringRide] = useState(false);
-  const [sheetState, setSheetState] = useState<SheetState>('half');
+  const [sheetState, setSheetState] = useState<SheetState>('full');
   const [placeHint, setPlaceHint] = useState(false);
   const dragStart = useRef<{ y: number; time: number } | null>(null);
 
@@ -204,7 +204,7 @@ export default function HomePage() {
   };
 
   return (
-    <main className="zana-city-home" data-sheet={sheetState}>
+    <main className="zana-city-home zana-home-c" data-sheet={sheetState}>
       <div className="zana-city-map" aria-label={t('Map of Kigali')}>
         <BrandedMap origin={pickup ?? undefined} nearbyDrivers={nearbyRiders} height="100%" focusY={mapFocusY} />
         <div className="zana-city-contours" aria-hidden="true" />
@@ -306,7 +306,7 @@ export default function HomePage() {
           </div>
 
           <div className="zana-city-sheet-secondary">
-            <StorefrontSlider lat={pickup?.lat} lng={pickup?.lng} />
+            <StorefrontSlider lat={pickup?.lat} lng={pickup?.lng} compact />
             <div className="zana-city-shortcuts">
               <button onClick={() => router.push('/schedule')}><CalendarClock size={17} /><span>{t('Schedule a ride')}</span><ArrowRight size={14} /></button>
               <button onClick={() => router.push('/share-location')}><Share2 size={17} /><span>{t('Share your location')}</span><ArrowRight size={14} /></button>

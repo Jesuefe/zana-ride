@@ -941,3 +941,51 @@ html.zana-lock-home .app-shell {
 @keyframes zana-airport-fly { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: calc(100% - 14px); opacity: 0; } }
 @keyframes zana-airport-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .zana-airport-ring, .zana-airport-fly, .zana-airport-chev { animation: none; } .zana-airport-ring { display: none; } .zana-airport-fly { opacity: 1; left: 40%; } }
+
+/* ───────── Home C: everything on one screen ─────────
+   Compact rhythm so destination, booked ride, airport, services, rentals, restaurants and shortcuts
+   all fit without scrolling on a normal phone. Small screens still scroll as a fallback. */
+.zana-city-home.zana-home-c .zana-city-greeting{display:none}
+.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 92px);max-height:calc(100dvh - 92px)}
+.zana-home-c .zana-city-sheet-scroll{padding:0 14px calc(92px + env(safe-area-inset-bottom))}
+.zana-home-c .zana-city-booking-heading{margin:0 1px 8px}
+.zana-home-c .zana-city-booking-heading h1{font-size:20px}
+.zana-home-c .zana-city-route-row{min-height:40px}
+.zana-home-c .zana-city-services-block{margin:8px -14px 0}
+.zana-home-c .zana-city-service-strip{overflow:visible;padding:0 14px;mask-image:none;-webkit-mask-image:none}
+.zana-home-c .zana-city-service{height:66px;flex:1 1 0;min-width:0;gap:4px;padding:5px 3px}
+.zana-home-c .zana-city-service strong{font-size:10px}
+.zana-home-c .zana-city-service-glyph{height:24px}
+.zana-home-c .zana-city-service-glyph svg{height:24px}
+.zana-home-c .zana-airport-row{min-height:52px;margin:8px 0 0;padding:8px 12px;border-radius:16px}
+.zana-home-c .zana-airport-text small{font-size:11px;line-height:1.25}
+.zana-home-c .zana-airport-track{display:none}
+.zana-home-c .zana-rent-banner{height:80px;margin:8px 0 0;border-radius:18px}
+.zana-home-c .zana-rent-car{width:112px;right:4px;bottom:2px}
+.zana-home-c .zana-rent-road{height:16px;background-position:0 7px}
+.zana-home-c .zana-rent-text{top:10px;left:14px;width:170px}
+.zana-home-c .zana-rent-text strong{font-size:16px;line-height:19px;margin-top:1px}
+.zana-home-c .zana-rent-text em{display:none}
+.zana-home-c .zana-rent-text b{margin-top:6px;padding:5px 12px}
+.zana-home-c .zana-city-sheet-secondary{margin-top:0}
+.zana-home-c .zana-city-shortcuts{margin-top:8px}
+.zana-home-c .zana-city-shortcuts button{min-height:44px}
+
+.zana-front-compact{margin-top:8px}
+.zana-front-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.zana-front-head h2{margin:0;font-size:13px;font-weight:800;color:#17342b}
+.zana-front-head button{border:0;background:none;padding:6px 0 6px 8px;font-size:12px;font-weight:800;color:#1e7a5c}
+.zana-front-strip{display:flex;gap:8px;margin:2px -14px 0;padding:0 14px 2px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+.zana-front-strip::-webkit-scrollbar{display:none}
+.zana-front-card{position:relative;flex:none;width:150px;height:92px;scroll-snap-align:start;border:0;border-radius:16px;overflow:hidden;text-align:left;color:#fff;padding:0;background:#7a3a1f center/cover no-repeat}
+.zana-front-card::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 30%,rgba(0,0,0,.72))}
+.zana-front-card strong{position:absolute;left:10px;right:10px;bottom:8px;font-size:13px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zana-front-eta{position:absolute;right:8px;top:8px;z-index:1;background:#fff;color:#17342b;font-size:10px;font-weight:800;padding:3px 7px;border-radius:10px}
+.zana-front-card.is-closed{filter:grayscale(.8)}
+.zana-front-card.is-loading{background:#eceee8;animation:zana-front-pulse 1.2s ease-in-out infinite}
+@keyframes zana-front-pulse{50%{opacity:.55}}
+@media (prefers-reduced-motion: reduce){.zana-front-card.is-loading{animation:none}}
+.zana-home-active{margin-top:8px}
+.zana-home-active>div{margin-bottom:0}
+.zana-home-c .zana-home-active a{padding:7px 12px;min-height:48px}
+.zana-home-c .zana-home-active a>span:first-child{width:30px;height:30px}

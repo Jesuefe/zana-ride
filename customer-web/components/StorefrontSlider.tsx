@@ -9,7 +9,7 @@ import { useLang } from '../lib/LangContext';
 // Restaurants on the home screen. The strip is sorted nearest first, so a customer can glide
 // through from the closest to the farthest. Until they touch it, it jumps to a random restaurant
 // every 2 seconds to catch the eye.
-export default function StorefrontSlider({ lat, lng }: { lat?: number; lng?: number }) {
+export default function StorefrontSlider({ lat, lng, compact = false }: { lat?: number; lng?: number; compact?: boolean }) {
   const { t } = useLang();
   const router = useRouter();
   const [shops, setShops] = useState<MarketplaceMerchant[]>([]);
@@ -54,6 +54,31 @@ export default function StorefrontSlider({ lat, lng }: { lat?: number; lng?: num
   const hold = () => { pausedUntil.current = Date.now() + 10000; setActive(null); };
 
   if (!loading && sorted.length === 0) return null;
+
+  // Compact: a short row of small cards, so the whole home screen fits without scrolling.
+  if (compact) {
+    return (
+      <section aria-label={t('Restaurants near you')} className="zana-front-compact">
+        <div className="zana-front-head">
+          <h2>{t('Hungry? Pick a storefront')}</h2>
+          <button onClick={() => router.push('/food')}>{t('See all')}</button>
+        </div>
+        <div className="zana-front-strip">
+          {loading && [0, 1].map(i => <div key={i} className="zana-front-card is-loading" />)}
+          {sorted.map(m => {
+            const closed = m.isOpenNow === false;
+            return (
+              <button key={m.id} onClick={() => router.push(`/shop/store?id=${m.id}&category=FOOD`)} className={'zana-front-card' + (closed ? ' is-closed' : '')}
+                style={m.coverUrl ? { backgroundImage: `url(${m.coverUrl})` } : undefined}>
+                <span className="zana-front-eta">{closed ? t('Closed') : `${m.etaMinutes ?? m.prepMinutes + m.deliveryMinutes} ${t('min')}`}</span>
+                <strong>{m.businessName}</strong>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-label={t('Restaurants near you')} className="mb-3">
