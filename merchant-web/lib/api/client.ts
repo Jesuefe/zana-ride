@@ -8,10 +8,12 @@ export function getToken(): string | null {
 
 export function setToken(token: string) {
   window.localStorage.setItem(TOKEN_KEY, token);
+  try { window.localStorage.removeItem('zana-merchant-kind'); } catch {}
 }
 
 export function clearToken() {
   window.localStorage.removeItem(TOKEN_KEY);
+  try { window.localStorage.removeItem('zana-merchant-kind'); } catch {}
 }
 
 export class ApiError extends Error {

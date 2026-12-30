@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { rememberedKind, rememberKind } from '../lib/useRentalShop';
 import { useLang } from '../lib/LangContext';
 import { ZanaMark } from '../components/ZanaLogo';
 import Link from 'next/link';
@@ -289,8 +290,11 @@ function FoodOverview() {
 // Car rental shops see their own dashboard; everyone else sees the usual one.
 export default function OverviewPage() {
   const [kind, setKind] = useState<'loading' | 'rental' | 'other'>('loading');
+  useLayoutEffect(() => { const k = rememberedKind(); if (k) setKind(k); }, []);
   useEffect(() => {
-    fetchMerchantType().then(m => setKind(m.merchantType === 'CAR_RENTAL' ? 'rental' : 'other')).catch(() => setKind('other'));
+    fetchMerchantType()
+      .then(m => { const k = m.merchantType === 'CAR_RENTAL' ? 'rental' : 'other'; rememberKind(k); setKind(k); })
+      .catch(() => setKind(k => (k === 'loading' ? 'other' : k)));
   }, []);
   if (kind === 'loading') return <div className="min-h-screen flex items-center justify-center text-sm text-zana-muted">Loading…</div>;
   return kind === 'rental' ? <RentalHome /> : <FoodOverview />;

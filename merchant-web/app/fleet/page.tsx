@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import RentalBrand from '../../components/RentalBrand';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { RentalCar, carName, errText, rentalCars, rwf, updateRentalCar } from '../../lib/api/rentals';
@@ -23,7 +24,8 @@ export default function FleetPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fbf9f3] px-4 pt-12 pb-28">
+    <div className="min-h-screen bg-[#fbf9f3] px-4 pt-6 pb-28">
+      <div className="mb-4"><RentalBrand /></div>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-[#17342b]">Your fleet</h1>

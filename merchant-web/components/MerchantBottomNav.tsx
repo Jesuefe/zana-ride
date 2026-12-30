@@ -39,7 +39,7 @@ export default function MerchantBottomNav() {
   if (['/login', '/register', '/forgot-password', '/support'].includes(pathname)) return null;
 
   const isAgent = pathname === '/agent' || pathname.startsWith('/agent/');
-  const items = isAgent ? agentItems : rentalShop ? rentalItems : merchantItems;
+  const items = isAgent ? agentItems : rentalShop === null ? [] : rentalShop ? rentalItems : merchantItems;
   const currentView = searchParams.get('view') || 'overview';
 
 

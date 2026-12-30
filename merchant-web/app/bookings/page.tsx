@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import RentalBrand from '../../components/RentalBrand';
 import Link from 'next/link';
 import { RentalBooking, STATUS_LABEL, STATUS_STYLE, carName, errText, fmtShortRange, rentalBookings, rwf, timeLeft } from '../../lib/api/rentals';
 
@@ -19,7 +20,8 @@ export default function BookingsPage() {
   const list = (rows ?? []).filter(b => (t.match as readonly string[]).includes(b.status));
 
   return (
-    <div className="min-h-screen bg-[#fbf9f3] px-4 pt-12 pb-28">
+    <div className="min-h-screen bg-[#fbf9f3] px-4 pt-6 pb-28">
+      <div className="mb-4"><RentalBrand /></div>
       <h1 className="text-2xl font-extrabold text-[#17342b]">Bookings</h1>
       <div className="mt-3 grid grid-cols-3 gap-1.5">
         {TABS.map(x => <button key={x.id} onClick={() => setTab(x.id)} className={`rounded-full py-2 text-xs font-extrabold ${tab === x.id ? 'bg-zana-primary text-white' : 'border border-[#e3e8e2] bg-white text-[#17342b]'}`}>{x.label}</button>)}
