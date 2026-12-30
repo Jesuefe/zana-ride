@@ -60,7 +60,7 @@ export default function DriverSheet({ driver, serviceType, onClose, onChat, onCa
             <div className="flex flex-col items-center">
               <div className="relative flex items-end">
                 <div className="relative z-10 -mr-9 shrink-0"><Avatar url={driver.photoUrl} size={88} /></div>
-                <CarArt serviceType={serviceType} width={190} className="mb-1" />
+                <CarArt serviceType={serviceType} driver={driver as any} width={190} className="mb-1" />
               </div>
               <span className="relative z-20 -mt-4 -ml-[154px] flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-sm font-bold shadow"><Star size={13} className="fill-zana-secondary text-zana-secondary" /> {driver.rating.toFixed(2)}</span>
               <p className="mt-3 text-3xl font-black tracking-widest text-gray-900">{driver.plate}</p>
