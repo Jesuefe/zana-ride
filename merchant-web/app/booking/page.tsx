@@ -55,8 +55,8 @@ function Inner() {
             {b.customer?.phone && b.status !== 'REQUESTED' && b.status !== 'DECLINED' && b.status !== 'EXPIRED' && <Row k="Phone" v={b.customer.phone} />}
             <Row k="Drive" v={b.withDriver ? 'With a driver (you provide the driver)' : 'Self-drive'} />
             <Row k={`${b.days} day${b.days === 1 ? '' : 's'}`} v={rwf(b.rentalPrice)} bold />
-            <Row k="Paid to you by the customer at pick-up" v={rwf(b.rentalPrice)} />
-            <Row k={`Security deposit (${b.depositPct}%, Zana holds)`} v={rwf(b.depositAmount)} />
+            <Row k="Paid by the customer to Zana, in the app" v={rwf(b.rentalPrice)} />
+            <Row k={`Security deposit (${b.depositPct}%, Zana holds and refunds)`} v={rwf(b.depositAmount)} />
             <Row k="Zana commission" v={rwf(b.commissionAmount)} />
             {b.customerNote && <Row k="Customer note" v={b.customerNote} />}
           </div>
@@ -70,7 +70,7 @@ function Inner() {
 
           {b.status === 'REQUESTED' && (
             <div className="mt-5 space-y-2">
-              <p className="text-[11px] leading-4 text-zana-muted">Accepting blocks these dates for this car. The customer then pays the security deposit. You are paid the rental price by the customer at pick-up.</p>
+              <p className="text-[11px] leading-4 text-zana-muted">Accepting blocks these dates for this car. The customer then pays the full amount to Zana in the app. Your rental income is added to your Zana wallet when you confirm the car was handed over.</p>
               <SlideToConfirm label="Slide to accept" successLabel="Accepted" onComplete={() => run(() => acceptRental(b.id))} />
               <button onClick={() => run(() => declineRental(b.id))} className="w-full py-3 text-sm font-extrabold text-red-600">Decline request</button>
             </div>
@@ -78,16 +78,16 @@ function Inner() {
 
           {b.status === 'ACCEPTED' && (
             <div className="mt-5">
-              <p className="text-sm text-zana-muted">Waiting for the customer to pay the deposit{b.payBy ? ` (${timeLeft(b.payBy)} left)` : ''}. The dates are held for them.</p>
+              <p className="text-sm text-zana-muted">Waiting for the customer to pay in the app{b.payBy ? ` (${timeLeft(b.payBy)} left)` : ''}. The dates are held for them.</p>
               <button onClick={() => run(() => cancelRental(b.id))} className="mt-3 w-full py-3 text-sm font-extrabold text-red-600">Cancel this booking</button>
             </div>
           )}
 
           {b.status === 'DEPOSIT_PAID' && (
             <div className="mt-5 space-y-2">
-              <p className="text-sm text-[#145c44] font-bold">Deposit paid. Hand over the car at pick-up time.</p>
+              <p className="text-sm text-[#145c44] font-bold">Paid in full. Hand over the car at pick-up time.</p>
               <SlideToConfirm label="Slide: car handed over" successLabel="Car handed over" onComplete={() => run(() => handoverRental(b.id))} />
-              <button onClick={() => run(() => cancelRental(b.id))} className="w-full py-3 text-sm font-extrabold text-red-600">Cancel (customer gets the whole deposit back)</button>
+              <button onClick={() => run(() => cancelRental(b.id))} className="w-full py-3 text-sm font-extrabold text-red-600">Cancel (customer gets everything back)</button>
             </div>
           )}
 
@@ -122,7 +122,7 @@ function Inner() {
           {b.status === 'COMPLETED' && (
             <div className="mt-5 rounded-2xl border border-[#c7e3d6] bg-[#e4f2ec] p-3.5 text-sm text-[#145c44]">
               <div className="font-extrabold">Rental finished.</div>
-              <p className="mt-1 text-xs">Deposit back to the customer: {rwf(b.depositRefunded)}{b.depositToShop ? ` · paid to you: ${rwf(b.depositToShop)}` : ''}. Zana commission taken from your wallet: {rwf(b.commissionCollected)}{b.commissionCollected < b.commissionAmount ? ` (of ${rwf(b.commissionAmount)}; the rest is still due)` : ''}.</p>
+              <p className="mt-1 text-xs">Deposit back to the customer: {rwf(b.depositRefunded)}{b.depositToShop ? ` · paid to you: ${rwf(b.depositToShop)}` : ''}.</p>
               {b.resolutionNote && <p className="mt-1 text-xs">Zana’s note: {b.resolutionNote}</p>}
             </div>
           )}

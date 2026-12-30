@@ -1,7 +1,7 @@
 jest.mock('@nestjs/schedule', () => ({ Cron: () => () => undefined, CronExpression: { EVERY_MINUTE: '* * * * *' } }));
 import { BadRequestException } from '@nestjs/common';
 import { RentalsService } from './rentals.service';
-import { RENTAL, cancelSettlement, overlaps, parseRange, quote, rentalDays, resolveSplit } from './rentals.util';
+import { RENTAL, cancelSettlement, overlaps, parseRange, quote, rentalDays, resolveSplit, totalDue } from './rentals.util';
 
 const D = (s: string) => new Date(s);
 
@@ -33,11 +33,16 @@ describe('rental rules', () => {
     expect(overlaps(D('2027-01-02T00:00:00Z'), D('2027-01-05T00:00:01Z'), D('2027-01-05T00:00:00Z'), D('2027-01-07T00:00:00Z'))).toBe(true);
   });
 
-  it('refunds everything when cancelling a day or more ahead, else the shop keeps one day of rent', () => {
-    const base = { depositAmount: 63_000, pricePerDay: 70_000, startAt: D('2027-01-02T09:00:00Z') };
-    expect(cancelSettlement({ ...base, now: D('2026-12-31T09:00:00Z') })).toEqual({ refund: 63_000, toShop: 0 });
-    expect(cancelSettlement({ ...base, now: D('2027-01-02T00:00:00Z') })).toEqual({ refund: 0, toShop: 63_000 });
-    expect(cancelSettlement({ depositAmount: 63_000, pricePerDay: 40_000, startAt: D('2027-01-02T09:00:00Z'), now: D('2027-01-02T00:00:00Z') })).toEqual({ refund: 23_000, toShop: 40_000 });
+  it('refunds everything when cancelling a day or more ahead, else the shop keeps one day of rent minus Zana\'s share', () => {
+    const base = { rentalPrice: 210_000, depositAmount: 63_000, pricePerDay: 70_000, startAt: D('2027-01-02T09:00:00Z') };
+    expect(cancelSettlement({ ...base, now: D('2026-12-31T09:00:00Z') })).toEqual({ refund: 273_000, toShop: 0, shopNet: 0, commission: 0 });
+    expect(cancelSettlement({ ...base, now: D('2027-01-02T00:00:00Z') })).toEqual({ refund: 203_000, toShop: 70_000, shopNet: 59_500, commission: 10_500 });
+    // a one-day rental never costs more than the rental price
+    expect(cancelSettlement({ rentalPrice: 50_000, depositAmount: 15_000, pricePerDay: 70_000, startAt: D('2027-01-02T09:00:00Z'), now: D('2027-01-02T00:00:00Z') }).toShop).toBe(50_000);
+  });
+
+  it('adds the deposit to the rental price for the total the rider pays', () => {
+    expect(totalDue({ rentalPrice: 560_000, depositAmount: 168_000 })).toBe(728_000);
   });
 
   it('splits a disputed deposit and refuses impossible amounts', () => {
@@ -59,54 +64,105 @@ describe('rental rules', () => {
 });
 
 describe('RentalsService money moves', () => {
-  const booking = { id: 'b1', customerId: 'c1', status: 'ACCEPTED', depositAmount: 63_000, payBy: new Date(Date.now() + 600_000), merchant: { userId: 'm1' }, car: { make: 'Toyota', model: 'RAV4' } };
-  function make(tx: any) {
-    const prisma: any = { $transaction: (fn: any) => fn(tx), rentalBooking: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) } };
-    return new RentalsService(prisma, { sendToUser: jest.fn() } as any, {} as any, undefined);
+  const booking: any = { id: 'b1', customerId: 'c1', merchantId: 'm9', status: 'ACCEPTED', rentalPrice: 210_000, depositAmount: 63_000, commissionAmount: 31_500, payBy: new Date(Date.now() + 600_000), updatedAt: new Date(), payState: null, payRef: null, payPhone: null, merchant: { userId: 'm1' }, car: { make: 'Toyota', model: 'RAV4' } };
+  function make(prisma: any, eversend: any = {}) {
+    const p: any = { $transaction: (fn: any) => fn(prisma), rentalBooking: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) }, ...prisma };
+    return new RentalsService(p, { sendToUser: jest.fn() } as any, {} as any, eversend, undefined);
   }
 
-  it('refuses the deposit when the wallet is short and says how much is missing', async () => {
-    const tx: any = {
-      rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      wallet: {
-        upsert: jest.fn().mockResolvedValue({ id: 'w1', balance: 20_000 }),
-        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-        findUnique: jest.fn().mockResolvedValue({ id: 'w1', balance: 20_000 }),
-      },
-      walletTransaction: { create: jest.fn() },
-    };
-    const svc = make(tx);
-    await expect(svc.payDeposit('c1', 'b1')).rejects.toMatchObject({ response: { message: 'INSUFFICIENT_BALANCE', needed: 43_000 } });
-    expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+  it('collects the whole total (rental plus deposit) from the mobile money number', async () => {
+    const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking), update: jest.fn() } };
+    const eversend: any = { collectAmountForExactDebit: jest.fn().mockResolvedValue(264_000), cashin: jest.fn().mockResolvedValue({ ref: 'E1' }) };
+    const svc = make(prisma, eversend);
+    const out = await svc.startPayment('c1', 'b1', { phone: '0788123456' });
+    expect(eversend.collectAmountForExactDebit).toHaveBeenCalledWith(273_000);
+    expect(prisma.rentalBooking.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { payPhone: '0788123456', payRef: 'E1', payState: 'PENDING' } });
+    expect(out).toEqual({ status: 'pending', ref: 'E1' });
   });
 
-  it('does not charge twice when the deposit is already paid', async () => {
-    const tx: any = {
-      rentalBooking: { findFirst: jest.fn().mockResolvedValue({ ...booking, status: 'DEPOSIT_PAID' }), updateMany: jest.fn() },
-      wallet: { upsert: jest.fn(), updateMany: jest.fn() },
-      walletTransaction: { create: jest.fn() },
-    };
-    const svc = make(tx);
-    jest.spyOn(svc, 'myBooking').mockResolvedValue({} as any);
-    await svc.payDeposit('c1', 'b1');
-    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
-    expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+  it('asks for the confirmation code when the provider wants one', async () => {
+    const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking), update: jest.fn() } };
+    const err = new Error('otp');
+    const eversend: any = { collectAmountForExactDebit: jest.fn().mockResolvedValue(1), cashin: jest.fn().mockRejectedValue(err), isOtpRequired: () => true, requestCollectionOtp: jest.fn().mockResolvedValue({ pinId: 'P1' }) };
+    const out = await make(prisma, eversend).startPayment('c1', 'b1', { phone: '0788123456' });
+    expect(out).toEqual({ otpRequired: true, pinId: 'P1', status: 'otp_required' });
+    expect(prisma.rentalBooking.update).not.toHaveBeenCalled();
   });
 
-  it('charges the deposit once and records it against the booking', async () => {
+  it('does not start a second prompt while the first one is still waiting', async () => {
+    const waiting = { ...booking, payState: 'PENDING', payRef: 'E1', updatedAt: new Date() };
+    const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue(waiting), update: jest.fn() } };
+    const eversend: any = { getTransaction: jest.fn().mockResolvedValue({ status: 'pending' }), cashin: jest.fn() };
+    const out = await make(prisma, eversend).startPayment('c1', 'b1', { phone: '0788123456' });
+    expect(out).toEqual({ status: 'pending', ref: 'E1' });
+    expect(eversend.cashin).not.toHaveBeenCalled();
+  });
+
+  it('refuses to start a payment when the booking is not waiting for one', async () => {
+    const prisma: any = { rentalBooking: { findFirst: jest.fn().mockResolvedValue({ ...booking, status: 'REQUESTED' }) } };
+    await expect(make(prisma, {}).startPayment('c1', 'b1', { phone: '0788123456' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('marks the booking paid once the provider confirms, and tells the shop', async () => {
+    const pending = { ...booking, payState: 'PENDING', payRef: 'E1', payPhone: '0788123456' };
+    const prisma: any = {
+      rentalBooking: { findFirst: jest.fn().mockResolvedValue(pending), updateMany: jest.fn().mockResolvedValue({ count: 1 }), findUnique: jest.fn().mockResolvedValue(pending) },
+    };
+    const svc = make(prisma, { getTransaction: jest.fn().mockResolvedValue({ status: '' }) });
+    expect(await svc.paymentStatus('c1', 'b1')).toEqual({ status: 'paid' });
+    expect(prisma.rentalBooking.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ payState: 'PAID', paidAmount: 273_000 }) }));
+    expect(prisma.rentalBooking.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'DEPOSIT_PAID' }) }));
+  });
+
+  it('sends everything back when the payment lands after the request already expired', async () => {
+    const pending = { ...booking, status: 'EXPIRED', payState: 'PENDING', payRef: 'E1', payPhone: '0788123456' };
+    const upsert = jest.fn().mockResolvedValue({ id: 'r1', status: 'PENDING' });
+    const prisma: any = {
+      rentalBooking: { findFirst: jest.fn().mockResolvedValue(pending), updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }) },
+      rentalRefund: { upsert, updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const svc = make(prisma, { getTransaction: jest.fn().mockResolvedValue({ status: '' }) });
+    await svc.paymentStatus('c1', 'b1');
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ kind: 'LATE_PAYMENT', amount: 273_000, phone: '0788123456' }) }));
+  });
+
+  it('on hand-over pays the shop its share once and keeps Zana\'s share', async () => {
     const tx: any = {
-      rentalBooking: { findFirst: jest.fn().mockResolvedValue(booking), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      wallet: {
-        upsert: jest.fn().mockResolvedValue({ id: 'w1', balance: 100_000 }),
-        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findUnique: jest.fn().mockResolvedValue({ id: 'w1', balance: 37_000 }),
-      },
-      walletTransaction: { create: jest.fn() },
+      rentalBooking: { findFirst: jest.fn().mockResolvedValue({ ...booking, status: 'DEPOSIT_PAID' }), updateMany: jest.fn().mockResolvedValue({ count: 1 }), update: jest.fn() },
+      wallet: { upsert: jest.fn().mockResolvedValue({ id: 'w1', balance: 0 }), update: jest.fn().mockResolvedValue({ balance: 178_500 }) },
+      walletTransaction: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
     };
     const svc = make(tx);
-    jest.spyOn(svc, 'myBooking').mockResolvedValue({} as any);
-    await svc.payDeposit('c1', 'b1');
-    expect(tx.walletTransaction.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ amount: -63_000, reference: 'RENTAL_DEPOSIT:b1' }) }));
+    (svc as any).myRentalMerchant = jest.fn().mockResolvedValue({ id: 'm9', userId: 'm1' });
+    jest.spyOn(svc, 'shopBooking').mockResolvedValue({} as any);
+    await svc.handover('m1', 'b1');
+    expect(tx.walletTransaction.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ amount: 178_500, reference: 'RENTAL_PAYOUT:b1' }) }));
+    expect(tx.rentalBooking.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { commissionCollected: 31_500 } });
+  });
+
+  it('pays a refund out to the number that paid, and never twice', async () => {
+    const row = { id: 'abc-123', bookingId: 'b1', kind: 'DEPOSIT', amount: 63_000, phone: '0788123456', attempts: 1 };
+    const prisma: any = {
+      rentalRefund: { updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }), findUnique: jest.fn().mockResolvedValue(row), update: jest.fn() },
+      rentalBooking: { findUnique: jest.fn().mockResolvedValue({ customerId: 'c1' }) },
+    };
+    const eversend: any = { cashout: jest.fn().mockResolvedValue({ ref: 'P1', status: 'pending' }) };
+    const svc = make(prisma, eversend);
+    await svc.sendRefund('abc-123');
+    await svc.sendRefund('abc-123'); // second call loses the claim
+    expect(eversend.cashout).toHaveBeenCalledTimes(1);
+    expect(eversend.cashout).toHaveBeenCalledWith('0788123456', 63_000, 'RENTREFUNDabc123');
+    expect(prisma.rentalRefund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SENT', providerRef: 'P1' }) }));
+  });
+
+  it('keeps a refund for another try when the payout fails', async () => {
+    const row = { id: 'r2', bookingId: 'b1', kind: 'DEPOSIT', amount: 5_000, phone: '0788123456', attempts: 1 };
+    const prisma: any = {
+      rentalRefund: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findUnique: jest.fn().mockResolvedValue(row), update: jest.fn() },
+      rentalBooking: { findUnique: jest.fn() },
+    };
+    await make(prisma, { cashout: jest.fn().mockRejectedValue(new Error('provider down')) }).sendRefund('r2');
+    expect(prisma.rentalRefund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PENDING', lastError: 'provider down' }) }));
   });
 
   it('lets lapsed requests and unpaid acceptances expire', async () => {

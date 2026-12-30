@@ -12,6 +12,7 @@ export class RentalsJobs {
     try {
       const r = await this.rentals.expireStale();
       if (r.requests || r.unpaid) this.log.log(`Expired ${r.requests} unanswered request(s) and ${r.unpaid} unpaid acceptance(s)`);
+      await this.rentals.sweep();
     } catch (e: any) {
       this.log.error(`Expiry sweep failed: ${e?.message}`);
     }

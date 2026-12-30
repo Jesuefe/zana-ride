@@ -4,34 +4,63 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import SlideToConfirm from '../../../components/SlideToConfirm';
-import { RentalBooking, cancelRentalBooking, carName, errText, fmtStamp, myRental, payRentalDeposit, rentalWallet, rwf, timeLeft } from '../../../lib/api/rentals';
+import { RentalBooking, cancelRentalBooking, carName, errText, fmtStamp, myRental, rentalPayStatus, rwf, savedMomoNumbers, startRentalPayment, timeLeft } from '../../../lib/api/rentals';
 
 function Inner() {
   const router = useRouter();
   const id = useSearchParams().get('id') ?? '';
   const [b, setB] = useState<RentalBooking | null>(null);
-  const [balance, setBalance] = useState<number | null>(null);
   const [err, setErr] = useState('');
   const [, tick] = useState(0);
+  const [phone, setPhone] = useState('');
+  const [saved, setSaved] = useState<{ id: string; phone: string }[]>([]);
+  const [stage, setStage] = useState<'form' | 'otp' | 'waiting'>('form');
+  const [pinId, setPinId] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   const load = useCallback(() => myRental(id).then(setB).catch(e => setErr(errText(e, 'Could not load this rental.'))), [id]);
   useEffect(() => { if (!id) return; load(); const p = setInterval(load, 15000); const t = setInterval(() => tick(n => n + 1), 30000); return () => { clearInterval(p); clearInterval(t); }; }, [id, load]);
-  useEffect(() => { if (b?.status === 'ACCEPTED') rentalWallet().then(w => setBalance(w.balance)).catch(() => {}); }, [b?.status]);
+  useEffect(() => {
+    if (b?.status !== 'ACCEPTED') return;
+    try { const last = localStorage.getItem('zana-rent-momo'); if (last) setPhone(p => p || last); } catch { /* optional */ }
+    savedMomoNumbers().then(r => { setSaved(r); setPhone(p => p || r[0]?.phone || ''); }).catch(() => {});
+  }, [b?.status]);
+  // A payment already waiting on the phone (page was reopened): keep watching it.
+  useEffect(() => { if (b?.status === 'ACCEPTED' && b.payState === 'PENDING' && stage === 'form') setStage('waiting'); }, [b?.status, b?.payState, stage]);
+  useEffect(() => {
+    if (stage !== 'waiting' || !id) return;
+    let stopped = false;
+    const started = Date.now();
+    const t = setInterval(async () => {
+      try {
+        const r = await rentalPayStatus(id);
+        if (stopped) return;
+        if (r.status === 'paid') { setStage('form'); await load(); }
+        else if (r.status === 'failed') { setStage('form'); setErr('The payment was not approved on your phone. You can try again.'); await load(); }
+        else if (Date.now() - started > 180000) setSlow(true);
+      } catch { /* try again on the next tick */ }
+    }, 3000);
+    return () => { stopped = true; clearInterval(t); };
+  }, [stage, id, load]);
 
-  const pay = async () => {
-    setErr('');
-    try { await payRentalDeposit(id); await load(); return true; }
-    catch (e) {
-      setErr(errText(e));
-      rentalWallet().then(w => setBalance(w.balance)).catch(() => {});
-      return false;
-    }
+  const pay = async (withCode = false) => {
+    setErr(''); setSlow(false);
+    if (!/^\+?[0-9]{9,15}$/.test(phone.trim())) { setErr('Enter a valid mobile money number.'); return; }
+    setBusy(true);
+    try {
+      const r = await startRentalPayment(id, { phone: phone.trim(), ...(withCode ? { pinId, pin: code.trim() } : {}) });
+      if (r.otpRequired && r.pinId) { setPinId(r.pinId); setCode(''); setStage('otp'); return; }
+      try { localStorage.setItem('zana-rent-momo', phone.trim()); } catch { /* optional */ }
+      if (r.status === 'paid') { setStage('form'); await load(); } else setStage('waiting');
+    } catch (e) { setErr(errText(e, 'Could not reach the payment provider.')); }
+    finally { setBusy(false); }
   };
   const cancel = async () => { setErr(''); try { await cancelRentalBooking(id); await load(); } catch (e) { setErr(errText(e)); } };
 
   if (!id) return <p className="p-6 text-sm">No rental selected.</p>;
-  const short = b && balance !== null && balance < b.depositAmount ? b.depositAmount - balance : 0;
+  const total = b ? (b.totalDue ?? b.rentalPrice + b.depositAmount) : 0;
 
   return (
     <main className="min-h-screen bg-[#fbf9f3] px-4 pb-32 pt-12">
@@ -54,20 +83,20 @@ function Inner() {
             <div className="mt-4 rounded-2xl bg-[#e4f2ec] p-4 text-center">
               <div className="text-4xl">✅</div>
               <div className="mt-1 text-xl font-extrabold text-[#17342b]">{b.shop?.name} said yes</div>
-              <p className="mt-1 text-xs text-[#145c44]">Pay the security deposit within {b.payBy ? timeLeft(b.payBy) : '1 hour'} to lock in the {carName(b.car)}.</p>
+              <p className="mt-1 text-xs text-[#145c44]">Pay within {b.payBy ? timeLeft(b.payBy) : '1 hour'} to lock in the {carName(b.car)}.</p>
             </div>
           )}
           {b.status === 'DEPOSIT_PAID' && (
-            <div className="mt-4 rounded-2xl bg-[#e4f2ec] p-4 text-center"><div className="text-4xl">🔑</div><div className="mt-1 text-xl font-extrabold text-[#17342b]">You are booked</div><p className="mt-1 text-xs text-[#145c44]">Deposit paid. See you at pick-up.</p></div>
+            <div className="mt-4 rounded-2xl bg-[#e4f2ec] p-4 text-center"><div className="text-4xl">🔑</div><div className="mt-1 text-xl font-extrabold text-[#17342b]">You are booked</div><p className="mt-1 text-xs text-[#145c44]">Paid in full. See you at pick-up.</p></div>
           )}
           {b.status === 'ACTIVE' && <div className="mt-4 rounded-2xl bg-[#e4f2ec] p-4 text-center"><div className="text-4xl">🚗</div><div className="mt-1 text-xl font-extrabold text-[#17342b]">Enjoy the road</div><p className="mt-1 text-xs text-[#145c44]">Return the car on time and in the same condition to get your deposit back.</p></div>}
-          {b.status === 'COMPLETED' && <div className="mt-4 rounded-2xl bg-[#e4f2ec] p-4 text-center"><div className="text-4xl">🎉</div><div className="mt-1 text-xl font-extrabold text-[#17342b]">Rental finished</div><p className="mt-1 text-xs text-[#145c44]">{b.depositRefunded > 0 ? `${rwf(b.depositRefunded)} of your deposit went back to your Zana wallet.` : 'Your deposit was used for this rental.'}{b.depositToShop > 0 ? ` ${rwf(b.depositToShop)} went to the shop.` : ''}</p>{b.resolutionNote && <p className="mt-1 text-xs text-[#145c44]">Zana’s note: {b.resolutionNote}</p>}</div>}
+          {b.status === 'COMPLETED' && <div className="mt-4 rounded-2xl bg-[#e4f2ec] p-4 text-center"><div className="text-4xl">🎉</div><div className="mt-1 text-xl font-extrabold text-[#17342b]">Rental finished</div><p className="mt-1 text-xs text-[#145c44]">{b.depositRefunded > 0 ? `${rwf(b.depositRefunded)} of your deposit was sent back to your mobile money number${b.payPhoneHint ? ` ending ${b.payPhoneHint}` : ''}.` : 'Your deposit was used for this rental.'}{b.depositToShop > 0 ? ` ${rwf(b.depositToShop)} went to the shop.` : ''}</p>{b.resolutionNote && <p className="mt-1 text-xs text-[#145c44]">Zana’s note: {b.resolutionNote}</p>}</div>}
           {b.status === 'DISPUTED' && <div className="mt-4 rounded-2xl bg-red-50 p-4 text-center text-red-800"><div className="text-3xl">🔎</div><div className="mt-1 text-lg font-extrabold">The shop reported damage</div><p className="mt-1 text-xs">Zana is reviewing it. Your {rwf(b.depositAmount)} deposit stays on hold until then.</p></div>}
           {['DECLINED', 'EXPIRED', 'CANCELLED'].includes(b.status) && (
             <div className="mt-4 rounded-2xl bg-gray-100 p-4 text-center">
               <div className="text-lg font-extrabold text-[#17342b]">{b.status === 'DECLINED' ? 'The shop could not rent you this car' : b.status === 'EXPIRED' ? 'This request ran out of time' : 'Cancelled'}</div>
               {b.declineReason && <p className="mt-1 text-xs text-gray-600">“{b.declineReason}”</p>}
-              {b.depositRefunded > 0 && <p className="mt-1 text-xs text-gray-600">{rwf(b.depositRefunded)} was returned to your Zana wallet.</p>}
+              {b.depositRefunded > 0 && <p className="mt-1 text-xs text-gray-600">{rwf(b.depositRefunded)} is being sent back to your mobile money number{b.payPhoneHint ? ` ending ${b.payPhoneHint}` : ''}.</p>}
               <Link href="/rentals" className="mt-3 inline-block rounded-full bg-[#00A082] px-5 py-2.5 text-xs font-extrabold text-white">Find another car</Link>
             </div>
           )}
@@ -79,25 +108,44 @@ function Inner() {
           </div>
           <div className="mt-3 divide-y divide-[#eef1ec] rounded-2xl border border-[#e3e8e2] bg-white px-3.5 text-sm">
             <Row k={`${b.days} day${b.days === 1 ? '' : 's'}`} v={rwf(b.rentalPrice)} bold />
-            <Row k="Pay the shop at pick-up" v={rwf(b.rentalPrice)} />
             <Row k={`Security deposit (${b.depositPct}%, refundable)`} v={rwf(b.depositAmount)} />
+            <Row k="Total you pay in the app" v={rwf(total)} bold />
           </div>
 
           {b.status === 'ACCEPTED' && (
             <div className="mt-4 space-y-2">
-              <p className="text-xs text-gray-600">Your Zana wallet: <b className="text-[#17342b]">{balance === null ? '…' : rwf(balance)}</b></p>
-              {short > 0 && (
-                <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">You need {rwf(short)} more in your wallet. <Link href="/wallet" className="font-extrabold underline">Top up</Link>, then come back here.</div>
+              {stage === 'waiting' && (
+                <div className="rounded-2xl bg-[#17342b] p-4 text-center text-white">
+                  <div className="text-sm font-extrabold">Approve the payment on your phone</div>
+                  <p className="mt-1 text-xs text-[#d4eadf]">We sent a request for {rwf(total)} to {phone || 'your mobile money number'}. Enter your PIN to approve it. This page updates by itself.</p>
+                  {slow && <p className="mt-2 text-xs text-amber-200">Still waiting. If you approved it, give it a minute. You can leave this page; your booking updates once the payment arrives.</p>}
+                </div>
               )}
-              <SlideToConfirm label={`Slide to pay ${rwf(b.depositAmount)}`} successLabel="Deposit paid" disabled={short > 0} onComplete={pay} />
-              <button onClick={cancel} className="w-full py-2 text-sm font-extrabold text-red-600">Cancel request</button>
+              {stage === 'otp' && (
+                <div className="rounded-2xl border border-[#e3e8e2] bg-white p-3.5">
+                  <p className="text-xs text-gray-600">We sent a code by SMS to {phone}. Type it here to continue.</p>
+                  <input value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" placeholder="------" className="mt-3 w-full rounded-xl border border-[#e3e8e2] px-3 py-3 text-center text-xl tracking-[0.4em]" />
+                  <button onClick={() => pay(true)} disabled={busy || code.trim().length < 4} className="mt-3 w-full rounded-full bg-[#00A082] py-3.5 text-sm font-extrabold text-white disabled:opacity-40">{busy ? 'Please wait…' : 'Confirm and pay'}</button>
+                  <button onClick={() => pay(false)} disabled={busy} className="mt-2 w-full py-2 text-xs font-extrabold text-[#145c44] disabled:opacity-40">Send a new code</button>
+                </div>
+              )}
+              {stage === 'form' && (
+                <div className="rounded-2xl border border-[#e3e8e2] bg-white p-3.5">
+                  <label className="text-[11px] font-extrabold tracking-[1.5px] text-gray-500">PAY WITH MOBILE MONEY</label>
+                  {saved.length > 1 && <div className="mt-2 flex flex-wrap gap-2">{saved.map(n => <button key={n.id} type="button" onClick={() => setPhone(n.phone)} className={`rounded-full border px-3 py-1 text-xs font-bold ${phone === n.phone ? 'border-[#00A082] bg-[#e4f2ec] text-[#145c44]' : 'border-[#e3e8e2] text-gray-600'}`}>{n.phone}</button>)}</div>}
+                  <input value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9+]/g, ''))} inputMode="tel" placeholder="07XXXXXXXX" className="mt-2 w-full rounded-xl border border-[#e3e8e2] px-3 py-3 text-base font-bold text-[#17342b]" />
+                  <p className="mt-2 text-[11px] leading-4 text-gray-500">You pay {rwf(total)} once, here. The {rwf(b.depositAmount)} deposit and any refund are always sent back to this same number, never to your wallet.</p>
+                  <button onClick={() => pay(false)} disabled={busy} className="mt-3 w-full rounded-full bg-[#00A082] py-3.5 text-sm font-extrabold text-white disabled:opacity-40">{busy ? 'Please wait…' : `Pay ${rwf(total)}`}</button>
+                </div>
+              )}
+              <button onClick={cancel} disabled={stage === 'waiting'} className="w-full py-2 text-sm font-extrabold text-red-600 disabled:opacity-30">Cancel request</button>
             </div>
           )}
           {b.status === 'REQUESTED' && <button onClick={cancel} className="mt-4 w-full rounded-full border border-red-200 bg-white py-3.5 text-sm font-extrabold text-red-600">Cancel request</button>}
           {b.status === 'DEPOSIT_PAID' && (
             <div className="mt-4">
               <button onClick={cancel} className="w-full py-2 text-sm font-extrabold text-red-600">Cancel rental</button>
-              <p className="text-center text-[11px] text-gray-500">Free until 24 hours before pick-up. After that the shop keeps one day’s rent from your deposit.</p>
+              <p className="text-center text-[11px] text-gray-500">Free until 24 hours before pick-up, and everything is sent back to your mobile money number. After that the shop keeps one day’s rent and the rest is sent back.</p>
             </div>
           )}
 
