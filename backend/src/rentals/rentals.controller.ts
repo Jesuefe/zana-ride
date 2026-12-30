@@ -55,6 +55,7 @@ export class AdminRentalsController {
   @Get('cars/:id/papers') papers(@Param('id') id: string) { return this.s.adminPapers(id); }
   @Post('cars/:id/approve') approve(@CurrentUser() u: JwtPayload, @Param('id') id: string) { return this.s.adminReviewCar(this.s.who(u), id, true); }
   @Post('cars/:id/reject') reject(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: { reason?: string }) { return this.s.adminReviewCar(this.s.who(u), id, false, b?.reason); }
+  @Get('waiting') waiting() { return this.s.adminWaiting(); }
   @Get('bookings') bookings(@Query('status') status?: string) { return this.s.adminBookings(status); }
   @Post('bookings/:id/resolve') resolve(@CurrentUser() u: JwtPayload, @Param('id') id: string, @Body() b: any) { return this.s.adminResolve(this.s.who(u), id, b ?? {}); }
 }

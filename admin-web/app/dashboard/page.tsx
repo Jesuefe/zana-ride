@@ -9,6 +9,7 @@ import {
 import Link from 'next/link';
 import { getOverview, getLiveOperations } from '../../lib/api/admin';
 import ActionCentre from '../../components/ActionCentre';
+import WaitingPanel from '../../components/WaitingPanel';
 import { getToken } from '../../lib/api/client';
 
 type Overview = {
@@ -91,6 +92,7 @@ export default function DashboardPage() {
     return <><div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-[#00806A]"><span className="h-2 w-2 rounded-full bg-[#00A082]"/> Operations live</div><h2 className="text-3xl font-bold tracking-[-.04em] text-slate-900">Good work starts here.</h2><p className="mt-2 text-sm text-slate-500">Your live operational picture, refreshed every five seconds.</p></div><button onClick={refresh} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><RefreshCw size={14} className={refreshing ? 'animate-spin' : ''}/> Refresh data</button></div>
       <ActionCentre />
+      <WaitingPanel />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4"><MetricCard icon={Radio} label="Online drivers" value={k.onlineDrivers} accent="teal" hint="Currently connected"/><MetricCard icon={Car} label="Busy drivers" value={k.busyDrivers} accent="blue" hint="On an active job"/><MetricCard icon={TrendingUp} label="Active rides" value={k.activeRides} accent="violet" hint="In progress"/><MetricCard icon={Truck} label="Active deliveries" value={k.activeDeliveries} accent="amber" hint="Out for delivery"/></div>
       <Panel title="Your operational tools" eyebrow="Quick access" icon={Zap}><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[{label:'Dispatch',desc:'Coordinate live jobs',href:'/dashboard/dispatch',icon:Activity},{label:'Orders',desc:'Review and process orders',href:'/dashboard/orders',icon:ClipboardList},{label:'Support inbox',desc:'Help customers and riders',href:'/dashboard/support',icon:Users},{label:'Driver operations',desc:'Review driver status',href:'/dashboard/drivers',icon:Car},{label:'Delivery tracking',desc:'Follow active deliveries',href:'/dashboard/tracking',icon:Truck},{label:'Merchant network',desc:'Manage partner activity',href:'/dashboard/merchants',icon:Store}].map(item=><Link key={item.href} href={item.href} className="group flex items-center gap-3 rounded-xl border border-slate-100 p-4 transition hover:border-[#B9E9DF] hover:bg-[#F6FCFA]"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-600 group-hover:bg-[#E3F5F1] group-hover:text-[#00806A]"><item.icon size={18}/></div><div className="min-w-0 flex-1"><p className="text-xs font-bold text-slate-800">{item.label}</p><p className="mt-1 text-[10px] text-slate-400">{item.desc}</p></div><ArrowRight size={14} className="text-slate-300 group-hover:text-[#00806A]"/></Link>)}</div></Panel>
       <p className="text-right text-[10px] text-slate-400">Last updated {timeLabel}</p>
@@ -109,6 +111,7 @@ export default function DashboardPage() {
     </Link>
 
     <ActionCentre />
+      <WaitingPanel />
 
     <div><div className="mb-3 flex items-center justify-between"><div><h3 className="text-xs font-bold uppercase tracking-[.13em] text-slate-700">Live operations</h3><p className="mt-1 text-[10px] text-slate-400">What is happening across the network right now</p></div><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> LIVE</span></div><div className="grid grid-cols-2 gap-3 xl:grid-cols-4"><MetricCard icon={TrendingUp} label="Active rides" value={data?.activeRides} accent="teal" hint="Trips in progress" href="/dashboard/rides"/><MetricCard icon={Truck} label="Active deliveries" value={data?.activeDeliveries} accent="blue" hint="Orders on the move" href="/dashboard/deliveries"/><MetricCard icon={Car} label="Drivers to review" value={data?.pendingDrivers} accent="amber" hint="Waiting for approval" href="/dashboard/drivers"/><MetricCard icon={Package} label="Products to review" value={data?.pendingProducts} accent="violet" hint="Pending moderation" href="/dashboard/products"/></div></div>
 

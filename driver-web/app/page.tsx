@@ -1038,7 +1038,7 @@ export default function DriverHome() {
                     { mode: 'RIDES', label: t('Rides only'), sub: dt('Passenger pickup requests') },
                     { mode: 'DELIVERIES', label: t('Deliveries only'), sub: dt('Package delivery requests') },
                     { mode: 'BOTH', label: t('Both'), sub: dt('Rides & Deliveries') },
-                  ] as const).map(({ mode, label, sub }) => (
+                  ] as const).filter(m => !(profile as any)?.isAirportDriver || m.mode === 'RIDES').map(({ mode, label, sub }) => (
                     <button
                       key={mode}
                       onClick={() => handleModeSelect(mode)}
