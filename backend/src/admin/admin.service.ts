@@ -506,7 +506,27 @@ export class AdminService {
     });
     if (!merchant) throw new NotFoundException('Merchant not found');
     const revenue = merchant.orders.reduce((s, o) => s + o.total, 0);
-    return { ...merchant, revenue };
+    // Extra fields the admin review page needs: counts, private-file links (expire in 15 min) and the decision history.
+    const [orderCount, deliveries, reviews, history] = await Promise.all([
+      this.prisma.order.count({ where: { merchantId } }),
+      this.prisma.delivery.count({ where: { merchantId } }),
+      this.prisma.review.count({ where: { merchantId } }),
+      this.prisma.auditLog.findMany({ where: { entityType: 'MERCHANT', entityId: merchantId }, orderBy: { createdAt: 'desc' }, take: 20 }),
+    ]);
+    const link = (ref?: string | null) => {
+      if (!ref) return null;
+      if (/^https?:\/\//i.test(ref)) return ref;
+      try { return this.storage.signedUrl(ref, 900); } catch { return null; }
+    };
+    return {
+      ...merchant,
+      revenue,
+      orderCount,
+      _count: { products: merchant.products.length, orders: orderCount, deliveries, reviews },
+      businessCertificateViewUrl: link(merchant.businessCertificateUrl),
+      businessPremisesPhotoViewUrl: link(merchant.businessPremisesPhotoKey),
+      reviewHistory: history,
+    };
   }
 
   async approveMerchant(merchantId: string, actorId?: string) {
