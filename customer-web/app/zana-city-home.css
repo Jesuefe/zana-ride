@@ -946,7 +946,7 @@ html.zana-lock-home .app-shell {
    Compact rhythm so destination, booked ride, airport, services, rentals, restaurants and shortcuts
    all fit without scrolling on a normal phone. Small screens still scroll as a fallback. */
 .zana-city-home.zana-home-c .zana-city-greeting{display:none}
-.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 124px);max-height:calc(100dvh - 124px)}
+.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 112px);max-height:calc(100dvh - 112px)}
 .zana-home-c .zana-city-sheet-scroll{padding:0 14px calc(92px + env(safe-area-inset-bottom))}
 .zana-home-c .zana-city-booking-heading{margin:0 1px 8px}
 .zana-home-c .zana-city-booking-heading h1{font-size:20px}
@@ -1002,3 +1002,22 @@ html.zana-lock-home .app-shell {
 .zana-rent-banner .zana-rent-text{position:absolute;z-index:10;animation:none;opacity:1;transform:translate3d(0,0,0);-webkit-transform:translate3d(0,0,0);color:#fff}
 .zana-rent-banner .zana-rent-text small{color:#9fd8c0;display:block}
 .zana-rent-banner .zana-rent-text strong{color:#fff;display:block}
+
+/* Home C final fit: everything visible with no scrolling on a standard phone */
+.zana-home-c .zana-city-booking-heading{margin-bottom:4px}
+.zana-home-c .zana-city-booking-heading h1{font-size:19px}
+.zana-home-c .zana-city-route-row{min-height:36px}
+.zana-home-c .zana-city-route-card{padding-top:6px;padding-bottom:6px}
+.zana-home-c .zana-home-active{margin-top:6px}
+.zana-home-c .zana-home-active a{min-height:44px;padding-top:5px;padding-bottom:5px}
+.zana-home-c .zana-airport-row{min-height:46px;margin-top:6px;padding-top:5px;padding-bottom:5px}
+.zana-home-c .zana-city-services-block{margin-top:6px}
+.zana-home-c .zana-city-service{height:58px;gap:3px}
+.zana-home-c .zana-rent-banner{height:68px;margin-top:6px}
+.zana-home-c .zana-rent-banner .zana-rent-text{top:6px}
+.zana-home-c .zana-rent-text b{margin-top:4px;padding:4px 12px}
+.zana-home-c .zana-front-compact{margin-top:6px}
+.zana-home-c .zana-front-head button{padding-top:3px;padding-bottom:3px}
+.zana-home-c .zana-front-card{height:72px}
+.zana-home-c .zana-city-shortcuts{margin-top:6px}
+.zana-home-c .zana-city-shortcuts button{min-height:40px}
