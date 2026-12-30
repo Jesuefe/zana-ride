@@ -1,7 +1,8 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Home, ShoppingBag, Truck, Wallet, UserRound, UtensilsCrossed } from 'lucide-react';
+import { Home, ShoppingBag, Truck, Wallet, UserRound, UtensilsCrossed, Car, CalendarDays, ClipboardList } from 'lucide-react';
+import { useRentalShop } from '../lib/useRentalShop';
 import { useLang } from '../lib/LangContext';
 
 const merchantItems = [
@@ -10,6 +11,14 @@ const merchantItems = [
   { href: '/products', label: 'Menu', icon: UtensilsCrossed },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/profile', label: 'Profile', icon: UserRound },
+];
+
+const rentalItems = [
+  { href: '/', label: 'Home', icon: Home },
+  { href: '/fleet', label: 'Fleet', icon: Car },
+  { href: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { href: '/bookings', label: 'Bookings', icon: ClipboardList },
+  { href: '/wallet', label: 'Wallet', icon: Wallet },
 ];
 
 const agentItems = [
@@ -24,12 +33,13 @@ export default function MerchantBottomNav() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { t } = useLang();
+  const rentalShop = useRentalShop();
 
   // Do not show authenticated navigation on sign-in or onboarding screens.
   if (['/login', '/register', '/forgot-password', '/support'].includes(pathname)) return null;
 
   const isAgent = pathname === '/agent' || pathname.startsWith('/agent/');
-  const items = isAgent ? agentItems : merchantItems;
+  const items = isAgent ? agentItems : rentalShop ? rentalItems : merchantItems;
   const currentView = searchParams.get('view') || 'overview';
 
 
@@ -41,7 +51,7 @@ export default function MerchantBottomNav() {
         const view = item.href.includes('?view=') ? item.href.split('?view=')[1] : null;
         const active = isAgent
           ? currentView === (view || 'overview')
-          : pathname === item.href;
+          : item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(item.href + '/') || (item.href === '/bookings' && pathname === '/booking');
 
         return (
           <a
