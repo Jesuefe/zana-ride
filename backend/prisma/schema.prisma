@@ -2814,6 +2814,25 @@ model RentalBlock {
   @@index([carId, startAt])
 }
 
+/// A refund owed to a rider after a rental, paid out to the mobile money number that paid. One per booking and kind.
+model RentalRefund {
+  id          String    @id @default(uuid())
+  bookingId   String
+  kind        String
+  amount      Int
+  phone       String
+  status      String    @default("PENDING")
+  providerRef String?
+  attempts    Int       @default(0)
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sentAt      DateTime?
+
+  @@unique([bookingId, kind])
+  @@index([status])
+}
+
 model RentalBooking {
   id                  String              @id @default(uuid())
   carId               String
@@ -2849,6 +2868,11 @@ model RentalBooking {
   declineReason       String?
   cancelledBy         String?
   customerNote        String?
+  // The rider pays the whole total (rental + deposit) by mobile money; refunds go back to this same number.
+  payPhone            String?
+  payRef              String?             @unique
+  payState            String?
+  paidAmount          Int                 @default(0)
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   car                 RentalCar           @relation(fields: [carId], references: [id])

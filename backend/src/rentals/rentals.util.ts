@@ -40,15 +40,22 @@ export function quote(
   };
 }
 
+/** What the rider pays in the app: the rental price plus the refundable security deposit. */
+export function totalDue(b: { rentalPrice: number; depositAmount: number }) {
+  return b.rentalPrice + b.depositAmount;
+}
+
 /**
- * What happens to the deposit when the customer cancels after paying it.
- * Free until 24 h before pick-up; after that the shop keeps one day's rent (never more than the deposit).
+ * What happens to the money when the customer cancels after paying (before the keys are handed over).
+ * Free until 24 h before pick-up; after that the shop keeps one day's rent (never more than the rental price).
+ * Zana's commission is taken from that day's rent; everything else goes back to the rider's mobile money.
  */
-export function cancelSettlement(input: { depositAmount: number; pricePerDay: number; startAt: Date; now?: Date }) {
+export function cancelSettlement(input: { rentalPrice: number; depositAmount: number; pricePerDay: number; startAt: Date; now?: Date }) {
   const now = input.now ?? new Date();
   const hoursToStart = (input.startAt.getTime() - now.getTime()) / 3_600_000;
-  const toShop = hoursToStart >= RENTAL.LATE_CANCEL_HOURS ? 0 : Math.min(input.depositAmount, Math.max(0, input.pricePerDay));
-  return { refund: input.depositAmount - toShop, toShop };
+  const fee = hoursToStart >= RENTAL.LATE_CANCEL_HOURS ? 0 : Math.min(input.rentalPrice, Math.max(0, input.pricePerDay));
+  const commission = Math.round((fee * RENTAL.COMMISSION_PCT) / 100);
+  return { refund: input.rentalPrice + input.depositAmount - fee, toShop: fee, shopNet: fee - commission, commission };
 }
 
 /** Admin ruling on a disputed deposit: what goes back to the customer, the rest goes to the shop. */

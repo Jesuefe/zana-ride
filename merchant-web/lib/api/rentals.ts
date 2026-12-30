@@ -69,7 +69,7 @@ export function timeLeft(iso: string, now = Date.now()) {
 }
 
 export const STATUS_LABEL: Record<RentalBookingStatus, string> = {
-  REQUESTED: 'Waiting for you', ACCEPTED: 'Waiting for deposit', DEPOSIT_PAID: 'Ready for pick-up', ACTIVE: 'Car is out',
+  REQUESTED: 'Waiting for you', ACCEPTED: 'Waiting for payment', DEPOSIT_PAID: 'Ready for pick-up', ACTIVE: 'Car is out',
   COMPLETED: 'Done', DISPUTED: 'Zana is reviewing', DECLINED: 'Declined', EXPIRED: 'Expired', CANCELLED: 'Cancelled',
 };
 export const STATUS_STYLE: Record<RentalBookingStatus, string> = {

@@ -16,6 +16,7 @@ export type RentalBooking = {
   answerBy: string; payBy: string | null; fuelLevel: string | null; damageNote: string | null; resolutionNote: string | null; declineReason: string | null; createdAt: string;
   car?: RentalCar; shop?: { id: string; name: string; address: string | null };
   refund?: number;
+  totalDue?: number; payState?: string | null; paidAmount?: number; payPhoneHint?: string | null;
 };
 
 export const browseRentalCars = (q: { from?: string; to?: string; bodyType?: string }) => {
@@ -30,9 +31,11 @@ export const rentalCarDetail = (id: string, from?: string, to?: string) =>
 export const requestRental = (b: { carId: string; startAt: string; endAt: string; withDriver: boolean; note?: string }) => api.post<RentalBooking>('/rentals/bookings', b);
 export const myRentals = () => api.get<RentalBooking[]>('/rentals/bookings');
 export const myRental = (id: string) => api.get<RentalBooking>(`/rentals/bookings/${id}`);
-export const payRentalDeposit = (id: string) => api.post<RentalBooking>(`/rentals/bookings/${id}/pay-deposit`);
+export type RentalPayStart = { status: string; ref?: string; otpRequired?: boolean; pinId?: string };
+export const startRentalPayment = (id: string, body: { phone: string; pinId?: string; pin?: string }) => api.post<RentalPayStart>(`/rentals/bookings/${id}/pay`, body);
+export const rentalPayStatus = (id: string) => api.get<{ status: 'paid' | 'failed' | 'pending' | 'none' }>(`/rentals/bookings/${id}/pay-status`);
+export const savedMomoNumbers = () => api.get<{ id: string; phone: string }[]>('/wallet/saved-numbers');
 export const cancelRentalBooking = (id: string) => api.post<RentalBooking>(`/rentals/bookings/${id}/cancel`);
-export const rentalWallet = () => api.get<{ balance: number }>('/wallet/me');
 
 export const BODY_TYPES = [
   { id: '', label: 'All' }, { id: 'hatchback', label: 'Hatchback' }, { id: 'sedan', label: 'Sedan' }, { id: 'suv', label: 'SUV' }, { id: 'van', label: 'Van' },
@@ -74,10 +77,10 @@ export function errText(e: unknown, fallback = 'Something went wrong. Try again.
     DRIVER_NOT_OFFERED: 'This shop does not offer a driver for this car.',
     DRIVER_REQUIRED: 'This car is only rented with a driver.',
     CANNOT_RENT_YOUR_OWN_CAR: 'You cannot rent your own car.',
-    PAYMENT_TIME_PASSED: 'The time to pay the deposit has passed. Send a new request.',
-    BOOKING_NOT_WAITING_FOR_DEPOSIT: 'This booking is not waiting for a deposit.',
+    PAYMENT_TIME_PASSED: 'The time to pay has passed. Send a new request.',
+    BOOKING_NOT_WAITING_FOR_PAYMENT: 'This booking is not waiting for a payment.',
+    INVALID_MOBILE_MONEY_NUMBER: 'Enter a valid mobile money number.',
     CANNOT_CANCEL_NOW: 'This rental can no longer be cancelled here.',
-    INSUFFICIENT_BALANCE: 'Your Zana wallet does not have enough money. Top up and try again.',
   };
   return map[m] ?? (m && m === m.toUpperCase() && !m.includes(' ') ? fallback : m || fallback);
 }

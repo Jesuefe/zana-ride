@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { RentalBooking, carName, errText, fmtDay, myRentals, rwf } from '../../../lib/api/rentals';
 
 const LABEL: Record<string, string> = {
-  REQUESTED: 'Waiting for the owner', ACCEPTED: 'Pay the deposit', DEPOSIT_PAID: 'Booked', ACTIVE: 'Car is with you', COMPLETED: 'Finished',
+  REQUESTED: 'Waiting for the owner', ACCEPTED: 'Pay now', DEPOSIT_PAID: 'Booked', ACTIVE: 'Car is with you', COMPLETED: 'Finished',
   DISPUTED: 'Damage review', DECLINED: 'Declined', EXPIRED: 'Expired', CANCELLED: 'Cancelled',
 };
 

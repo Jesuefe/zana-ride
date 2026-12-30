@@ -89,7 +89,7 @@ export default function RentalHome() {
             <div className="text-[19px] font-extrabold text-[#17342b]">{rwf(d?.earnedThisMonth ?? 0)}</div>
           </div>
         </div>
-        {d && <p className="mt-3 text-[11px] leading-4 text-zana-muted">You are paid the rental price by the customer at pick-up. Zana holds the {d.rules.depositPct}% security deposit and keeps a {d.rules.commissionPct}% commission, taken from your Zana wallet when a rental ends.</p>}
+        {d && <p className="mt-3 text-[11px] leading-4 text-zana-muted">Customers pay the full amount to Zana in the app. When you confirm the car was handed over, your rental income is added to your Zana wallet and you can withdraw it. Zana holds the customer’s {d.rules.depositPct}% security deposit and refunds it when the car comes back fine.</p>}
       </div>
     </div>
   );
