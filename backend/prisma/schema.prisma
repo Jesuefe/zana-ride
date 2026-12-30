@@ -11,6 +11,7 @@ datasource db {
 model User {
   id                   String               @id @default(uuid())
   rentalBookings       RentalBooking[]      @relation("RentalCustomer")
+  airportBookings      AirportBooking[]     @relation("AirportCustomer")
   publicId             String               @unique @default(cuid())
   phone                String               @unique
   phoneVerified        Boolean              @default(true)
@@ -110,6 +111,7 @@ model Driver {
   isAirportDriver  Boolean              @default(false)
   airportOpen      Boolean              @default(true)
   airportMissed    Int                  @default(0)
+  airportBookings  AirportBooking[]     @relation("AirportDriver")
   createdAt        DateTime             @default(now())
   commissionDebts  CommissionDebt[]     @relation("DriverDebts")
   debtSettlements  DebtSettlement[]     @relation("DriverSettlements")
@@ -2943,6 +2945,8 @@ model AirportBooking {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   offers         AirportOffer[]
+  customer       User           @relation("AirportCustomer", fields: [customerId], references: [id])
+  driver         Driver?        @relation("AirportDriver", fields: [driverId], references: [id])
 
   @@index([customerId, startAt])
   @@index([driverId, status, startAt])
