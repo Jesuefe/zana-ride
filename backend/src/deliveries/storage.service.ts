@@ -98,6 +98,29 @@ export class StorageService {
     return url;
   }
 
+  // ── Public library files (vehicle pictures etc.) ──────────────────────
+  // Used by the vehicle catalogue to keep its bundled pictures on the CDN.
+  publicUrl(path: string) {
+    return `${this.publicBase.replace(/\/$/, '')}/${path}`;
+  }
+
+  async publicFileExists(path: string): Promise<boolean> {
+    if (!this.isConfigured) return false;
+    const res = await fetch(`${this.host}/${this.zone}/${path}`, { method: 'GET', headers: { AccessKey: this.accessKey } });
+    return res.ok;
+  }
+
+  async putPublicFile(path: string, buffer: Buffer): Promise<boolean> {
+    if (!this.isConfigured) return false;
+    const res = await fetch(`${this.host}/${this.zone}/${path}`, {
+      method: 'PUT',
+      headers: { AccessKey: this.accessKey, 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(buffer),
+    });
+    if (!res.ok) this.logger.error(`Bunny upload failed for ${path}: ${res.status}`);
+    return res.ok;
+  }
+
   // ── Private files (ID documents) ──────────────────────────────────────
   // Identity papers are never given a public link. They go to a private
   // storage zone (BUNNY_PRIVATE_*) that has no pull zone, or to a private/
