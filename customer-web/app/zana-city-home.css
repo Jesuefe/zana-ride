@@ -924,4 +924,4 @@ html.zana-lock-home .app-shell {
 @keyframes zana-rent-road{from{background-position:0 12px}to{background-position:-58px 12px}}
 @keyframes zana-rent-pan{from{transform:translateX(-8px)}to{transform:translateX(8px)}}
 @keyframes zana-rent-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.zana-rent-bg,.zana-rent-road,.zana-rent-car,.zana-rent-text{animation:none}}
+@media (prefers-reduced-motion:reduce){.zana-rent-bg,.zana-rent-road,.zana-rent-car{animation:none}}
