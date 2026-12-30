@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import SlideToConfirm from './SlideToConfirm';
+import RentalBrand from './RentalBrand';
 import { acceptRental, carName, errText, fmtShortRange, rentalSummary, rwf, timeLeft, RentalSummary } from '../lib/api/rentals';
 
 /** What a car rental shop sees instead of the food dashboard. */
@@ -29,7 +30,8 @@ export default function RentalHome() {
         <div className="absolute left-0 right-0 bottom-0 h-8 bg-[#26272b]" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/rental-car.webp" alt="" className="absolute right-2 bottom-1 w-[150px] h-auto" />
-        <div className="absolute left-5 top-12 text-white" style={{ textShadow: '0 1px 8px rgba(0,0,0,.5)' }}>
+        <div className="absolute left-5 top-4"><RentalBrand light /></div>
+        <div className="absolute left-5 top-14 text-white" style={{ textShadow: '0 1px 8px rgba(0,0,0,.5)' }}>
           <div className="text-[11px] font-bold tracking-[2px] text-[#9fd8c0]">CAR RENTAL</div>
           <div className="text-2xl font-extrabold leading-7 mt-0.5">{d?.shop.name ?? 'Your shop'}</div>
           <div className="text-xs text-[#e4f2ec] mt-0.5">{today}{d ? (approved ? ' · Verified by Zana' : '') : ''}</div>

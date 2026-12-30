@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import RentalBrand from '../../components/RentalBrand';
 import { RentalCalendar, RentalCar, blockRentalDates, carName, errText, fmtDay, rentalCalendar, rentalCars, unblockRentalDates } from '../../lib/api/rentals';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -53,7 +54,8 @@ export default function CalendarPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fbf9f3] px-4 pt-12 pb-28">
+    <div className="min-h-screen bg-[#fbf9f3] px-4 pt-6 pb-28">
+      <div className="mb-4"><RentalBrand /></div>
       <h1 className="text-2xl font-extrabold text-[#17342b]">Calendar</h1>
       <p className="text-xs text-zana-muted">{cars?.find(c => c.id === carId) ? carName(cars.find(c => c.id === carId)) : 'Pick a car'}</p>
       {cars && cars.length === 0 && <p className="mt-6 rounded-2xl border border-[#e3e8e2] bg-white p-5 text-center text-sm text-zana-muted">Add a car first, then you can see and block its dates here.</p>}
