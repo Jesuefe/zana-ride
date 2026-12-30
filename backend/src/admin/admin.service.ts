@@ -581,8 +581,20 @@ export class AdminService {
       _count: { products: merchant.products.length, orders: orderCount, deliveries, reviews },
       businessCertificateViewUrl: link(merchant.businessCertificateUrl),
       businessPremisesPhotoViewUrl: link(merchant.businessPremisesPhotoKey),
+      // The file may be attached even when no signed link can be made; the admin app then reads it through the file routes below.
+      businessCertificateAttached: Boolean(merchant.businessCertificateUrl),
+      businessPremisesPhotoAttached: Boolean(merchant.businessPremisesPhotoKey),
       reviewHistory: history,
     };
+  }
+
+  /** Admin-only: a merchant's private document (certificate or premises photo), read from storage; each view is logged. */
+  async readMerchantFile(merchantId: string, kind: 'certificate' | 'premises', actorId: string) {
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { id: true, businessCertificateUrl: true, businessPremisesPhotoKey: true } });
+    const ref = kind === 'certificate' ? merchant?.businessCertificateUrl : merchant?.businessPremisesPhotoKey;
+    if (!ref) throw new NotFoundException('File not found.');
+    await this.prisma.auditLog.create({ data: { actorId, action: 'MERCHANT_DOCUMENT_VIEWED', entityType: 'MERCHANT', entityId: merchantId, metadataJson: JSON.stringify({ kind }) } });
+    return this.storage.readPrivate(ref);
   }
 
   async approveMerchant(merchantId: string, actorId?: string) {
