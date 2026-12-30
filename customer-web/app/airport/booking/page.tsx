@@ -30,6 +30,7 @@ function Inner() {
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState<{ fee: number; total: number } | null>(null);
   const [wallet, setWallet] = useState<WalletQuote | null>(null);
+  const [noMomo, setNoMomo] = useState(false);
   const [method, setMethod] = useState<'wallet' | 'momo'>('wallet');
   const [chat, setChat] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -39,7 +40,7 @@ function Inner() {
   useEffect(() => {
     if (b?.status !== 'ACCEPTED') return;
     try { const last = localStorage.getItem('zana-rent-momo'); if (last) setPhone(p => p || last); } catch { /* optional */ }
-    airportPayQuote(id).then(q => { setQuote({ fee: q.fee, total: q.total }); setWallet(q.wallet); setMethod(q.wallet.enough ? 'wallet' : 'momo'); }).catch(() => {});
+    airportPayQuote(id).then(q => { setQuote({ fee: q.fee, total: q.total }); setWallet(q.wallet); setNoMomo(!!q.momoUnavailable); setMethod(q.wallet.enough || q.momoUnavailable ? 'wallet' : 'momo'); }).catch(() => {});
     savedMomoNumbers().then(r => { setSaved(r); setPhone(p => p || r[0]?.phone || ''); }).catch(() => {});
   }, [b?.status, id]);
   useEffect(() => { if (b?.status === 'ACCEPTED' && b.payState === 'PENDING' && stage === 'form') setStage('waiting'); }, [b?.status, b?.payState, stage]);
@@ -161,7 +162,7 @@ function Inner() {
                   <button onClick={() => pay(false)} disabled={busy} className="mt-2 w-full py-2 text-xs font-extrabold text-[#145c44] disabled:opacity-40">Send a new code</button>
                 </div>
               )}
-              {stage === 'form' && <PayMethodTabs method={method} onChange={setMethod} wallet={wallet} />}
+              {stage === 'form' && <PayMethodTabs method={method} onChange={setMethod} wallet={wallet} momoUnavailable={noMomo} />}
               {stage === 'form' && method === 'wallet' && <WalletPayCard wallet={wallet} price={b.price} busy={busy} onPay={payWallet} />}
               {stage === 'form' && method === 'momo' && (
                 <div className="rounded-2xl border border-[#e3e8e2] bg-white p-3.5">

@@ -298,9 +298,12 @@ export class RentalsService {
     const b = await this.prisma.rentalBooking.findFirst({ where: { id, customerId } });
     if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
     if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
-    const fee = await this.collectionFeeFor(totalDue(b));
+    // The wallet quote must never depend on the mobile money provider being reachable.
+    let fee = 0;
+    let momoUnavailable = false;
+    try { fee = await this.collectionFeeFor(totalDue(b)); } catch { momoUnavailable = true; }
     const wallet = await walletQuote(this.prisma, await this.control.getConfig(), customerId, totalDue(b));
-    return { rentalPrice: b.rentalPrice, depositAmount: b.depositAmount, fee, total: totalDue(b) + fee, wallet };
+    return { rentalPrice: b.rentalPrice, depositAmount: b.depositAmount, fee, total: totalDue(b) + fee, wallet, momoUnavailable };
   }
 
   /** Starts the collection of the whole total (rental + refundable deposit) from the rider's mobile money. */

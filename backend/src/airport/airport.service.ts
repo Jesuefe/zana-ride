@@ -255,9 +255,12 @@ export class AirportService {
     const b = await this.prisma.airportBooking.findFirst({ where: { id, customerId } });
     if (!b) throw new NotFoundException('BOOKING_NOT_FOUND');
     if (b.status !== 'ACCEPTED') throw new BadRequestException('BOOKING_NOT_WAITING_FOR_PAYMENT');
-    const fee = await this.collectionFeeFor(b.price);
+    // The wallet quote must never depend on the mobile money provider being reachable.
+    let fee = 0;
+    let momoUnavailable = false;
+    try { fee = await this.collectionFeeFor(b.price); } catch { momoUnavailable = true; }
     const wallet = await walletQuote(this.prisma, await this.control.getConfig(), customerId, b.price);
-    return { price: b.price, fee, total: b.price + fee, wallet };
+    return { price: b.price, fee, total: b.price + fee, wallet, momoUnavailable };
   }
 
   async startPayment(customerId: string, id: string, body: { phone?: string; pinId?: string; pin?: string }) {

@@ -20,7 +20,7 @@ export const requestAirportRide = (b: {
 }) => api.post<AirportBooking>('/airport/bookings', b);
 export const myAirportRides = () => api.get<AirportBooking[]>('/airport/bookings');
 export const myAirportRide = (id: string) => api.get<AirportBooking>(`/airport/bookings/${id}`);
-export const airportPayQuote = (id: string) => api.get<{ price: number; fee: number; total: number; wallet: { balance: number; charge: number; total: number; enough: boolean } }>(`/airport/bookings/${id}/pay-quote`);
+export const airportPayQuote = (id: string) => api.get<{ price: number; fee: number; total: number; wallet: { balance: number; charge: number; total: number; enough: boolean }; momoUnavailable?: boolean }>(`/airport/bookings/${id}/pay-quote`);
 export const payAirportWithWallet = (id: string) => api.post<{ status: string }>(`/airport/bookings/${id}/pay-wallet`);
 export const startAirportPayment = (id: string, body: { phone: string; pinId?: string; pin?: string }) => api.post<{ status: string; ref?: string; otpRequired?: boolean; pinId?: string }>(`/airport/bookings/${id}/pay`, body);
 export const airportPayStatus = (id: string) => api.get<{ status: 'paid' | 'failed' | 'pending' | 'none' }>(`/airport/bookings/${id}/pay-status`);

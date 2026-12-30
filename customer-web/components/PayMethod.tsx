@@ -5,10 +5,10 @@ import { rwf } from '../lib/api/rentals';
 export type WalletQuote = { balance: number; charge: number; total: number; enough: boolean };
 
 /** Two big choices: pay from the Zana wallet, or with mobile money. */
-export function PayMethodTabs({ method, onChange, wallet }: { method: 'wallet' | 'momo'; onChange: (m: 'wallet' | 'momo') => void; wallet: WalletQuote | null }) {
+export function PayMethodTabs({ method, onChange, wallet, momoUnavailable }: { method: 'wallet' | 'momo'; onChange: (m: 'wallet' | 'momo') => void; wallet: WalletQuote | null; momoUnavailable?: boolean }) {
   const opt = (m: 'wallet' | 'momo', title: string, sub: string) => (
-    <button type="button" onClick={() => onChange(m)} aria-pressed={method === m}
-      className={'flex-1 rounded-2xl border p-3 text-left ' + (method === m ? 'border-2 border-[#00A082] bg-[#e4f2ec]' : 'border-[#e3e8e2] bg-white')}>
+    <button type="button" onClick={() => onChange(m)} aria-pressed={method === m} disabled={m === 'momo' && momoUnavailable}
+      className={'flex-1 rounded-2xl border p-3 text-left ' + (method === m ? 'border-2 border-[#00A082] bg-[#e4f2ec]' : 'border-[#e3e8e2] bg-white') + (m === 'momo' && momoUnavailable ? ' opacity-50' : '')}>
       <span className="block text-sm font-extrabold text-[#17342b]">{title}</span>
       <span className="block text-[11px] text-gray-500">{sub}</span>
     </button>
@@ -16,7 +16,7 @@ export function PayMethodTabs({ method, onChange, wallet }: { method: 'wallet' |
   return (
     <div className="flex gap-2">
       {opt('wallet', 'Zana wallet', wallet ? `Balance ${rwf(wallet.balance)}` : 'Instant')}
-      {opt('momo', 'Mobile money', 'MTN or Airtel')}
+      {opt('momo', 'Mobile money', momoUnavailable ? 'Not available right now' : 'MTN or Airtel')}
     </div>
   );
 }
