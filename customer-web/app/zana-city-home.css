@@ -914,7 +914,7 @@ html.zana-lock-home .app-shell {
 .zana-rent-banner::before{content:'';position:absolute;top:0;right:0;bottom:0;left:0;z-index:3;background:linear-gradient(90deg,rgba(10,30,24,.72) 0,rgba(10,30,24,.35) 55%,transparent 80%);pointer-events:none}
 .zana-rent-road{z-index:1;position:absolute;left:0;right:0;bottom:0;height:26px;background-color:#26272b;background-image:linear-gradient(90deg,#e9e9e9 0,#e9e9e9 22px,transparent 22px);background-size:58px 2px;background-repeat:repeat-x;background-position:0 12px;animation:zana-rent-road .9s linear infinite}
 .zana-rent-car{z-index:2;position:absolute;right:6px;bottom:4px;width:158px;height:auto;animation:zana-rent-drive 1.3s cubic-bezier(.15,.8,.2,1) both,zana-rent-rock 1.7s ease-in-out 1.3s infinite}
-.zana-rent-text{z-index:5;-webkit-transform:translateZ(0);transform:translateZ(0);position:absolute;left:14px;top:14px;width:170px;display:flex;flex-direction:column;text-shadow:0 1px 6px rgba(0,0,0,.45);animation:zana-rent-in .5s ease-out .3s both}
+.zana-rent-text{z-index:5;position:absolute;left:14px;top:14px;width:170px;display:flex;flex-direction:column;text-shadow:0 1px 6px rgba(0,0,0,.45);opacity:1}
 .zana-rent-text small{font-size:10px;letter-spacing:2px;font-weight:700;color:#9fd8c0}
 .zana-rent-text strong{font-size:18px;line-height:21px;font-weight:800;margin-top:3px}
 .zana-rent-text em{font-style:normal;font-size:11px;color:#d4eadf;margin-top:3px}
@@ -946,7 +946,7 @@ html.zana-lock-home .app-shell {
    Compact rhythm so destination, booked ride, airport, services, rentals, restaurants and shortcuts
    all fit without scrolling on a normal phone. Small screens still scroll as a fallback. */
 .zana-city-home.zana-home-c .zana-city-greeting{display:none}
-.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 160px);max-height:calc(100dvh - 160px)}
+.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 124px);max-height:calc(100dvh - 124px)}
 .zana-home-c .zana-city-sheet-scroll{padding:0 14px calc(92px + env(safe-area-inset-bottom))}
 .zana-home-c .zana-city-booking-heading{margin:0 1px 8px}
 .zana-home-c .zana-city-booking-heading h1{font-size:20px}
@@ -989,3 +989,7 @@ html.zana-lock-home .app-shell {
 .zana-home-active>div{margin-bottom:0}
 .zana-home-c .zana-home-active a{padding:7px 12px;min-height:48px}
 .zana-home-c .zana-home-active a>span:first-child{width:30px;height:30px}
+
+.zana-home-c .zana-rent-banner{height:76px}
+.zana-home-c .zana-rent-text{top:8px}
+.zana-home-c .zana-front-card{height:84px}
