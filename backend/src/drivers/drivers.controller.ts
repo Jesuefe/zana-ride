@@ -135,9 +135,14 @@ export class DriversController {
   @Post('documents')
   uploadDocument(
     @CurrentUser() user: JwtPayload,
-    @Body() body: { label: string; imageBase64: string; vehicleId?: string; expiresAt?: string },
+    @Body() body: { label: string; imageBase64: string; vehicleId?: string; expiresAt?: string; capture?: any },
   ) {
-    return this.driversService.uploadDocument(user.sub, body.label, body.imageBase64, body.vehicleId, body.expiresAt);
+    return this.driversService.uploadDocument(user.sub, body.label, body.imageBase64, body.vehicleId, body.expiresAt, undefined, body.capture);
+  }
+
+  @Get('verification/plan')
+  verificationPlan(@CurrentUser() user: JwtPayload, @Query('vehicleId') vehicleId: string) {
+    return this.driversService.verificationPlan(user.sub, vehicleId);
   }
 
   @Get('vehicles')
@@ -159,9 +164,9 @@ export class DriversController {
   uploadVehicleDocument(
     @CurrentUser() user: JwtPayload,
     @Param('vehicleId') vehicleId: string,
-    @Body() body: { label: string; imageBase64: string; expiresAt?: string },
+    @Body() body: { label: string; imageBase64: string; expiresAt?: string; capture?: any },
   ) {
-    return this.driversService.uploadDocument(user.sub, body.label, body.imageBase64, vehicleId, body.expiresAt);
+    return this.driversService.uploadDocument(user.sub, body.label, body.imageBase64, vehicleId, body.expiresAt, undefined, body.capture);
   }
 }
 
