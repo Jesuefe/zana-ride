@@ -5,6 +5,7 @@ import { StorageService } from '../deliveries/storage.service';
 import { DriverApprovalStatus, DriverOnlineStatus, ServiceType } from '@prisma/client';
 import { ZanaGateway } from '../gateway/zana.gateway';
 import { TrafficService, speedBetween } from '../navigation/traffic.service';
+import { SELFIE_LABEL, SELFIE_SHOT, shotsFor, validateCapture } from './remote-verification.util';
 
 const DRIVER_ONLINE_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
 
@@ -628,9 +629,18 @@ export class DriversService {
   }
 
   // `by` is set when a staff member uploads for the driver, so the audit trail names them.
-  async uploadDocument(userId: string, label: string, imageBase64: string, vehicleId?: string, expiresAt?: string, by?: { actorId: string; source: string }) {
+  async uploadDocument(userId: string, label: string, imageBase64: string, vehicleId?: string, expiresAt?: string, by?: { actorId: string; source: string }, capture?: any) {
     const driver = await this.findByUserId(userId);
     if (!driver) throw new NotFoundException('Driver profile not found');
+
+    // Live-camera photos (remote verification) must say they came from the camera, and when and where.
+    // The live selfie can only ever be a camera capture.
+    let captureJson: string | undefined;
+    if (capture !== undefined || label === SELFIE_LABEL) {
+      const checked = validateCapture(capture);
+      if (!checked.ok) throw new BadRequestException(checked.error);
+      captureJson = JSON.stringify(checked.meta);
+    }
 
     // Identity documents belong to the driver; registration, insurance and
     // vehicle photographs must be attached to one specific vehicle.
@@ -674,6 +684,7 @@ export class DriversService {
         data: {
           driverId: driver.id, vehicleId: vehicleId ?? null, label, fileUrl: url,
           verified: false, reviewStatus: 'PENDING',
+          ...(captureJson ? { captureJson } : {}),
           ...(expiresAt ? { expiresAt: new Date(expiresAt) } : {}),
         },
       });
@@ -693,6 +704,27 @@ export class DriversService {
       }
       return created;
     });
+  }
+
+  /** The guided camera shots for a vehicle, and which ones the driver has already taken. */
+  async verificationPlan(userId: string, vehicleId: string) {
+    const driver = await this.findByUserId(userId);
+    if (!driver) throw new NotFoundException('Driver profile not found');
+    const vehicle = await this.prisma.driverVehicle.findFirst({ where: { id: vehicleId, driverId: driver.id } });
+    if (!vehicle) throw new NotFoundException('Vehicle not found.');
+    const [vehicleDocs, selfieDocs] = await Promise.all([
+      this.prisma.driverDocument.findMany({ where: { driverId: driver.id, vehicleId, supersededAt: null }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.driverDocument.findMany({ where: { driverId: driver.id, vehicleId: null, label: SELFIE_LABEL, supersededAt: null }, orderBy: { createdAt: 'desc' } }),
+    ]);
+    const state = (d: any) => !d ? 'MISSING' : d.reviewStatus === 'REJECTED' ? 'REJECTED' : (d.reviewStatus === 'VERIFIED' || d.verified) ? 'VERIFIED' : 'PENDING';
+    const item = (shot: any, d: any) => ({
+      ...shot, status: state(d), rejectionReason: d?.rejectionReason ?? null,
+      takenAt: d?.captureJson ? (() => { try { return JSON.parse(d.captureJson).takenAt ?? null; } catch { return null; } })() : null,
+    });
+    const shots = shotsFor(vehicle.vehicleType).map(s => item(s, vehicleDocs.find(d => d.label === s.label)));
+    const selfie = item(SELFIE_SHOT, selfieDocs[0]);
+    const all = [selfie, ...shots];
+    return { vehicleId, vehicleType: vehicle.vehicleType, plate: vehicle.plate, selfie, shots, done: all.filter(x => x.status !== 'MISSING' && x.status !== 'REJECTED').length, total: all.length, complete: all.every(x => x.status !== 'MISSING' && x.status !== 'REJECTED') };
   }
 
   /** What the driver has provided, and what is still outstanding. */
