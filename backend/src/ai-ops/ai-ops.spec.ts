@@ -1,6 +1,6 @@
 jest.mock('../prisma/prisma.service', () => ({ PrismaService: class {} }));
 jest.mock('../audit/audit.service', () => ({ AuditService: class {} }));
-import { diagnoseTrip, haversineKm, inRwanda } from './trip-diagnosis';
+import { diagnoseTrip, diagnoseDelivery, haversineKm, inRwanda } from './trip-diagnosis';
 import { flagFinance, kigaliDayStart } from './finance-review';
 import { encryptSecret, decryptSecret } from './claude.client';
 import { staffMatchesDept, plainText } from './support-agent.service';
@@ -61,4 +61,15 @@ describe('Eva watch rules', () => {
     expect(a.map(x => x.dept)).toEqual(['OPERATIONS', 'DRIVER_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE']);
     expect(a[0].priority).toBe('URGENT'); expect(a.every(x => x.key.includes(':'))).toBe(true);
   });
+});
+
+describe('delivery diagnosis', () => {
+  const now = new Date('2027-01-02T12:00:00Z'); const ago = (m: number) => new Date(now.getTime() - m * 60000);
+  const d = { status: 'COURIER_ASSIGNED', pickupLat: -1.95, pickupLng: 30.06, dropoffLat: -1.97, dropoffLng: 30.1, createdAt: ago(40), assignedAt: ago(30), pickedUpAt: null, deliveredAt: null, hasDriver: true };
+  it('flags a courier who has not picked up and gives an ETA', () => {
+    const f = diagnoseDelivery(d, { lat: -1.99, lng: 30.06 }, now).findings.join(' ');
+    expect(f).toMatch(/assigned 30 minutes ago/); expect(f).toMatch(/km from the pickup.*minutes away/);
+  });
+  it('flags no courier after 10 minutes', () => { expect(diagnoseDelivery({ ...d, status: 'REQUESTED', assignedAt: null, hasDriver: false, createdAt: ago(12) }, null, now).findings.join(' ')).toMatch(/No courier has accepted/); });
+  it('flags a slow delivery', () => { expect(diagnoseDelivery({ ...d, status: 'PICKED_UP', pickedUpAt: ago(50) }, null, now).findings.join(' ')).toMatch(/not delivered yet/); });
 });

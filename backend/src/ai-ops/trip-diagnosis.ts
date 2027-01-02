@@ -40,7 +40,8 @@ export function diagnoseTrip(t: TripLike, driver: { lat: number | null; lng: num
     if (driver && driver.lat != null && driver.lng != null) {
       const toPickup = haversineKm(driver.lat, driver.lng, t.pickupLat, t.pickupLng);
       const toDest = haversineKm(driver.lat, driver.lng, t.destinationLat, t.destinationLng);
-      findings.push(`Driver's latest known position is ${toPickup.toFixed(1)} km from the pickup and ${toDest.toFixed(1)} km from the destination.`);
+      const target = ['REQUESTED', 'SEARCHING_DRIVER', 'DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE'].includes(t.status) ? toPickup : toDest;
+      findings.push(`Driver's latest known position is ${toPickup.toFixed(1)} km from the pickup and ${toDest.toFixed(1)} km from the destination (roughly ${etaMinutes(target)} minutes away at city speed).`);
     } else if (t.hasDriver) findings.push('The driver has no recent location on record.');
   }
   if (t.status === 'RIDE_COMPLETED' && t.finalFare != null && t.estimatedFare > 0) {
@@ -52,4 +53,30 @@ export function diagnoseTrip(t: TripLike, driver: { lat: number | null; lng: num
   if (t.status === 'RIDE_COMPLETED' && !['CASH', 'WALLET'].includes(t.paymentMethod) && !t.momoRef) findings.push('The ride was completed with a non-cash payment method but no payment reference is recorded.');
   if (t.cancelReason) findings.push(`Cancel reason on file: ${t.cancelReason}.`);
   return { timeline, straightLineKm: straight == null ? null : Math.round(straight * 10) / 10, findings };
+}
+
+/** Rough minutes at Kigali city speed (about 20 km/h). Only a guide, never a promise. */
+export const etaMinutes = (km: number) => Math.max(1, Math.round((km / 20) * 60));
+
+export type DeliveryLike = {
+  status: string; pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number;
+  createdAt: Date; assignedAt: Date | null; pickedUpAt: Date | null; deliveredAt: Date | null; hasDriver: boolean;
+};
+export function diagnoseDelivery(d: DeliveryLike, driver: { lat: number | null; lng: number | null } | null, now = new Date()) {
+  const findings: string[] = [];
+  const age = mins(d.createdAt, now) ?? 0;
+  if (d.status === 'REQUESTED') {
+    if (age >= 10) findings.push(`No courier has accepted this delivery after ${age} minutes.`);
+  } else if (d.status === 'COURIER_ASSIGNED') {
+    const since = mins(d.assignedAt, now) ?? 0;
+    if (since >= 20) findings.push(`A courier was assigned ${since} minutes ago but has not picked the package up yet.`);
+    if (driver && driver.lat != null && driver.lng != null) { const km = haversineKm(driver.lat, driver.lng, d.pickupLat, d.pickupLng); findings.push(`Courier is ${km.toFixed(1)} km from the pickup (roughly ${etaMinutes(km)} minutes away).`); }
+    else if (d.hasDriver) findings.push('The courier has no recent location on record.');
+  } else if (d.status === 'PICKED_UP') {
+    const since = mins(d.pickedUpAt, now) ?? 0;
+    if (since >= 45) findings.push(`The package was picked up ${since} minutes ago and is not delivered yet.`);
+    if (driver && driver.lat != null && driver.lng != null) { const km = haversineKm(driver.lat, driver.lng, d.dropoffLat, d.dropoffLng); findings.push(`Courier is ${km.toFixed(1)} km from the drop-off (roughly ${etaMinutes(km)} minutes away).`); }
+    else if (d.hasDriver) findings.push('The courier has no recent location on record.');
+  }
+  return { minutesSinceRequested: age, findings };
 }

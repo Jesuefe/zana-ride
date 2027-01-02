@@ -196,7 +196,7 @@ export class AdminSupportChatsController {
     if (!text || text.length > 1500) throw new BadRequestException('Write 1–1500 characters for Eva');
     const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true, tags: true } });
     if (!chat) throw new NotFoundException('Support chat not found');
-    if (!chat.tags.includes('AI escalated')) throw new BadRequestException('Eva did not escalate this chat. Reply to the customer directly instead.');
+    if (!chat.tags.some(t => t === 'AI escalated' || t.startsWith('Eva action:'))) throw new BadRequestException('Eva did not escalate this chat. Reply to the customer directly instead.');
     const authorName = await staffName(this.prisma, user.sub);
     await this.prisma.supportMessage.create({ data: { chatId: id, sender: 'note', text: `To Eva (${status.replace('_', ' ').toLowerCase()}): ${text}`, authorId: user.sub, authorName } });
     void this.ai?.onStaffUpdate(id, { name: authorName, status, text });

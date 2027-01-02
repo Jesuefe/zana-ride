@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
 import { ClaudeClient, ClaudeMessage, ClaudeTool, ClaudeBlock } from './claude.client';
-import { diagnoseTrip } from './trip-diagnosis';
+import { diagnoseTrip, diagnoseDelivery } from './trip-diagnosis';
 
 export const AI_NAME = 'Eva';
 export const AI_NAMES = ['Eva', 'Zana Assistant'];
@@ -16,7 +16,10 @@ HOW YOU WRITE (most important):
 - Answer the question first. Ask at most ONE question at a time, and only if you truly need it.
 - No filler ("I understand your frustration", "Thank you for reaching out"), no repeating what they said, no long apologies. A short "sorry about that" is enough when something went wrong.
 - Reply in the customer's language (English, French or Kinyarwanda), matching their tone.
-HOW YOU WORK:
+HOW YOU WORK (solve first):
+- Your job is to SOLVE problems yourself. Most questions ("where is my rider", "why this fare", "where is my order") can be answered by checking the data and telling the customer exactly what you see, including how far the driver is and roughly how long it will take. Do that first, in your reply.
+- When something is late or stuck and a person must act (a delayed or silent driver, a courier who has not picked up, a stuck order), do BOTH in the same turn: answer the customer with the facts, AND use request_team_action to tell the right team exactly what to do (for example "call the driver and ask why he has not moved"). The chat stays with you. This is not an escalation and you do not hand the customer off.
+- Use escalate only for things you truly cannot handle and that need a person to take over the conversation (money owed, refunds, serious complaints, safety).
 - Reply ONLY to the customer's latest message. Earlier unanswered messages are context, do not answer them again. A greeting like "hi" just gets a short friendly greeting back.
 - Use the tools before saying anything about a ride, payment or wallet. Never guess. If the data shows no problem, say so plainly.
 - For a charge on a specific ride, call get_wallet_summary with that trip_id. The latest-transactions list is only the last 8 entries and older rides will not be in it. Only say a charge is missing if the ride-specific lookup comes back empty.
@@ -33,6 +36,8 @@ const TOOLS: ClaudeTool[] = [
   { name: 'get_recent_trips', description: 'Latest rides of this customer with status, fare, times and addresses.', input_schema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } } },
   { name: 'get_trip_detail', description: 'Full detail of one ride: coordinates, timeline, fare, payment, driver last known position and an automatic list of findings about what looks wrong.', input_schema: { type: 'object', properties: { trip_id: { type: 'string' } }, required: ['trip_id'] } },
   { name: 'get_wallet_summary', description: "The customer's wallet balance, frozen status, the latest 8 transactions, top-up refunds, and (when trip_id is given) every wallet entry tied to that ride: fare, processing fee, tip, refunds.", input_schema: { type: 'object', properties: { trip_id: { type: 'string' } } } },
+  { name: 'get_deliveries', description: "Latest deliveries and marketplace orders of this customer with status, courier position, timing and an automatic list of findings (late, no courier, stuck).", input_schema: { type: 'object', properties: {} } },
+  { name: 'request_team_action', description: 'Ask a department to do something specific right now (call a driver, chase a courier, check a payment) WITHOUT handing the chat over. Give a clear action in one or two sentences. Pass trip_id or delivery_id so the team gets the driver name, phone and plate automatically.', input_schema: { type: 'object', properties: { department: { type: 'string', enum: [...DEPARTMENTS] }, priority: { type: 'string', enum: ['NORMAL', 'HIGH', 'URGENT'] }, action: { type: 'string' }, trip_id: { type: 'string' }, delivery_id: { type: 'string' } }, required: ['department', 'priority', 'action'] } },
   { name: 'list_markets', description: 'Active Zana markets (name, address, prep time). Use when the customer asks which markets exist.', input_schema: { type: 'object', properties: {} } },
   { name: 'search_products', description: 'Products available to order right now (approved, in stock) with price in RWF. Filter by words in the name and/or a market name. Use when the customer asks what is available, what something costs, or what a market sells.', input_schema: { type: 'object', properties: { query: { type: 'string' }, market: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 12 } } } },
   { name: 'close_chat', description: 'End this conversation after the customer says they are done or asks to close it. An escalation already sent to a team still stands.', input_schema: { type: 'object', properties: {} } },
@@ -148,6 +153,15 @@ export class SupportAgentService {
       const rows = await this.prisma.order.findMany({ where: { customerId: uid }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, status: true, total: true, paid: true, createdAt: true } });
       return rows;
     }
+    if (name === 'get_deliveries') {
+      const rows = await this.prisma.delivery.findMany({ where: { OR: [{ customerId: uid }, { order: { customerId: uid } }] }, orderBy: { createdAt: 'desc' }, take: 4, include: { driver: { select: { lastLat: true, lastLng: true, plate: true, user: { select: { firstName: true } } } }, order: { select: { status: true, paid: true, total: true } } } });
+      return rows.map(d => ({ id: d.id, status: d.status, orderStatus: d.order?.status ?? null, item: cap(d.itemDescription, 60), from: cap(d.pickupAddress, 60), to: cap(d.dropoffAddress, 60), fee: d.fee, paid: d.paid, requestedAt: d.createdAt, pickedUpAt: d.pickedUpAt, deliveredAt: d.deliveredAt, courier: d.driver ? { firstName: d.driver.user?.firstName, lastLat: d.driver.lastLat, lastLng: d.driver.lastLng } : null, ...diagnoseDelivery({ ...d, hasDriver: Boolean(d.driverId) }, d.driver ? { lat: d.driver.lastLat, lng: d.driver.lastLng } : null) }));
+    }
+    if (name === 'request_team_action') {
+      const dept = (DEPARTMENTS as readonly string[]).includes(input.department) ? (input.department as Department) : 'OPERATIONS';
+      const priority = ['NORMAL', 'HIGH', 'URGENT'].includes(input.priority) ? String(input.priority) : 'HIGH';
+      return this.requestAction(chat.id, uid, dept, priority, cap(input.action, 500), String(input.trip_id ?? ''), String(input.delivery_id ?? ''));
+    }
     if (name === 'list_markets') {
       const rows = await this.prisma.market.findMany({ where: { active: true }, orderBy: { name: 'asc' }, take: 20, select: { name: true, address: true, prepMinutes: true } });
       return rows.map(m => ({ name: m.name, address: cap(m.address, 80), prepMinutes: m.prepMinutes }));
@@ -179,6 +193,31 @@ export class SupportAgentService {
       return { ok: true, department: dept };
     }
     return { error: 'unknown tool' };
+  }
+
+  /** Eva asks a team to act now. The chat stays with Eva; the team gets the driver's name, phone and plate from our own data. */
+  async requestAction(chatId: string, userId: string, dept: Department, priority: string, action: string, tripId: string, deliveryId: string) {
+    const chat = await this.prisma.supportChat.findUnique({ where: { id: chatId }, select: { tags: true, priority: true } });
+    const tag = `Eva action: ${dept}`;
+    if (chat?.tags.includes(tag)) return { ok: true, note: 'That team was already asked. Tell the customer it is being handled.' };
+    const cust = await this.prisma.user.findUnique({ where: { id: userId }, select: { firstName: true, lastName: true, phone: true } });
+    let who = '';
+    const idOk = (v: string) => /^[0-9a-f-]{8,40}$/i.test(v);
+    if (idOk(tripId)) { const t = await this.prisma.trip.findFirst({ where: { id: tripId, customerId: userId }, select: { id: true, driver: { select: { plate: true, user: { select: { firstName: true, lastName: true, phone: true } } } } } }); if (t?.driver) who = `Driver: ${[t.driver.user?.firstName, t.driver.user?.lastName].filter(Boolean).join(' ')}, ${t.driver.user?.phone}, plate ${t.driver.plate}. Ride ${t.id.slice(0, 8)}.`; }
+    else if (idOk(deliveryId)) { const d = await this.prisma.delivery.findFirst({ where: { id: deliveryId, OR: [{ customerId: userId }, { order: { customerId: userId } }] }, select: { id: true, driver: { select: { plate: true, user: { select: { firstName: true, lastName: true, phone: true } } } } } }); if (d?.driver) who = `Courier: ${[d.driver.user?.firstName, d.driver.user?.lastName].filter(Boolean).join(' ')}, ${d.driver.user?.phone}, plate ${d.driver.plate}. Delivery ${d.id.slice(0, 8)}.`; }
+    const body = `${action} ${who} Customer: ${[cust?.firstName, cust?.lastName].filter(Boolean).join(' ')} ${cust?.phone ?? ''}. Reply to Eva on the support chat when done.`.trim();
+    const rank: Record<string, number> = { LOW: 0, NORMAL: 1, HIGH: 2, URGENT: 3 };
+    await this.prisma.$transaction(async tx => {
+      await tx.supportChat.update({ where: { id: chatId }, data: { tags: Array.from(new Set([...(chat?.tags ?? []), tag])), ...((rank[priority] ?? 1) > (rank[chat?.priority ?? 'NORMAL'] ?? 1) ? { priority } : {}) } });
+      await tx.supportMessage.create({ data: { chatId, sender: 'note', text: `${AI_NAME} asked ${dept} (${priority}): ${body}`.slice(0, 3900), authorName: AI_NAME } });
+    });
+    const staff = await this.prisma.staffMember.findMany({ where: { active: true }, select: { id: true, accessRole: true, extraAccessRoles: true } });
+    const targets = staff.filter(x => staffMatchesDept(x, dept));
+    if (targets.length) await this.prisma.staffNotification.createMany({ data: targets.map(x => ({ staffMemberId: x.id, type: 'EVA_ACTION_REQUEST', title: `${priority === 'URGENT' ? 'URGENT: ' : ''}Eva needs your team to act`, body: cap(body, 300) })) });
+    await this.audit.record({ actorType: 'SYSTEM_JOB', action: 'AI_TEAM_ACTION_REQUESTED', module: 'ai-ops', entityType: 'SupportChat', entityId: chatId, result: 'SUCCESS', metadata: { dept, priority, notified: targets.length } });
+    const to = (await this.claude.getFeatures()).digestEmail;
+    if (to && (priority !== 'NORMAL' || !targets.length)) this.email.send(to, `${AI_NAME} needs ${dept} to act`, `<p>${esc(body)}</p>${targets.length ? '' : '<p>No staff member is set up for this department.</p>'}`).catch(() => undefined);
+    return { ok: true, department: dept };
   }
 
   async escalate(chatId: string, dept: Department, priority: string, summary: string) {
