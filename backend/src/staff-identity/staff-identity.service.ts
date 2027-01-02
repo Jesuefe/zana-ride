@@ -29,6 +29,20 @@ export class StaffIdentityService {
 
   async myRecord(c: Caller) { return (await this.me(c)) ?? null; }
 
+  /** Lost phone: admin clears the authenticator. The person must sign in again and set a new one; old sessions stop working. */
+  async resetAuthenticator(c: Caller, staffId: string) {
+    if (!this.isAdmin(c)) throw new ForbiddenException('ADMIN_ONLY');
+    const staff = await this.prisma.staffMember.findUnique({ where: { id: staffId }, select: { userId: true } });
+    if (!staff?.userId) throw new NotFoundException('STAFF_NOT_FOUND');
+    if (staff.userId === uid(c)) throw new ForbiddenException('CANNOT_RESET_OWN_AUTHENTICATOR');
+    const a = await this.actor(c);
+    await this.prisma.$transaction(async tx => {
+      await tx.user.update({ where: { id: staff.userId! }, data: { adminTotpEnabled: false, adminTotpEnabledAt: null, adminTotpSecretEnc: null, adminTotpPendingSecretEnc: null, adminTotpRecoveryCodes: null } });
+      await this.audit.recordRequired({ ...a, action: 'STAFF_AUTHENTICATOR_RESET', module: 'SECURITY', entityType: 'StaffMember', entityId: staffId, result: 'SUCCESS' }, tx);
+    });
+    return { ok: true };
+  }
+
   // ── employee codes ───────────────────────────────────────────────
   async backfillCodes(c: Caller, dryRun: boolean) {
     this.requireHr(c);

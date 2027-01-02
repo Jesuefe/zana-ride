@@ -35,7 +35,7 @@ export default function PeoplePage() {
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {note && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{note}</p>}
       <div className="flex flex-wrap gap-2">{tabs.map(([k, l]) => <button key={k} onClick={() => { setTab(k); setError(''); setNote(''); }} className={`rounded-full px-4 py-1.5 text-sm font-semibold ${tab === k ? 'bg-[#00A082] text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>{l}</button>)}</div>
-      {tab === 'directory' && <Directory isHr={isHr} setError={setError} setNote={setNote} />}
+      {tab === 'directory' && <Directory isHr={isHr} isAdmin={isAdmin} setError={setError} setNote={setNote} />}
       {tab === 'me' && <MyArea setError={setError} setNote={setNote} />}
       {tab === 'photos' && isHr && <PhotoReview setError={setError} setNote={setNote} />}
       {tab === 'departments' && isHr && <Departments setError={setError} setNote={setNote} />}
@@ -44,12 +44,13 @@ export default function PeoplePage() {
   );
 }
 
-function Directory({ isHr, setError, setNote }: { isHr: boolean; setError: (s: string) => void; setNote: (s: string) => void }) {
+function Directory({ isHr, isAdmin, setError, setNote }: { isHr: boolean; isAdmin: boolean; setError: (s: string) => void; setNote: (s: string) => void }) {
   const [rows, setRows] = useState<any[]>([]); const [depts, setDepts] = useState<any[]>([]); const [q, setQ] = useState(''); const [edit, setEdit] = useState<any>(null); const [plan, setPlan] = useState<any>(null);
   const load = () => { api.get<any[]>('/staff-identity/directory').then(setRows).catch(e => setError(msg(e))); api.get<any[]>('/staff-identity/departments').then(setDepts).catch(() => {}); };
   useEffect(load, []);
   const shown = rows.filter(r => `${r.name} ${r.displayName ?? ''} ${r.employeeCode ?? ''} ${r.role}`.toLowerCase().includes(q.toLowerCase()));
   const save = async () => { try { await api.patch(`/staff-identity/staff/${edit.id}`, { displayName: edit.displayName, departmentId: edit.departmentId || null, managerId: edit.managerId || null, workMode: edit.workMode || null, canViewAudit: edit.canViewAudit }); setNote('Saved'); setEdit(null); load(); } catch (e) { setError(msg(e)); } };
+  const resetAuth = async () => { if (!window.confirm(`Reset the authenticator for ${edit.name}? They must sign in again and set up a new one.`)) return; try { await api.post(`/staff-identity/staff/${edit.id}/reset-authenticator`); setNote('Authenticator reset'); setEdit(null); } catch (e) { setError(msg(e)); } };
   const dry = async () => { try { setPlan(await api.post('/staff-identity/codes/backfill', { dryRun: true })); } catch (e) { setError(msg(e)); } };
   const apply = async () => { if (!window.confirm(`Give employee codes to ${plan.assignments.length} staff? Codes are never reused.`)) return; try { const r: any = await api.post('/staff-identity/codes/backfill', { dryRun: false }); setNote(`${r.assigned} codes assigned`); setPlan(null); load(); } catch (e) { setError(msg(e)); } };
   return (
@@ -68,6 +69,7 @@ function Directory({ isHr, setError, setNote }: { isHr: boolean; setError: (s: s
         <label className="block text-xs font-semibold text-slate-600">Manager<select value={edit.managerId ?? ''} onChange={e => setEdit({ ...edit, managerId: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"><option value="">None</option>{rows.filter(x => x.id !== edit.id).map(x => <option key={x.id} value={x.id}>{x.name} {x.employeeCode ?? ''}</option>)}</select></label>
         <label className="block text-xs font-semibold text-slate-600">Work mode<select value={edit.workMode ?? ''} onChange={e => setEdit({ ...edit, workMode: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"><option value="">Not set</option>{WORK_MODES.map(w => <option key={w} value={w}>{w.replace('_', ' ')}</option>)}</select></label>
         <label className="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" checked={!!edit.canViewAudit} onChange={e => setEdit({ ...edit, canViewAudit: e.target.checked })} />Can open the audit log</label>
+        {isAdmin && <button onClick={resetAuth} className="text-xs font-semibold text-red-600 underline">Reset authenticator (lost phone)</button>}
         <div className="flex justify-end gap-2"><button onClick={() => setEdit(null)} className="rounded-lg px-3 py-2 text-sm">Cancel</button><button onClick={save} className="rounded-lg bg-[#00A082] px-4 py-2 text-sm font-semibold text-white">Save</button></div>
       </div></div>}
     </div>

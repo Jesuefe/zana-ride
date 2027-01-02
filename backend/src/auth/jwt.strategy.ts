@@ -1,3 +1,4 @@
+import { TOTP_ROLES, totpSessionValid } from './totp-roles';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -48,15 +49,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('ACCOUNT_NOT_ACTIVE');
     }
-    if (payload.role === 'ADMIN') {
-      if (
-        !user.adminTotpEnabled ||
-        !user.adminTotpEnabledAt ||
-        typeof payload.adminTotpVerifiedAt !== 'number' ||
-        payload.adminTotpVerifiedAt < user.adminTotpEnabledAt.getTime()
-      ) {
-        throw new UnauthorizedException('ADMIN_TOTP_REQUIRED');
-      }
+    if (TOTP_ROLES.includes(payload.role) && !totpSessionValid(payload, user)) {
+      throw new UnauthorizedException('ADMIN_TOTP_REQUIRED');
     }
     if (payload.role === 'STAFF') {
       if (!user.staffMember?.active) {

@@ -16,6 +16,8 @@ export class StaffIdentityController {
   @Get('staff/:id') profile(@Req() req: any, @Param('id') id: string) { return this.svc.profile(this.who(req), id); }
   @Patch('staff/:id') update(@Req() req: any, @Param('id') id: string, @Body() body: any) { return this.svc.updateProfile(this.who(req), id, body ?? {}); }
 
+  @Post('staff/:id/reset-authenticator') resetAuth(@Req() req: any, @Param('id') id: string) { return this.svc.resetAuthenticator(this.who(req), id); }
+
   @Post('codes/backfill') backfill(@Req() req: any, @Body() body: { dryRun?: boolean }) { return this.svc.backfillCodes(this.who(req), body?.dryRun !== false); }
 
   @Get('departments') departments() { return this.svc.listDepartments(); }

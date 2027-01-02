@@ -115,3 +115,19 @@ describe('photo review', () => {
     await expect(s.reviewPhoto(hr, 'p', true)).rejects.toThrow('audit down');
   });
 });
+
+describe('authenticator reset', () => {
+  it('admin only, never your own, and audited in the same transaction', async () => {
+    const { s, prisma, audit } = svc();
+    const userUpdate = jest.fn();
+    prisma.staffMember.findUnique.mockResolvedValue({ userId: 'u-target' });
+    prisma.$transaction = async (fn: any) => fn({ user: { update: userUpdate } });
+    await expect(s.resetAuthenticator(hr, 's')).rejects.toThrow('ADMIN_ONLY');
+    prisma.staffMember.findUnique.mockResolvedValue({ userId: 'u-admin' });
+    await expect(s.resetAuthenticator(admin, 's')).rejects.toThrow('CANNOT_RESET_OWN_AUTHENTICATOR');
+    prisma.staffMember.findUnique.mockResolvedValue({ userId: 'u-target' });
+    await s.resetAuthenticator(admin, 's');
+    expect(userUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'u-target' }, data: expect.objectContaining({ adminTotpEnabled: false, adminTotpSecretEnc: null }) }));
+    expect(audit.recordRequired).toHaveBeenCalledWith(expect.objectContaining({ action: 'STAFF_AUTHENTICATOR_RESET' }), expect.anything());
+  });
+});
