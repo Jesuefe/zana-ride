@@ -107,8 +107,8 @@ const STAFF_PAGES: Record<string, string[]> = {
   MERCHANT_OPERATIONS: ['Team requests', 'My performance', 'Assisted Onboarding', 'Pending Products', 'Orders', 'Merchants', 'Packaging'],
   CUSTOMER_SUPPORT: ['Team requests', 'My performance', 'Account deletions', 'Cancellations', 'Support', 'Orders', 'Merchants'],
 };
-const staffNav = (accessRole: string, safety: boolean) => {
-  const pages = STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS;
+const staffNav = (accessRoles: string[], safety: boolean) => {
+  const pages = Array.from(new Set(accessRoles.flatMap(r => STAFF_PAGES[r] ?? (r === 'FINANCE' ? [] : STAFF_PAGES.OPERATIONS))));
   return ALL_WORKER_NAV.filter(item => pages.includes(item.label) || (safety && item.label === 'Safety'));
 };
 
@@ -117,6 +117,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   const [mode, setMode] = useState<'senior' | 'worker'>('senior');
   const [staffAccessRole, setStaffAccessRole] = useState('');
+  const [staffRoles, setStaffRoles] = useState<string[]>([]);
   const [isSafetyStaff, setIsSafetyStaff] = useState(false);
   const { choice, setChoice } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -221,16 +222,18 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         api.get<any>('/admin/me').then(me => {
           const accessRole = me?.accessRole || 'OPERATIONS';
           setStaffAccessRole(accessRole);
+          const roles: string[] = Array.isArray(me?.accessRoles) && me.accessRoles.length ? me.accessRoles : [accessRole];
+          setStaffRoles(roles);
           // The Safety page opens only for people added to a response team.
           api.get<any>('/safety/me').then(() => setIsSafetyStaff(true)).catch(() => setIsSafetyStaff(false));
-          if (accessRole === 'FINANCE') {
+          if (roles.length === 1 && accessRole === 'FINANCE') {
             const financePaths = ['/dashboard/financial', '/dashboard/impact-funds', '/dashboard/expenses', '/dashboard/finance-controls'];
             if (pathname === '/dashboard' || !financePaths.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard/financial');
           } else {
             const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/app-releases', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones', '/dashboard/security'];
             if (adminOnly.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
             // Any page outside this staff type's menu sends them back to the start page.
-            const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', ...ALL_WORKER_NAV.filter(i => (STAFF_PAGES[accessRole] ?? STAFF_PAGES.OPERATIONS).includes(i.label)).map(i => i.href)];
+            const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', ...ALL_WORKER_NAV.filter(i => roles.flatMap(r => STAFF_PAGES[r] ?? []).includes(i.label)).map(i => i.href), ...(roles.includes('FINANCE') ? FINANCE_NAV.map(i => i.href) : [])];
             if (pathname !== '/dashboard' && !allowed.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
           }
         }).catch(() => router.replace('/dashboard'));
@@ -246,7 +249,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     }
   }, [router, pathname]);
 
-  const nav = mode === 'senior' ? SENIOR_NAV : staffAccessRole === 'FINANCE' ? FINANCE_NAV : staffNav(staffAccessRole, isSafetyStaff);
+  const heldRoles = staffRoles.length ? staffRoles : [staffAccessRole || 'OPERATIONS'];
+  const nav = mode === 'senior' ? SENIOR_NAV : heldRoles.length === 1 && heldRoles[0] === 'FINANCE' ? FINANCE_NAV : [...(heldRoles.includes('FINANCE') ? FINANCE_NAV : []), ...staffNav(heldRoles.filter(r => r !== 'FINANCE'), isSafetyStaff)];
   const activeItem = nav.find(item => pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))) || nav.find(item => item.href === pathname);
   const pageTitle = pathname === '/dashboard' ? 'Overview' : (activeItem?.label || pathname.split('/').filter(Boolean).pop()?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || 'Workspace');
   const handleLogout = () => { if (mode === 'worker') api.post('/admin/performance/session-end', { reason: 'LOGOUT' }).catch(() => {}); clearToken(); router.push('/login'); };

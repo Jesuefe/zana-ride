@@ -40,7 +40,7 @@ export class RolesGuard implements CanActivate {
 
     const path = request.path.replace(/^\/api\/v1/, '');
     const method = request.method;
-    const accessRole = user.accessRole || 'OPERATIONS';
+    const heldRoles: string[] = Array.isArray(user.accessRoles) && user.accessRoles.length ? user.accessRoles : [user.accessRole || 'OPERATIONS'];
 
     const readOnly = method === 'GET';
     const commonReads = ['/admin/me', '/admin/search', '/admin/users', '/admin/users/'];
@@ -75,61 +75,65 @@ export class RolesGuard implements CanActivate {
     // Cancellation tracking and driver holds: the service lets support view and only operations or admins act.
     if (matches(['/admin/cancellations'])) return true;
 
-    if (accessRole === 'OPERATIONS') {
-      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads) || dispatchRoutes.some(r => r.test(path)))) ||
-        (method === 'POST' && dispatchWrites.some(r => r.test(path))) ||
-        // Narrow repairs with a written reason; each is audited by the service.
-        (method === 'POST' && /^\/admin\/ops-fixes\/(orders|deliveries)\/[^/]+\/(status|cancel|reassign)$/.test(path)) ||
-        (!readOnly && matches(['/admin/notifications']));
-    }
+    // A person may hold several sections (for example driver operations plus support): any one of them may allow the call.
+    const allowedFor = (accessRole: string): boolean => {
+      if (accessRole === 'OPERATIONS') {
+        return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads) || dispatchRoutes.some(r => r.test(path)))) ||
+          (method === 'POST' && dispatchWrites.some(r => r.test(path))) ||
+          // Narrow repairs with a written reason; each is audited by the service.
+          (method === 'POST' && /^\/admin\/ops-fixes\/(orders|deliveries)\/[^/]+\/(status|cancel|reassign)$/.test(path)) ||
+          (!readOnly && matches(['/admin/notifications']));
+      }
 
-    if (accessRole === 'DRIVER_OPERATIONS') {
-      const driverWriteRoutes = [
-        /^\/admin\/drivers\/[^/]+\/(profile|review)$/,
-        /^\/admin\/drivers\/[^/]+\/vehicles\/[^/]+(\/status)?$/,
-        /^\/admin\/drivers\/documents\/[^/]+\/(verify|metadata)$/,
-        /^\/admin\/drivers\/[^/]+\/(approve|reject|suspend)$/,
-      ];
-      // Helping a driver sign up is part of the job; merchants are not.
-      const onboarding = (method === 'POST' && (path === '/admin/onboarding/driver' || /^\/admin\/onboarding\/driver\/[^/]+\/documents$/.test(path) || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path))) ||
-        (readOnly && /^\/admin\/onboarding\/(pending\/driver|driver\/[^/]+)$/.test(path));
-      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(['/admin/drivers', '/admin/drivers/']))) ||
-        onboarding ||
-        (method === 'PATCH' && driverWriteRoutes.some(route => route.test(path)));
-    }
+      if (accessRole === 'DRIVER_OPERATIONS') {
+        const driverWriteRoutes = [
+          /^\/admin\/drivers\/[^/]+\/(profile|review)$/,
+          /^\/admin\/drivers\/[^/]+\/vehicles\/[^/]+(\/status)?$/,
+          /^\/admin\/drivers\/documents\/[^/]+\/(verify|metadata)$/,
+          /^\/admin\/drivers\/[^/]+\/(approve|reject|suspend)$/,
+        ];
+        // Helping a driver sign up is part of the job; merchants are not.
+        const onboarding = (method === 'POST' && (path === '/admin/onboarding/driver' || /^\/admin\/onboarding\/driver\/[^/]+\/documents$/.test(path) || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path))) ||
+          (readOnly && /^\/admin\/onboarding\/(pending\/driver|driver\/[^/]+)$/.test(path));
+        return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(['/admin/drivers', '/admin/drivers/']))) ||
+          onboarding ||
+          (method === 'PATCH' && driverWriteRoutes.some(route => route.test(path)));
+      }
 
-    if (accessRole === 'MARKET_OPERATIONS') {
-      return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads))) ||
-        (!readOnly && matches(['/admin/agents/']));
-    }
+      if (accessRole === 'MARKET_OPERATIONS') {
+        return (readOnly && (matches(commonReads) || matches(merchantReads) || matches(operationReads) || matches(marketReads))) ||
+          (!readOnly && matches(['/admin/agents/']));
+      }
 
-    if (accessRole === 'MERCHANT_OPERATIONS') {
-      const merchantWrites = [
-        /^\/admin\/merchants\/[^/]+\/(approve|suspend|reject)$/,
-        /^\/admin\/merchants\/[^/]+\/location\/(verify|unverify)$/,
-        /^\/admin\/products\/[^/]+\/review$/,
-        /^\/admin\/merchant-leads\/[^/]+$/,
-        /^\/admin\/packaging\/(requests\/[^/]+\/(approve|reject|fulfil|recall)|merchants\/[^/]+\/(capacity|type)|dispatch)$/,
-      ];
-      const reads = ['/admin/products', '/admin/packaging', '/admin/merchant-leads', '/admin/merchants'];
-      return (readOnly && (matches(commonReads) || matches(operationReads) || matches(reads))) ||
-        (readOnly && /^\/admin\/onboarding\/(pending\/merchant|merchant\/[^/]+(\/file\/[a-z]+)?)$/.test(path)) ||
-        (method === 'POST' && /^\/admin\/onboarding\/merchant\/[^/]+\/documents$/.test(path)) ||
-        (method === 'POST' && (path === '/admin/onboarding/merchant' || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path))) ||
-        ((method === 'PATCH' || method === 'POST') && merchantWrites.some(r => r.test(path)));
-    }
+      if (accessRole === 'MERCHANT_OPERATIONS') {
+        const merchantWrites = [
+          /^\/admin\/merchants\/[^/]+\/(approve|suspend|reject)$/,
+          /^\/admin\/merchants\/[^/]+\/location\/(verify|unverify)$/,
+          /^\/admin\/products\/[^/]+\/review$/,
+          /^\/admin\/merchant-leads\/[^/]+$/,
+          /^\/admin\/packaging\/(requests\/[^/]+\/(approve|reject|fulfil|recall)|merchants\/[^/]+\/(capacity|type)|dispatch)$/,
+        ];
+        const reads = ['/admin/products', '/admin/packaging', '/admin/merchant-leads', '/admin/merchants'];
+        return (readOnly && (matches(commonReads) || matches(operationReads) || matches(reads))) ||
+          (readOnly && /^\/admin\/onboarding\/(pending\/merchant|merchant\/[^/]+(\/file\/[a-z]+)?)$/.test(path)) ||
+          (method === 'POST' && /^\/admin\/onboarding\/merchant\/[^/]+\/documents$/.test(path)) ||
+          (method === 'POST' && (path === '/admin/onboarding/merchant' || /^\/admin\/onboarding\/[^/]+\/resend-credentials$/.test(path))) ||
+          ((method === 'PATCH' || method === 'POST') && merchantWrites.some(r => r.test(path)));
+      }
 
-    if (accessRole === 'CUSTOMER_SUPPORT') {
-      return (readOnly && (matches(commonReads) || matches(peopleReads) || matches(supportReads))) ||
-        (matches(supportDesk) && (readOnly || path.startsWith('/admin/support/'))) ||
-        ((!readOnly) && (matches(['/admin/notifications']) || matches(['/admin/support/tickets', '/admin/support/tickets/'])));
-    }
+      if (accessRole === 'CUSTOMER_SUPPORT') {
+        return (readOnly && (matches(commonReads) || matches(peopleReads) || matches(supportReads))) ||
+          (matches(supportDesk) && (readOnly || path.startsWith('/admin/support/'))) ||
+          ((!readOnly) && (matches(['/admin/notifications']) || matches(['/admin/support/tickets', '/admin/support/tickets/'])));
+      }
 
-    if (accessRole === 'FINANCE') {
-      const financeReads = ['/admin/me', '/admin/financial', '/admin/expenses', '/admin/staff', '/admin/payroll', '/admin/salary-payments', '/admin/contractor-invoices', '/admin/statutory-remittances', '/admin/impact-funds', '/admin/commissions', '/admin/accounting/ledger', '/admin/settlements', '/admin/audit'];
-      return (readOnly && matches(financeReads)) || (method === 'POST' && path === '/admin/impact-funds/disbursements');
-    }
+      if (accessRole === 'FINANCE') {
+        const financeReads = ['/admin/me', '/admin/financial', '/admin/expenses', '/admin/staff', '/admin/payroll', '/admin/salary-payments', '/admin/contractor-invoices', '/admin/statutory-remittances', '/admin/impact-funds', '/admin/commissions', '/admin/accounting/ledger', '/admin/settlements', '/admin/audit'];
+        return (readOnly && matches(financeReads)) || (method === 'POST' && path === '/admin/impact-funds/disbursements');
+      }
 
-    return false;
+      return false;
+    };
+    return heldRoles.some(allowedFor);
   }
 }

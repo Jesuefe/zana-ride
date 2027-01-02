@@ -146,7 +146,16 @@ export class FinancialService {
 
   // ─── STAFF & SALARY ────────────────────────────────────────────────────
 
-  async createStaff(data: { name: string; role: string; accessRole?: string; phone: string; email?: string; password: string; salary: number; startDate?: Date; department?: string; employmentType?: string }, actorId?: string) {
+  /** Extra sections a person holds besides their main one, stored as a comma-separated list. */
+  private cleanExtraRoles(input: unknown, main?: string): string | null {
+    if (input === undefined || input === null) return null;
+    const list = (Array.isArray(input) ? input : String(input).split(',')).map(x => String(x).trim()).filter(Boolean);
+    for (const r of list) if (!['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'].includes(r)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
+    const uniq = Array.from(new Set(list)).filter(r => r !== main);
+    return uniq.length ? uniq.join(',') : null;
+  }
+
+  async createStaff(data: { name: string; role: string; accessRole?: string; extraAccessRoles?: string[]; phone: string; email?: string; password: string; salary: number; startDate?: Date; department?: string; employmentType?: string }, actorId?: string) {
     if (!data.phone?.trim()) throw new BadRequestException('STAFF_PHONE_REQUIRED');
     if (!data.password || data.password.length < 8) throw new BadRequestException('STAFF_PASSWORD_TOO_SHORT');
     if (!Number.isSafeInteger(Number(data.salary)) || Number(data.salary) <= 0) throw new BadRequestException('STAFF_MONTHLY_SALARY_MUST_BE_POSITIVE_RWF');
@@ -175,6 +184,7 @@ export class FinancialService {
           name: data.name,
           role: data.role,
           accessRole: data.accessRole || 'OPERATIONS',
+          extraAccessRoles: this.cleanExtraRoles(data.extraAccessRoles, data.accessRole || 'OPERATIONS'),
           phone,
           email,
           salary: Number(data.salary) || 0,
@@ -199,11 +209,12 @@ export class FinancialService {
     return staff.map(member => ({ ...member, payrollAmount: this.calculateStaffSalaryForMonth(member, month) }));
   }
 
-  async updateStaff(id: string, data: Partial<{ name: string; role: string; accessRole: string; salary: number; active: boolean; department: string; employmentType: string }>, actorId?: string) {
+  async updateStaff(id: string, data: Partial<{ name: string; role: string; accessRole: string; extraAccessRoles: string[]; salary: number; active: boolean; department: string; employmentType: string }>, actorId?: string) {
     const before = await this.prisma.staffMember.findUnique({ where: { id }, include: { user: true } });
     if (!before) throw new NotFoundException('Staff member not found');
     const update: any = {};
     for (const key of ['name', 'role', 'accessRole', 'salary', 'active', 'department', 'employmentType']) if ((data as any)[key] !== undefined) update[key] = key === 'salary' ? Number((data as any)[key]) : (data as any)[key];
+    if ((data as any).extraAccessRoles !== undefined) update.extraAccessRoles = this.cleanExtraRoles((data as any).extraAccessRoles, update.accessRole ?? before.accessRole);
     if (update.salary !== undefined && (!Number.isSafeInteger(update.salary) || update.salary <= 0)) throw new BadRequestException('STAFF_MONTHLY_SALARY_MUST_BE_POSITIVE_RWF');
     if (update.employmentType !== undefined && !['EMPLOYEE', 'CONTRACTOR'].includes(update.employmentType)) throw new BadRequestException('INVALID_EMPLOYMENT_TYPE');
     if (update.accessRole !== undefined && !['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'].includes(update.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');

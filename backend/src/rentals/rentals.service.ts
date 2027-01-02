@@ -13,7 +13,7 @@ const clean = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const int = (v: unknown) => Math.round(Number(v));
 const person = (u?: { firstName: string | null; lastName: string | null } | null) =>
   [u?.firstName, u?.lastName].filter(Boolean).join(' ') || 'Customer';
-type Staff = { userId: string; admin: boolean; accessRole: string };
+type Staff = { userId: string; admin: boolean; accessRole: string; accessRoles?: string[] };
 
 @Injectable()
 export class RentalsService {
@@ -686,11 +686,11 @@ export class RentalsService {
 
   // ───────────────────────── admin ─────────────────────────
 
-  who(user: { sub: string; role: string; accessRole?: string }): Staff {
+  who(user: { sub: string; role: string; accessRole?: string; accessRoles?: string[] }): Staff {
     const admin = user.role === 'ADMIN';
-    return { userId: user.sub, admin, accessRole: admin ? 'ADMIN' : user.accessRole || 'OPERATIONS' };
+    return { userId: user.sub, admin, accessRole: admin ? 'ADMIN' : user.accessRole || 'OPERATIONS', accessRoles: user.accessRoles };
   }
-  private canAct(s: Staff) { return s.admin || s.accessRole === 'OPERATIONS'; }
+  private canAct(s: Staff) { return s.admin || (s.accessRoles?.length ? s.accessRoles : [s.accessRole]).includes('OPERATIONS'); }
 
   async adminCars(approval?: string) {
     const rows = await this.prisma.rentalCar.findMany({
