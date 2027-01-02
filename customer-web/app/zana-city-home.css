@@ -1021,3 +1021,45 @@ html.zana-lock-home .app-shell {
 .zana-home-c .zana-front-card{height:72px}
 .zana-home-c .zana-city-shortcuts{margin-top:6px}
 .zana-home-c .zana-city-shortcuts button{min-height:40px}
+
+/* ── Home redesign (approved design): big storefront cards, airport as one line, rentals as one full line, logo always visible ── */
+/* The sheet never rises over the logo and wallet at the top (it sits 77px above the bottom edge, above the tab bar). */
+.zana-city-home.zana-home-c[data-sheet="half"] .zana-city-sheet,
+.zana-city-home.zana-home-c[data-sheet="full"] .zana-city-sheet{height:calc(100dvh - 146px - env(safe-area-inset-top,0px));max-height:calc(100dvh - 146px - env(safe-area-inset-top,0px))}
+.zana-home-c .zana-city-topbar{top:max(12px,env(safe-area-inset-top))}
+.zana-home-c .zana-city-wordmark{background:#fff;border-radius:16px;padding:4px 12px 4px 6px;box-shadow:0 1px 6px rgba(23,37,31,.16);text-shadow:none;letter-spacing:.14em;font-size:14px}
+.zana-home-c .zana-city-wordmark .zana-city-logo-image{width:38px;height:38px;object-fit:contain}
+
+/* Airport ride: a slim single line (the animated track is hidden to keep it one line) */
+.zana-home-c .zana-airport-row{min-height:60px;height:60px;margin:10px 0 0;padding:0 14px 0 8px;border-radius:30px}
+.zana-home-c .zana-airport-icon{width:44px;height:44px}
+.zana-home-c .zana-airport-text b{font-size:17px;line-height:20px}
+.zana-home-c .zana-airport-text small{font-size:12.5px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Rentals: a full line above the service tiles */
+.zana-home-c .zana-city-services-block{margin:10px -14px 0}
+.zana-home-c .zana-city-services-block .zana-rent-banner{display:block;height:92px;margin:0 14px 10px;border-radius:24px}
+.zana-home-c .zana-rent-car{width:128px;right:10px;bottom:4px}
+.zana-home-c .zana-rent-text{top:12px;left:18px;width:190px}
+.zana-home-c .zana-rent-text small{font-size:11px}
+.zana-home-c .zana-rent-text strong{font-size:19px;line-height:24px;white-space:nowrap}
+.zana-home-c .zana-rent-text b{margin-top:6px;padding:5px 14px;font-size:13px}
+
+/* Service tiles: larger and easier to tap */
+.zana-home-c .zana-city-service{height:88px;gap:6px;padding:10px 4px}
+.zana-home-c .zana-city-service strong{font-size:12.5px;line-height:15px}
+.zana-home-c .zana-city-service-glyph,.zana-home-c .zana-city-service-glyph svg{height:32px}
+
+/* Storefronts: big video cards right under the tiles */
+.zana-home-c .zana-front-compact{margin-top:14px}
+.zana-home-c .zana-front-head h2{font-size:18px;letter-spacing:-.2px}
+.zana-home-c .zana-front-head button{font-size:14px;padding:10px 0 10px 8px}
+.zana-home-c .zana-front-strip{gap:12px;scroll-snap-type:x mandatory;margin-top:0}
+.zana-home-c .zana-front-card{width:min(290px,82vw);height:164px;border-radius:22px;scroll-snap-align:start}
+.zana-home-c .zana-front-card strong{left:14px;right:14px;bottom:12px;font-size:20px;line-height:24px}
+.zana-home-c .zana-front-eta{right:12px;top:10px;font-size:13px;padding:5px 12px;border-radius:14px}
+.zana-front-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.zana-front-card::before{z-index:1}
+.zana-front-card strong,.zana-front-eta,.zana-front-tag{z-index:2}
+.zana-front-tag{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:5px;background:rgba(0,0,0,.45);color:#fff;font-size:11px;font-weight:700;letter-spacing:.6px;padding:4px 9px 4px 7px;border-radius:12px}
+.zana-home-c .zana-city-shortcuts{margin-top:12px}

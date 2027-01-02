@@ -172,6 +172,8 @@ model DriverVehicle {
 model Merchant {
   logoUrl                  String?
   coverUrl                 String?
+  // Short looping clip shown on the customer home storefront card (https URL on our CDN). Optional.
+  videoUrl                 String?
   prepMinutes              Int                  @default(20)
   deliveryMinutes          Int                  @default(25)
   id                       String               @id @default(uuid())

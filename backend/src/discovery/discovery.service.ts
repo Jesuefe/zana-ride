@@ -71,7 +71,7 @@ export class DiscoveryService {
         ],
       },
       select: {
-        id: true, businessName: true, branch: true, category: true, logoUrl: true, coverUrl: true,
+        id: true, businessName: true, branch: true, category: true, logoUrl: true, coverUrl: true, videoUrl: true,
         prepMinutes: true, deliveryMinutes: true, businessAddress: true,
         locationStatus: true, businessLat: true, businessLng: true,
         branches: {
@@ -105,6 +105,7 @@ export class DiscoveryService {
         category: m.category,
         logoUrl: m.logoUrl,
         coverUrl: m.coverUrl,
+        videoUrl: m.videoUrl ?? null,
         distKm,
         distanceText: formatDistance(best.km),
         deliveryFee: bikeFareForDistance(best.km),

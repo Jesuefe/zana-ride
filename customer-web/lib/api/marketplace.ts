@@ -13,7 +13,7 @@ export type MarketplaceMerchant = {
   etaMinutes?: number; prepTimeSource?: 'RECENT_ORDER_HISTORY' | 'MERCHANT_DEFAULT'; prepSampleCount?: number;
   averageRating?: number | null; reviewCount?: number;
   deliveryFeeIsMinimum?: boolean; isOpenNow?: boolean; featured?: boolean; featuredRank?: number | null; locationVerified?: boolean;
-  logoUrl?: string | null; coverUrl?: string | null;
+  logoUrl?: string | null; coverUrl?: string | null; videoUrl?: string | null;
   products: MarketplaceProduct[];
   promotions?: { id: string; title: string; description?: string | null; comboPrice: number; startsAt: string; endsAt: string; items: { id: string; product: MarketplaceProduct }[] }[];
 };
