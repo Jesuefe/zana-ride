@@ -1,11 +1,11 @@
 'use client';
 
 import VehiclePicker from '../../components/VehiclePicker';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Clock, Upload, FileText, Bike, CarFront, Plus, X, ShieldCheck } from 'lucide-react';
 import { api } from '../../lib/api/client';
-import { capturePhoto } from '../../lib/photoCapture';
+import { capturePhoto, rememberPendingCapture, clearPendingCapture, onCameraRestored } from '../../lib/photoCapture';
 import { captureHeadshot } from '../../lib/headshot';
 import { useLang } from '../../lib/LangContext';
 
@@ -88,12 +88,41 @@ export default function Documents() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Android may shut the app down while the camera is open. The camera hands the photo back
+  // when the app restarts, and the driver lands here again with the photo and what it was for.
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    onCameraRestored(async (dataUrl, pending) => {
+      if (!pending) return;
+      setNote(''); setError('');
+      if (pending.kind === 'headshot') {
+        setUploading('headshot');
+        try { await api.post('/driver/documents', { label: 'Profile photo', imageBase64: dataUrl }); setNote('Photo sent. Zana will review it before customers see it.'); await load(); }
+        catch (e: any) { setError(e?.message || 'That upload failed. Try again on a better connection.'); }
+        finally { setUploading(null); }
+      } else if (pending.label) {
+        setUploading(pending.vehicleId ? pending.vehicleId + ':' + pending.label : pending.label);
+        await uploadCapturedRef.current(pending.label, pending.vehicleId, { base64: dataUrl });
+      }
+    }).then(fn => { off = fn; });
+    return () => { off?.(); };
+  }, [load]);
+
   const pick = async (label: string, vehicleId?: string) => {
     const key = vehicleId ? vehicleId + ':' + label : label;
     setUploading(key); setNote(''); setError('');
+    rememberPendingCapture({ kind: 'doc', label, vehicleId });
     try {
       const captured = await capturePhoto();
+      clearPendingCapture();
       if (!captured) { setNote(dt('Upload failed. The document was not uploaded. Please try again.')); return; }
+      await uploadCaptured(label, vehicleId, captured);
+    } finally { setUploading(null); }
+  };
+
+  const uploadCapturedRef = useRef<(l: string, v: string | undefined, c: { base64: string }) => Promise<void>>(async () => {});
+  const uploadCaptured = async (label: string, vehicleId: string | undefined, captured: { base64: string }) => {
+    try {
       const base64 = await new Promise<string>((resolve, reject) => {
         const img = new window.Image();
         img.onload = () => {
@@ -124,11 +153,14 @@ export default function Documents() {
       setError(e?.message || 'That upload failed. Try again on a better connection.');
     } finally { setUploading(null); }
   };
+  uploadCapturedRef.current = uploadCaptured;
 
   const pickHeadshot = async () => {
     setUploading('headshot'); setNote(''); setError('');
+    rememberPendingCapture({ kind: 'headshot' });
     try {
       const shot = await captureHeadshot();
+      clearPendingCapture();
       if (!shot) return;
       await api.post('/driver/documents', { label: 'Profile photo', imageBase64: shot });
       setNote(dt('Photo sent. Zana will review it before customers see it.'));
