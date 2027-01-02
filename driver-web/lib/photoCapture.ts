@@ -167,3 +167,40 @@ function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.closePath();
   ctx.fill();
 }
+
+// ---- Recovering a photo when Android restarts the app while the camera is open ----
+// Before opening the camera we note what the photo is for. If the app is restarted in the
+// meantime, Capacitor hands the photo back through `appRestoredResult` and we finish the job.
+export type PendingCapture = { kind: 'doc' | 'headshot'; label?: string; vehicleId?: string; at?: number };
+const PENDING_KEY = 'zana_pending_capture';
+
+export function rememberPendingCapture(p: PendingCapture) {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify({ ...p, at: Date.now() })); } catch { /* storage full or blocked */ }
+}
+export function clearPendingCapture() {
+  try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+}
+function readPendingCapture(): PendingCapture | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null') as PendingCapture | null;
+    // Ignore anything older than 15 minutes: it belongs to a photo the driver gave up on.
+    return p && p.at && Date.now() - p.at < 15 * 60_000 ? p : null;
+  } catch { return null; }
+}
+
+/** Calls back with the photo and what it was for, if the app was restarted during a camera session. */
+export async function onCameraRestored(cb: (dataUrl: string, pending: PendingCapture | null) => void): Promise<() => void> {
+  try {
+    // The App plugin is built into the Android app; register a handle to it from the web side.
+    const { registerPlugin } = await import('@capacitor/core');
+    const App = registerPlugin<{ addListener: (ev: string, fn: (e: any) => void) => Promise<{ remove: () => Promise<void> }> }>('App');
+    const handle = await App.addListener('appRestoredResult', (e: any) => {
+      if (e?.pluginId !== 'Camera' || e?.methodName !== 'getPhoto' || !e?.success) return;
+      const dataUrl: string | undefined = e?.data?.dataUrl;
+      const pending = readPendingCapture();
+      clearPendingCapture();
+      if (dataUrl) cb(dataUrl, pending);
+    });
+    return () => { void handle.remove(); };
+  } catch { return () => {}; } // browser: nothing to restore
+}
