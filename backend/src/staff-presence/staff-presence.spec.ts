@@ -83,6 +83,8 @@ describe('StaffPresenceService', () => {
     await expect(svc.getSchedule(staff, 'u2')).rejects.toThrow('HR_OR_ADMIN_ONLY');
     await expect(svc.exportWeek(staff, 'u2')).rejects.toThrow('HR_OR_ADMIN_ONLY');
     await expect(svc.week(staff, 'u2')).rejects.toThrow('HR_OR_ADMIN_ONLY');
+    await expect(svc.sessions(staff, 'u2')).rejects.toThrow('HR_OR_ADMIN_ONLY');
+    await expect(svc.weekSummary(staff)).rejects.toThrow('HR_OR_ADMIN_ONLY');
     expect(svc.isManager(hr)).toBe(true); expect(svc.isManager(admin)).toBe(true);
   });
   it('rejects bad schedules and bad locations, and limits check-in to one a minute', async () => {

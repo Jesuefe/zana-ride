@@ -17,6 +17,7 @@ export default function AttendancePage() {
   const [manager, setManager] = useState(false);
   const [error, setError] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const [viewUser, setViewUser] = useState<string>('');
+  const [sessions, setSessions] = useState<any[]>([]); const [summary, setSummary] = useState<any>(null);
   const [sched, setSched] = useState<{ startTime: string; endTime: string; workDays: string } | null>(null);
 
   const loadWeek = useCallback(() => {
@@ -26,6 +27,8 @@ export default function AttendancePage() {
     api.get<any[]>('/staff-presence/live').then(r => { setManager(true); setLive(r); api.get<any[]>('/staff-presence/alerts').then(setAlerts).catch(() => {}); }).catch(() => setManager(false));
   }, []);
   useEffect(() => { loadWeek(); }, [loadWeek]);
+  useEffect(() => { if (viewUser) api.get<any[]>(`/staff-presence/sessions?userId=${encodeURIComponent(viewUser)}`).then(setSessions).catch(() => setSessions([])); else setSessions([]); }, [viewUser]);
+  useEffect(() => { if (manager) api.get<any>('/staff-presence/summary').then(setSummary).catch(() => {}); }, [manager]);
   useEffect(() => { loadBoard(); const t = setInterval(loadBoard, 30000); return () => clearInterval(t); }, [loadBoard]);
 
   const run = async (fn: () => Promise<any>, ok: string) => { setBusy(true); setError(''); setNote(''); try { await fn(); setNote(ok); loadWeek(); loadBoard(); } catch (e) { setError(msg(e)); } finally { setBusy(false); } };
@@ -87,6 +90,44 @@ export default function AttendancePage() {
             {DAYS.map((n, i) => <label key={n}><input type="checkbox" checked={sched.workDays.split(',').includes(String(i + 1))} onChange={() => toggleDay(i + 1)} /> {n}</label>)}
             <button style={btn()} disabled={busy} onClick={() => run(() => api.put(`/staff-presence/schedule/${viewUser}`, sched), 'Working hours saved.')}>Save</button>
           </div>
+        </div>
+      )}
+
+      {viewUser && manager && (
+        <div style={card}>
+          <b>Sign-ins this week</b>
+          <table style={{ width: '100%', marginTop: 8, borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr style={{ textAlign: 'left', color: '#6b7280' }}><th>Signed in</th><th>Signed out</th><th>Length</th><th>Place</th><th>Device</th><th>Ended by</th></tr></thead>
+            <tbody>
+              {sessions.map(x => (
+                <tr key={x.id} style={{ borderTop: '1px solid #f3f4f6' }}>
+                  <td style={{ padding: '6px 0' }}>{new Date(x.startedAt).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'Africa/Kigali' })} {time(x.startedAt)}</td>
+                  <td>{x.endedAt ? time(x.endedAt) : 'Still signed in'}</td><td>{hm(x.minutes)}</td>
+                  <td>{[x.city, x.country].filter(Boolean).join(', ') || '—'}{x.ip ? <span style={{ color: '#9ca3af' }}> · {x.ip}</span> : null}</td>
+                  <td style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.device ?? '—'}</td>
+                  <td>{x.endReason === 'LOGOUT' ? 'Signed out' : x.endReason === 'IDLE' ? 'Went idle' : x.endReason === 'EXPIRED' ? 'Expired' : x.endReason === 'STILL_SIGNED_IN' ? '—' : '—'}</td>
+                </tr>
+              ))}
+              {sessions.length === 0 && <tr><td colSpan={6} style={{ padding: 12, color: '#6b7280' }}>No sign-ins this week.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {manager && summary && !viewUser && (
+        <div style={card}>
+          <b>Everyone this week (active time)</b>
+          <table style={{ width: '100%', marginTop: 8, borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr style={{ textAlign: 'left', color: '#6b7280' }}><th>Person</th>{DAYS.map(d => <th key={d}>{d}</th>)}<th>Total</th><th>Days clocked in</th></tr></thead>
+            <tbody>
+              {summary.rows.map((r: any) => (
+                <tr key={r.userId} style={{ borderTop: '1px solid #f3f4f6' }}>
+                  <td style={{ padding: '6px 0' }}>{r.name}</td>{r.perDay.map((m: number, i: number) => <td key={i}>{m ? hm(m) : '—'}</td>)}<td><b>{hm(r.totalMinutes)}</b></td><td>{r.daysClockedIn}</td>
+                </tr>
+              ))}
+              {summary.rows.length === 0 && <tr><td colSpan={10} style={{ padding: 12, color: '#6b7280' }}>No staff accounts yet.</td></tr>}
+            </tbody>
+          </table>
         </div>
       )}
 
