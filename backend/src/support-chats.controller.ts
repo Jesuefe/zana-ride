@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Optional, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { SupportAgentService } from './ai-ops/support-agent.service';
 import { JwtAuthGuard, Roles, RolesGuard } from './auth/roles.guard';
 import { CurrentUser } from './auth/current-user.decorator';
 import type { JwtPayload } from './auth/jwt.strategy';
@@ -84,7 +85,7 @@ const CHAT_ROLES = ['CUSTOMER', 'MERCHANT', 'DRIVER'];
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('CUSTOMER', 'MERCHANT', 'DRIVER')
 export class CustomerSupportChatsController {
-  constructor(private readonly prisma: PrismaService, private readonly email: EmailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly email: EmailService, @Optional() private readonly ai?: SupportAgentService) {}
 
   // Starts a conversation. Contact details and the problem come first, so staff can call back.
   @Post()
@@ -102,6 +103,7 @@ export class CustomerSupportChatsController {
       ? await this.prisma.supportChat.update({ where: { id: existing.id }, data: { ...data, messages: { create: first } }, select: userChat })
       : await this.prisma.supportChat.create({ data: { ...data, userId: user.sub, messages: { create: first } }, select: userChat });
     if (intake.technical) alertTech(this.email, intake.chat, intake.message);
+    void this.ai?.onCustomerMessage(chat.id);
     return chat;
   }
 
@@ -130,10 +132,12 @@ export class CustomerSupportChatsController {
     if (!text || text.length > 4000) throw new BadRequestException('Message must contain 1–4000 characters');
     const chat = await this.prisma.supportChat.findFirst({ where: { id, userId: user.sub } });
     if (!chat) throw new NotFoundException('Support chat not found');
-    return this.prisma.$transaction(async tx => {
+    const saved = await this.prisma.$transaction(async tx => {
       await tx.supportChat.update({ where: { id }, data: { lastCustomerMessageAt: new Date(), ...(chat.status === 'completed' ? { status: 'open', closedAt: null, resolvedAt: null, reopenCount: { increment: 1 } } : {}) } });
       return tx.supportMessage.create({ data: { chatId: id, sender: 'customer', text }, select: userMessages.select });
     });
+    void this.ai?.onCustomerMessage(id);
+    return saved;
   }
 }
 

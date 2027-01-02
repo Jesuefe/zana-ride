@@ -1,0 +1,9 @@
+import { Module } from '@nestjs/common';
+import { EmailModule } from '../email/email.module';
+import { ClaudeClient } from './claude.client';
+import { SupportAgentService } from './support-agent.service';
+import { DailyDigestService } from './daily-digest.service';
+import { AiOpsController } from './ai-ops.controller';
+
+@Module({ imports: [EmailModule], controllers: [AiOpsController], providers: [ClaudeClient, SupportAgentService, DailyDigestService], exports: [SupportAgentService] })
+export class AiOpsModule {}

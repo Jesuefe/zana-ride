@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import ChangePasswordCard from '../../../components/ChangePasswordCard';
+import ClaudeOpsCard from '../../../components/ClaudeOpsCard';
 import { api } from '../../../lib/api/client';
 import { CheckCircle2, CreditCard, Eye, EyeOff, RefreshCw, Save, ShieldCheck, Wifi, Bike, CarFront, Store, Sparkles } from 'lucide-react';
 import { getAiSettings, saveAiSettings, testAiConnection, type ZanaAiSettings, type ZanaAiProvider } from '../../../lib/api/admin';
@@ -44,5 +45,6 @@ export default function SettingsPage(){
    <div className="flex flex-wrap gap-2"><button onClick={saveAi} disabled={saving==='ai'} className="flex items-center gap-2 bg-zana-primary text-white font-semibold px-4 py-2.5 rounded-lg disabled:opacity-50"><Save size={16}/>{saving==='ai'?'Saving…':`Save ${ai.provider} settings`}</button><button onClick={testAi} disabled={aiTesting||!ai.configured} className="flex items-center gap-2 border border-gray-200 text-gray-700 font-semibold px-4 py-2.5 rounded-lg disabled:opacity-40">{aiTesting?<RefreshCw size={16} className="animate-spin"/>:<Wifi size={16}/>} {aiTesting?'Testing…':`Test ${ai.provider} connection`}</button>{ai.configured&&<button onClick={removeAiKey} disabled={saving==='ai'} className="flex items-center gap-2 border border-red-200 text-red-700 font-semibold px-4 py-2.5 rounded-lg disabled:opacity-40">Remove API key</button>}</div>
    <div className="pt-3 border-t border-gray-100 grid md:grid-cols-3 gap-3 text-xs text-gray-500"><div className="flex gap-2"><ShieldCheck size={15} className="text-zana-primary shrink-0"/>Key encrypted at rest on the backend.</div><div className="flex gap-2"><EyeOff size={15} className="text-zana-primary shrink-0"/>The full key is never returned to the admin web.</div><div className="flex gap-2"><CheckCircle2 size={15} className="text-zana-primary shrink-0"/>Gemini is called server-side only.</div></div>
   </div></section>
+  <ClaudeOpsCard/>
  </div></>;
 }
