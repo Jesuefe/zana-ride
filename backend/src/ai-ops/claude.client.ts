@@ -12,7 +12,7 @@ export type ClaudeBlock = { type: 'text'; text: string } | { type: 'tool_use'; i
 export type ClaudeMessage = { role: 'user' | 'assistant'; content: string | ClaudeBlock[] };
 export type ClaudeReply = { text: string; toolUses: Array<{ id: string; name: string; input: any }>; stopReason: string; content: ClaudeBlock[] };
 
-export type AiFeatures = { support: boolean; digest: boolean; digestEmail: string };
+export type AiFeatures = { support: boolean; digest: boolean; watch: boolean; digestEmail: string };
 
 /** Pure helpers so they can be tested without a database. */
 export function encryptSecret(value: string, master: string) {
@@ -64,11 +64,11 @@ export class ClaudeClient {
   async getFeatures(): Promise<AiFeatures> {
     const row = await this.prisma.supportConfig.findUnique({ where: { key: FEATURE_ROW } });
     let f: any = {}; try { f = row ? JSON.parse(row.value) : {}; } catch { f = {}; }
-    return { support: f.support === true, digest: f.digest !== false, digestEmail: typeof f.digestEmail === 'string' && f.digestEmail.includes('@') ? f.digestEmail : (this.config.get<string>('AI_DIGEST_EMAIL') || 'ajesuefe@gmail.com') };
+    return { support: f.support === true, digest: f.digest !== false, watch: f.watch !== false, digestEmail: typeof f.digestEmail === 'string' && f.digestEmail.includes('@') ? f.digestEmail : (this.config.get<string>('AI_DIGEST_EMAIL') || 'ajesuefe@gmail.com') };
   }
   async saveFeatures(adminId: string, b: Partial<AiFeatures>) {
     const cur = await this.getFeatures();
-    const next = { support: typeof b.support === 'boolean' ? b.support : cur.support, digest: typeof b.digest === 'boolean' ? b.digest : cur.digest, digestEmail: typeof b.digestEmail === 'string' && b.digestEmail.includes('@') ? b.digestEmail.trim().slice(0, 200) : cur.digestEmail };
+    const next = { support: typeof b.support === 'boolean' ? b.support : cur.support, digest: typeof b.digest === 'boolean' ? b.digest : cur.digest, watch: typeof b.watch === 'boolean' ? b.watch : cur.watch, digestEmail: typeof b.digestEmail === 'string' && b.digestEmail.includes('@') ? b.digestEmail.trim().slice(0, 200) : cur.digestEmail };
     await this.prisma.supportConfig.upsert({ where: { key: FEATURE_ROW }, create: { key: FEATURE_ROW, value: JSON.stringify(next), updatedBy: adminId }, update: { value: JSON.stringify(next), updatedBy: adminId } });
     return next;
   }

@@ -49,3 +49,14 @@ describe('helpers', () => {
     expect(staffMatchesDept({ accessRole: 'HR', extraAccessRoles: null }, 'FINANCE')).toBe(false);
   });
 });
+
+import { buildAlerts } from './eva-alerts';
+describe('Eva watch rules', () => {
+  const now = new Date('2027-01-02T12:00:00Z'); const ago = (m: number) => new Date(now.getTime() - m * 60000);
+  it('is quiet when things are fresh', () => expect(buildAlerts({ now, sos: [{ id: 'a', createdAt: ago(1) }], searching: [{ id: 'b', requestedAt: ago(5) }], chats: [{ id: 'c', lastCustomerMessageAt: ago(5) }], refunds: [] })).toEqual([]));
+  it('raises urgent SOS and routes the rest', () => {
+    const a = buildAlerts({ now, sos: [{ id: 's1', createdAt: ago(3) }], searching: [{ id: 'trip12345', requestedAt: ago(12) }], chats: [{ id: 'chat12345', lastCustomerMessageAt: ago(20) }], refunds: [{ id: 'ref12345', createdAt: ago(90), status: 'PAYING' }] });
+    expect(a.map(x => x.dept)).toEqual(['OPERATIONS', 'DRIVER_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE']);
+    expect(a[0].priority).toBe('URGENT'); expect(a.every(x => x.key.includes(':'))).toBe(true);
+  });
+});

@@ -16,12 +16,12 @@ export class AiOpsController {
   @Get('status') status() { return this.claude.publicStatus(); }
 
   @Put('settings')
-  async settings(@CurrentUser() u: JwtPayload, @Body() b: { apiKey?: string; model?: string; enabled?: boolean; support?: boolean; digest?: boolean; digestEmail?: string }) {
+  async settings(@CurrentUser() u: JwtPayload, @Body() b: { apiKey?: string; model?: string; enabled?: boolean; support?: boolean; digest?: boolean; watch?: boolean; digestEmail?: string }) {
     if (b.apiKey !== undefined && (typeof b.apiKey !== 'string' || (b.apiKey.trim() && !/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(b.apiKey.trim())))) throw new BadRequestException('That does not look like an Anthropic API key (it starts with sk-ant-)');
     if (b.digestEmail !== undefined && b.digestEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.digestEmail)) throw new BadRequestException('Enter a valid email address');
     await this.claude.saveSettings(u.sub, { apiKey: b.apiKey, model: b.model, enabled: b.enabled });
-    await this.claude.saveFeatures(u.sub, { support: b.support, digest: b.digest, digestEmail: b.digestEmail });
-    await this.audit.record({ actorId: u.sub, actorType: 'ADMIN', action: 'AI_OPS_SETTINGS_UPDATED', module: 'ai-ops', entityType: 'AiOps', result: 'SUCCESS', severity: 'HIGH', metadata: { keyChanged: Boolean(b.apiKey?.trim()), model: b.model, enabled: b.enabled, support: b.support, digest: b.digest, digestEmailChanged: b.digestEmail !== undefined } });
+    await this.claude.saveFeatures(u.sub, { support: b.support, digest: b.digest, watch: b.watch, digestEmail: b.digestEmail });
+    await this.audit.record({ actorId: u.sub, actorType: 'ADMIN', action: 'AI_OPS_SETTINGS_UPDATED', module: 'ai-ops', entityType: 'AiOps', result: 'SUCCESS', severity: 'HIGH', metadata: { keyChanged: Boolean(b.apiKey?.trim()), model: b.model, enabled: b.enabled, support: b.support, digest: b.digest, watch: b.watch, digestEmailChanged: b.digestEmail !== undefined } });
     return this.claude.publicStatus();
   }
 

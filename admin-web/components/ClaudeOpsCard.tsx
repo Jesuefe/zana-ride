@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Bot, CheckCircle2, Mail, Save, ShieldCheck, Wifi } from 'lucide-react';
 import { api } from '../lib/api/client';
 
-type Status = { hasKey: boolean; enabled: boolean; model: string; features: { support: boolean; digest: boolean; digestEmail: string } };
+type Status = { hasKey: boolean; enabled: boolean; model: string; features: { support: boolean; digest: boolean; watch: boolean; digestEmail: string } };
 
 // Claude for customer support and the daily report. The key is typed here, stored encrypted, and never shown again.
 export default function ClaudeOpsCard() {
@@ -37,7 +37,7 @@ export default function ClaudeOpsCard() {
     <section className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
       <div className="p-5 border-b border-gray-100 flex items-center gap-3">
         <Bot size={20} className="text-zana-primary" />
-        <div><h2 className="font-bold text-gray-900">Claude for support and daily report</h2><p className="text-xs text-gray-500">Claude answers customers using their real rides and payments, hands hard cases to the right team, and emails you a report every day at 21:00 Kigali time. It can only read data. It cannot refund, pay or change anything.</p></div>
+        <div><h2 className="font-bold text-gray-900">Eva, your AI teammate (Claude)</h2><p className="text-xs text-gray-500">Eva answers customers in live chat using their real rides and payments, hands hard cases to the right team, watches the whole system every 5 minutes (SOS, rides with no driver, stuck refunds, unanswered chats) and emails you a report every day at 21:00 Kigali time. She can only read data and alert people. She cannot refund, pay or change anything.</p></div>
       </div>
       <div className="p-5 space-y-4">
         <div className="flex items-center gap-2 text-sm">{s.hasKey ? <><CheckCircle2 size={16} className="text-green-600" /><span className="font-semibold text-green-700">Claude key saved</span></> : <span className="font-semibold text-amber-700">No Claude key yet. Paste one below.</span>}</div>
@@ -46,9 +46,10 @@ export default function ClaudeOpsCard() {
           <label className="text-xs font-semibold text-gray-600">Model<input value={model} onChange={e => setModel(e.target.value)} className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-normal" /></label>
         </div>
         <label className="text-xs font-semibold text-gray-600 block">Send the daily report to<input type="email" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full md:w-1/2 border border-gray-200 rounded-lg px-3 py-2 text-sm font-normal" /></label>
-        <div className="grid md:grid-cols-3 gap-2">
+        <div className="grid md:grid-cols-4 gap-2">
           <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50"><div className="text-sm font-semibold">Claude on</div><Toggle on={s.enabled} onClick={() => save({ enabled: !s.enabled }, s.enabled ? 'Claude is off.' : 'Claude is on.')} /></div>
           <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50"><div><div className="text-sm font-semibold">Answer customer chats</div><div className="text-xs text-gray-500">Customers only</div></div><Toggle on={s.features.support} onClick={() => save({ support: !s.features.support }, s.features.support ? 'Customer replies are off.' : 'Claude now answers new customer chats.')} /></div>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50"><div><div className="text-sm font-semibold">System watch</div><div className="text-xs text-gray-500">Alerts every 5 min</div></div><Toggle on={s.features.watch} onClick={() => save({ watch: !s.features.watch }, s.features.watch ? 'System watch is off.' : 'Eva is now watching the system.')} /></div>
           <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50"><div><div className="text-sm font-semibold">Daily report</div><div className="text-xs text-gray-500">21:00 Kigali</div></div><Toggle on={s.features.digest} onClick={() => save({ digest: !s.features.digest }, s.features.digest ? 'Daily report is off.' : 'Daily report is on.')} /></div>
         </div>
         <div className="flex flex-wrap gap-2">
