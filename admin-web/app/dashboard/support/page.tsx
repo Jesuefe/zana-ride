@@ -11,7 +11,7 @@ import { CustomersView, ReportsView, TeamView } from '../../../components/suppor
 type Person = { id: string; firstName?: string; lastName?: string; phone: string; language?: string; role?: string; merchant?: { businessName: string } | null };
 type Chat = { sla?: { frtState: string; resolveState: string }; escalationLevel?: number; tags?: string[]; contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; topic?: string | null; escalatedAt?: string | null; escalatedByName?: string | null; escalationNote?: string | null; id: string; status: string; priority: string; category: string; createdAt: string; lastCustomerMessageAt?: string | null; user: Person; assignedStaff?: { firstName?: string } | null; lastMessage?: { sender: string; text: string; authorName?: string | null; createdAt: string } | null; unread: boolean };
 type Message = { id: string; sender: string; text: string; authorName?: string | null; createdAt: string };
-const systemText = (m: { text: string; authorName?: string | null }) => (m.text === 'ASSIGNED' ? `${m.authorName || 'Staff'} was assigned` : `${m.authorName || 'Staff'} escalated this to tech`);
+const systemText = (m: { text: string; authorName?: string | null }) => (m.text === 'EVA_JOINED' ? 'Eva (AI) joined the chat' : m.text === 'ASSIGNED' ? `${m.authorName || 'Staff'} was assigned` : `${m.authorName || 'Staff'} escalated this to tech`);
 
 const WHO: Record<string, { label: string; chip: string; avatar: string }> = {
   CUSTOMER: { label: 'Customer', chip: 'bg-sky-50 text-sky-700', avatar: 'bg-sky-100 text-sky-800' },

@@ -49,7 +49,7 @@ export function diagnoseTrip(t: TripLike, driver: { lat: number | null; lng: num
   }
   if (t.surgeMultiplier > 1) findings.push(`Surge pricing x${t.surgeMultiplier} applied.`);
   if (t.promoDiscount > 0) findings.push(`A promo discount of ${t.promoDiscount} RWF was applied.`);
-  if (t.status === 'RIDE_COMPLETED' && t.paymentMethod !== 'CASH' && !t.momoRef) findings.push('The ride was completed with a non-cash payment method but no payment reference is recorded.');
+  if (t.status === 'RIDE_COMPLETED' && !['CASH', 'WALLET'].includes(t.paymentMethod) && !t.momoRef) findings.push('The ride was completed with a non-cash payment method but no payment reference is recorded.');
   if (t.cancelReason) findings.push(`Cancel reason on file: ${t.cancelReason}.`);
   return { timeline, straightLineKm: straight == null ? null : Math.round(straight * 10) / 10, findings };
 }

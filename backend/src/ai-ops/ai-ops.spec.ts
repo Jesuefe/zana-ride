@@ -22,6 +22,7 @@ describe('trip diagnosis', () => {
     const on = { ...base, status: 'DRIVER_EN_ROUTE', completedAt: null, startedAt: null, arrivedAt: null };
     expect(diagnoseTrip(on, { lat: -1.9, lng: 30.0 }, new Date('2027-01-02T10:05:00Z')).findings.join(' ')).toMatch(/km from the pickup/);
   });
+  it('does not flag wallet rides for a missing payment reference', () => { expect(diagnoseTrip({ ...base, paymentMethod: 'WALLET' }, null).findings).toEqual([]); });
   it('flags a card ride without a payment reference', () => { expect(diagnoseTrip({ ...base, paymentMethod: 'MOMO' }, null).findings.join(' ')).toMatch(/no payment reference/); });
 });
 
