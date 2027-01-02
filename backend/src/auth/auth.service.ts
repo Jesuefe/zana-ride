@@ -1,5 +1,6 @@
 import { Injectable, UnauthorizedException, ConflictException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { TOTP_ROLES } from './totp-roles';
 import { generateAdminTotpSecret, verifyAdminTotpCode } from './admin-totp.util';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -231,7 +232,7 @@ export class AuthService {
     await this.clearOtp(phone);
 
     let user = await this.prisma.user.findUnique({ where: { phone } });
-    if (user?.role === 'ADMIN') throw new UnauthorizedException('ADMIN_PASSWORD_AND_AUTHENTICATOR_REQUIRED');
+    if (user && TOTP_ROLES.includes(user.role)) throw new UnauthorizedException('ADMIN_PASSWORD_AND_AUTHENTICATOR_REQUIRED');
     if (!user) {
       // Captures the email a brand-new signup verified through,
       // rather than losing it — this is exactly the address a
@@ -300,7 +301,7 @@ export class AuthService {
     const bad = new UnauthorizedException('DEVICE_NOT_TRUSTED');
     if (!record || record.revokedAt || record.expiresAt <= new Date() || record.user.phone !== phone) throw bad;
     const user = record.user;
-    if (user.role === 'ADMIN') throw bad;
+    if (TOTP_ROLES.includes(user.role)) throw bad;
     if (user.status === 'SUSPENDED' || user.status === 'BANNED') throw new UnauthorizedException('ACCOUNT_SUSPENDED');
     await this.prisma.trustedDevice.update({
       where: { id: record.id },
@@ -559,7 +560,7 @@ export class AuthService {
     const userId = await this.redis.get(tokenKey);
     if (!userId) throw new UnauthorizedException('ADMIN_TOTP_SETUP_EXPIRED');
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.role !== 'ADMIN' || user.status !== 'ACTIVE') throw new UnauthorizedException('ADMIN_ACCOUNT_NOT_AVAILABLE');
+    if (!user || !TOTP_ROLES.includes(user.role) || user.status !== 'ACTIVE') throw new UnauthorizedException('ADMIN_ACCOUNT_NOT_AVAILABLE');
     if (user.adminTotpEnabled && user.adminTotpSecretEnc) throw new BadRequestException('ADMIN_TOTP_ALREADY_ENABLED');
 
     // Keep setup retries stable: a refreshed login/setup screen must not
@@ -592,7 +593,7 @@ export class AuthService {
       throw new UnauthorizedException('TOO_MANY_AUTHENTICATOR_ATTEMPTS');
     }
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.role !== 'ADMIN' || user.status !== 'ACTIVE' || !user.adminTotpPendingSecretEnc) {
+    if (!user || !TOTP_ROLES.includes(user.role) || user.status !== 'ACTIVE' || !user.adminTotpPendingSecretEnc) {
       throw new UnauthorizedException('ADMIN_TOTP_SETUP_NOT_AVAILABLE');
     }
     const secret = this.decryptAdminTotpSecret(user.adminTotpPendingSecretEnc);
@@ -630,7 +631,7 @@ export class AuthService {
     }
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.role !== 'ADMIN' || user.status !== 'ACTIVE' || !user.adminTotpEnabled || !user.adminTotpSecretEnc) {
+    if (!user || !TOTP_ROLES.includes(user.role) || user.status !== 'ACTIVE' || !user.adminTotpEnabled || !user.adminTotpSecretEnc) {
       throw new UnauthorizedException('ADMIN_ACCOUNT_NOT_AVAILABLE');
     }
 
@@ -698,7 +699,7 @@ export class AuthService {
     }
     try { await this.redis.del(failKey); } catch { /* ignore */ }
 
-    if (user.role === 'ADMIN') {
+    if (TOTP_ROLES.includes(user.role)) {
       if (user.status !== 'ACTIVE') throw new UnauthorizedException('ACCOUNT_NOT_ACTIVE');
       const needsSetup = !user.adminTotpEnabled || !user.adminTotpSecretEnc;
       const challengeToken = randomBytes(32).toString('base64url');
@@ -871,7 +872,7 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({ where: { phone } });
     if (!user) throw new UnauthorizedException('INVALID_CODE');
-    if (user.role === 'ADMIN') throw new UnauthorizedException('ADMIN_PASSWORD_AND_AUTHENTICATOR_REQUIRED');
+    if (TOTP_ROLES.includes(user.role)) throw new UnauthorizedException('ADMIN_PASSWORD_AND_AUTHENTICATOR_REQUIRED');
 
     if (user.status === 'SUSPENDED' || user.status === 'BANNED') {
       throw new UnauthorizedException('ACCOUNT_SUSPENDED');
@@ -1066,7 +1067,7 @@ export class AuthService {
     if (!user) {
       return { needsProfile: true as const, signupToken: this.signGoogleSignup(g), email: g.email, firstName: g.firstName ?? '', lastName: g.lastName ?? '' };
     }
-    if (user.role === 'ADMIN') throw new UnauthorizedException('ADMIN_PASSWORD_AND_AUTHENTICATOR_REQUIRED');
+    if (TOTP_ROLES.includes(user.role)) throw new UnauthorizedException('ADMIN_PASSWORD_AND_AUTHENTICATOR_REQUIRED');
     if (user.status === 'SUSPENDED' || user.status === 'BANNED') throw new UnauthorizedException('ACCOUNT_SUSPENDED');
     if (!user.googleId) await this.prisma.user.update({ where: { id: user.id }, data: { googleId: g.sub } });
     const token = this.jwt.sign({ sub: user.id, phone: user.phone, role: user.role });
