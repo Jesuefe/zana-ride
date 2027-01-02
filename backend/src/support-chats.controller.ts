@@ -145,7 +145,7 @@ export class CustomerSupportChatsController {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN', 'STAFF')
 export class AdminSupportChatsController {
-  constructor(private readonly prisma: PrismaService, private readonly email: EmailService, private readonly crm: SupportCrmService) {}
+  constructor(private readonly prisma: PrismaService, private readonly email: EmailService, private readonly crm: SupportCrmService, @Optional() private readonly ai?: SupportAgentService) {}
 
   @Get()
   async list(@CurrentUser() user: JwtPayload, @Query('tab') tab = 'open', @Query('search') search = '', @Query('priority') priority = '', @Query('category') category = '') {
@@ -186,6 +186,21 @@ export class AdminSupportChatsController {
     const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true } });
     if (!chat) throw new NotFoundException('Support chat not found');
     return this.prisma.supportMessage.findMany({ where: { chatId: id }, orderBy: { createdAt: 'asc' } });
+  }
+
+  // A team member answers Eva about an escalated chat. Eva relays it to the customer; the note stays staff-only.
+  @Post(':id/eva-reply')
+  async evaReply(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() body: { text?: string; status?: string }) {
+    const text = String(body?.text ?? '').trim();
+    const status = ['RESOLVED', 'IN_PROGRESS', 'NEED_INFO'].includes(String(body?.status)) ? (body.status as 'RESOLVED' | 'IN_PROGRESS' | 'NEED_INFO') : 'IN_PROGRESS';
+    if (!text || text.length > 1500) throw new BadRequestException('Write 1–1500 characters for Eva');
+    const chat = await this.prisma.supportChat.findUnique({ where: { id }, select: { id: true, tags: true } });
+    if (!chat) throw new NotFoundException('Support chat not found');
+    if (!chat.tags.includes('AI escalated')) throw new BadRequestException('Eva did not escalate this chat. Reply to the customer directly instead.');
+    const authorName = await staffName(this.prisma, user.sub);
+    await this.prisma.supportMessage.create({ data: { chatId: id, sender: 'note', text: `To Eva (${status.replace('_', ' ').toLowerCase()}): ${text}`, authorId: user.sub, authorName } });
+    void this.ai?.onStaffUpdate(id, { name: authorName, status, text });
+    return { ok: true };
   }
 
   @Post(':id/messages')

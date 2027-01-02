@@ -45,6 +45,8 @@ export default function SupportPage() {
   const [details, setDetails] = useState(false);
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState(false);
+  const [evaText, setEvaText] = useState('');
+  const [evaStatus, setEvaStatus] = useState<'RESOLVED' | 'IN_PROGRESS' | 'NEED_INFO'>('IN_PROGRESS');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -98,6 +100,11 @@ export default function SupportPage() {
     const text = draft.trim();
     if (!selected || !text || busy) return;
     run(async () => { await api.post(`/admin/support/chats/${selected.id}/messages`, { text, sender: note ? 'note' : 'staff' }); setDraft(''); setNote(false); await loadMessages(selected.id); });
+  };
+  const sendEva = () => {
+    const text = evaText.trim();
+    if (!selected || !text || busy) return;
+    run(async () => { await api.post(`/admin/support/chats/${selected.id}/eva-reply`, { text, status: evaStatus }); setEvaText(''); setNotice('Sent to Eva. She will tell the customer.'); await loadMessages(selected.id); });
   };
   const escalate = () => {
     if (!selected) return;
@@ -201,6 +208,13 @@ export default function SupportPage() {
                 ))}
                 <div ref={bottom} />
               </div>
+              {!done && selected.tags?.includes('AI escalated') && (
+                <div className="border-t border-violet-200 bg-violet-50 p-3">
+                  <p className="mb-2 text-xs font-bold text-violet-900">Eva sent this to your team. Tell Eva what is going on and she will update the customer.</p>
+                  <div className="mb-2 flex flex-wrap gap-1.5">{([['RESOLVED', 'Resolved'], ['IN_PROGRESS', 'Working on it'], ['NEED_INFO', 'Need info from customer']] as const).map(([k, label]) => <button key={k} type="button" onClick={() => setEvaStatus(k)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${evaStatus === k ? 'border-violet-600 bg-violet-600 text-white' : 'border-violet-200 bg-white text-violet-800'}`}>{label}</button>)}</div>
+                  <div className="flex items-end gap-2"><textarea value={evaText} onChange={e => setEvaText(e.target.value)} rows={2} maxLength={1500} placeholder="What is the situation? e.g. The ride was charged correctly, 2,697 RWF plus fee." className="min-w-0 flex-1 resize-none rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500" /><button onClick={sendEva} disabled={busy || !evaText.trim()} className="rounded-lg bg-violet-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40">Reply to Eva</button></div>
+                </div>
+              )}
               <div className={`border-t border-slate-200 p-3 ${note ? 'bg-amber-50' : ''}`}>
                 <div className="mb-2 flex gap-1.5 overflow-x-auto">{(macros.length ? macros.map(x => ({ k: x.id, label: x.title, text: x.body })) : QUICK.map(q => ({ k: q, label: q, text: q }))).map(q => <button key={q.k} title={q.text} onClick={() => setDraft(q.text)} className="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600">{q.label}</button>)}</div>
                 <div className="flex items-end gap-2">
