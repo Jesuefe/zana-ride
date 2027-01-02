@@ -8,7 +8,7 @@ import { markSupportSeen } from './supportSeen';
 
 export type Audience = 'customer' | 'merchant' | 'driver';
 type Message = { id: string; sender: 'customer' | 'staff' | 'system'; text: string; authorName?: string | null; createdAt: string };
-type Chat = { csatScore?: number | null; id: string; status: string; contactName?: string | null; assignedStaff?: { firstName?: string } | null; messages: Message[] };
+type Chat = { aiTyping?: boolean; csatScore?: number | null; id: string; status: string; contactName?: string | null; assignedStaff?: { firstName?: string } | null; messages: Message[] };
 
 const TOPICS: Record<Audience, string[]> = {
   customer: ['RIDE', 'DELIVERY', 'PAYMENT', 'REFUND', 'ACCOUNT', 'SAFETY', 'TECHNICAL', 'OTHER'],
@@ -18,6 +18,7 @@ const TOPICS: Record<Audience, string[]> = {
 
 const TEXT = {
   en: {
+    evaJoined: 'Eva joined the chat', evaSub: 'AI assistant · Zana Support',
     title: 'Zana Support', sub: 'Our team replies here', back: 'Back', welcome: 'Welcome to Zana Support. How can we help you today?', change: 'Change',
     details: 'Tell us exactly what happened', reference: 'Order or trip number (optional)', contact: 'So we can call you back', name: 'Your name', phone: 'Phone number', email: 'Email address',
     start: 'Start chat', starting: 'Starting…', type: 'Type your message', send: 'Send', connecting: 'Connecting…', team: 'Zana team', you: 'Chatting with',
@@ -26,6 +27,7 @@ const TEXT = {
     RIDE: 'Ride problem', DELIVERY: 'Delivery or order', PAYMENT: 'Payment or wallet', PAYOUT: 'Payout or earnings', REFUND: 'Refund', MENU: 'Menu or products', PACKAGING: 'Packaging', DOCUMENTS: 'Documents or approval', ACCOUNT: 'My account', SAFETY: 'Safety concern', TECHNICAL: 'App not working', OTHER: 'Something else',
   },
   fr: {
+    evaJoined: 'Eva a rejoint la discussion', evaSub: 'Assistante IA · Assistance Zana',
     title: 'Assistance Zana', sub: 'Notre équipe répond ici', back: 'Retour', welcome: 'Bienvenue sur l’assistance Zana. Comment pouvons-nous vous aider ?', change: 'Modifier',
     details: 'Expliquez exactement ce qui s’est passé', reference: 'N° de commande ou de course (facultatif)', contact: 'Pour que nous puissions vous appeler', name: 'Votre nom', phone: 'Numéro de téléphone', email: 'Adresse e-mail',
     start: 'Démarrer', starting: 'Envoi…', type: 'Écrivez votre message', send: 'Envoyer', connecting: 'Connexion…', team: 'Équipe Zana', you: 'Vous discutez avec',
@@ -34,6 +36,7 @@ const TEXT = {
     RIDE: 'Problème de course', DELIVERY: 'Livraison ou commande', PAYMENT: 'Paiement ou portefeuille', PAYOUT: 'Versement ou gains', REFUND: 'Remboursement', MENU: 'Menu ou produits', PACKAGING: 'Emballages', DOCUMENTS: 'Documents ou validation', ACCOUNT: 'Mon compte', SAFETY: 'Sécurité', TECHNICAL: 'L’application ne marche pas', OTHER: 'Autre chose',
   },
   rw: {
+    evaJoined: 'Eva yinjiye mu kiganiro', evaSub: 'Umufasha wa AI · Ubufasha bwa Zana',
     title: 'Ubufasha bwa Zana', sub: 'Itsinda ryacu rirasubiriza hano', back: 'Subira inyuma', welcome: 'Murakaza neza ku bufasha bwa Zana. Twagufasha dute?', change: 'Hindura',
     details: 'Tubwire neza uko byagenze', reference: 'Nimero ya komande cyangwa urugendo (si ngombwa)', contact: 'Kugira ngo tuguhamagare', name: 'Izina ryawe', phone: 'Nimero ya telefoni', email: 'Imeyili',
     start: 'Tangira ikiganiro', starting: 'Turimo kohereza…', type: 'Andika ubutumwa bwawe', send: 'Ohereza', connecting: 'Turimo guhuza…', team: 'Itsinda rya Zana', you: 'Urimo kuvugana na',
@@ -103,9 +106,9 @@ export default function SupportChat({ audience }: { audience: Audience }) {
   }, []);
   useEffect(() => {
     if (!chat?.id) return;
-    const t = setInterval(() => refresh(chat.id), 3000);
+    const t = setInterval(() => refresh(chat.id), chat.aiTyping ? 1200 : 3000);
     return () => clearInterval(t);
-  }, [chat?.id, refresh]);
+  }, [chat?.id, chat?.aiTyping, refresh]);
 
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }); markSupportSeen(messages); }, [messages.length]);
 
@@ -131,6 +134,8 @@ export default function SupportChat({ audience }: { audience: Audience }) {
 
   const again = () => { setChat(null); setTopic(''); setForm(f => ({ ...f, details: '', reference: '' })); };
   const agent = chat?.assignedStaff?.firstName;
+  const evaHere = !agent && messages.some(m => m.authorName === 'Eva');
+  const Eva = ({ size = 28 }: { size?: number }) => <img src="/eva.svg" alt="Eva" width={size} height={size} className="shrink-0 rounded-full" style={{ width: size, height: size }} />;
   const bubble = (text: string) => <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800">{text}</div>;
   const input = (key: keyof typeof form, label: string, type = 'text') => (
     <label className="block"><span className="mb-1 block text-xs font-semibold text-gray-600">{label}</span>
@@ -142,8 +147,8 @@ export default function SupportChat({ audience }: { audience: Audience }) {
     <div className="fixed inset-0 z-[65] mx-auto flex h-[100dvh] max-w-[480px] flex-col bg-gray-50">
       <header className="flex items-center gap-3 bg-zana-primary px-3 pb-3 pt-[max(12px,env(safe-area-inset-top))] text-white">
         <button onClick={() => router.back()} aria-label={s.back} className="rounded-full p-2"><ArrowLeft size={20} /></button>
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15"><Headphones size={20} /></span>
-        <div><h1 className="font-bold">{s.title}</h1><p className="text-xs text-white/80">{agent ? `${s.you} ${agent}` : s.sub}</p></div>
+        {evaHere ? <span className="relative"><Eva size={40} /><span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-zana-primary bg-green-400" /></span> : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15"><Headphones size={20} /></span>}
+        <div><h1 className="font-bold">{evaHere ? 'Eva' : s.title}</h1><p className="text-xs text-white/80">{agent ? `${s.you} ${agent}` : evaHere ? s.evaSub : s.sub}</p></div>
       </header>
 
       {!chat ? (
@@ -175,9 +180,10 @@ export default function SupportChat({ audience }: { audience: Audience }) {
         <>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
             {messages.map(m => m.sender === 'system' ? (
-              <p key={m.id} className="mx-auto w-fit max-w-[90%] rounded-full bg-gray-200/70 px-3 py-1 text-center text-xs text-gray-700">{m.text === 'ASSIGNED' ? s.assigned(m.authorName || s.team) : s.escalated}</p>
+              <p key={m.id} className="mx-auto w-fit max-w-[90%] rounded-full bg-gray-200/70 px-3 py-1 text-center text-xs text-gray-700">{m.text === 'EVA_JOINED' ? s.evaJoined : m.text === 'ASSIGNED' ? s.assigned(m.authorName || s.team) : s.escalated}</p>
             ) : (
-              <div key={m.id} className={`flex ${m.sender === 'customer' ? 'justify-end' : 'justify-start'}`}>
+              <div key={m.id} className={`flex items-end gap-2 ${m.sender === 'customer' ? 'justify-end' : 'justify-start'}`}>
+                {m.sender === 'staff' && m.authorName === 'Eva' && <Eva />}
                 <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 ${m.sender === 'customer' ? 'rounded-br-sm bg-zana-primary text-white' : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'}`}>
                   {m.sender === 'staff' && <p className="text-[11px] font-bold text-zana-primary">{m.authorName || s.team}</p>}
                   <p className="whitespace-pre-wrap break-words text-sm">{m.text}</p>
@@ -185,6 +191,7 @@ export default function SupportChat({ audience }: { audience: Audience }) {
                 </div>
               </div>
             ))}
+            {chat.aiTyping && chat.status !== 'completed' && <div className="flex items-end gap-2"><Eva /><div className="flex gap-1 rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3.5 py-3" aria-label="Eva is typing">{[0, 150, 300].map(d => <span key={d} className="h-2 w-2 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: `${d}ms` }} />)}</div></div>}
             {chat.status === 'completed' && <div className="pt-2 text-center text-sm text-gray-500">{s.resolved}<Rating chatId={chat.id} current={chat.csatScore} lang={lang} /><button onClick={again} className="mt-2 block w-full rounded-xl border border-zana-primary py-2.5 font-bold text-zana-primary">{s.again}</button></div>}
             {problem}
             <div ref={bottom} />

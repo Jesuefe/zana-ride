@@ -116,7 +116,7 @@ export class CustomerSupportChatsController {
   async one(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     const chat = await this.prisma.supportChat.findFirst({ where: { id, userId: user.sub }, select: userChat });
     if (!chat) throw new NotFoundException('Support chat not found');
-    return chat;
+    return { ...chat, aiTyping: this.ai?.isTyping(id) ?? false };
   }
 
   @Get(':id/messages')
