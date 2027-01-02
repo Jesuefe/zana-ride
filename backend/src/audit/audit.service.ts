@@ -3,7 +3,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { computeHash, GENESIS_HASH, redact } from './audit-chain.util';
 
-export type ActorType = 'EMPLOYEE' | 'ADMIN' | 'SYSTEM_JOB' | 'INTEGRATION';
+// USER is a platform user who is not staff (customer, driver, merchant) who reached a staff route.
+export type ActorType = 'EMPLOYEE' | 'ADMIN' | 'SYSTEM_JOB' | 'INTEGRATION' | 'USER';
 export type AuditResult = 'SUCCESS' | 'FAILURE' | 'DENIED';
 
 export type AuditEvent = {
