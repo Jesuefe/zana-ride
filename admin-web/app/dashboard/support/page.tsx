@@ -208,9 +208,9 @@ export default function SupportPage() {
                 ))}
                 <div ref={bottom} />
               </div>
-              {!done && selected.tags?.includes('AI escalated') && (
+              {!done && selected.tags?.some(t => t === 'AI escalated' || t.startsWith('Eva action:')) && (
                 <div className="border-t border-violet-200 bg-violet-50 p-3">
-                  <p className="mb-2 text-xs font-bold text-violet-900">Eva sent this to your team. Tell Eva what is going on and she will update the customer.</p>
+                  <p className="mb-2 text-xs font-bold text-violet-900">Eva needs your team on this chat. Tell Eva what is going on and she will update the customer.</p>
                   <div className="mb-2 flex flex-wrap gap-1.5">{([['RESOLVED', 'Resolved'], ['IN_PROGRESS', 'Working on it'], ['NEED_INFO', 'Need info from customer']] as const).map(([k, label]) => <button key={k} type="button" onClick={() => setEvaStatus(k)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${evaStatus === k ? 'border-violet-600 bg-violet-600 text-white' : 'border-violet-200 bg-white text-violet-800'}`}>{label}</button>)}</div>
                   <div className="flex items-end gap-2"><textarea value={evaText} onChange={e => setEvaText(e.target.value)} rows={2} maxLength={1500} placeholder="What is the situation? e.g. The ride was charged correctly, 2,697 RWF plus fee." className="min-w-0 flex-1 resize-none rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500" /><button onClick={sendEva} disabled={busy || !evaText.trim()} className="rounded-lg bg-violet-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40">Reply to Eva</button></div>
                 </div>
