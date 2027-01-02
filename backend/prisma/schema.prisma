@@ -999,6 +999,30 @@ model Call {
   trip          Trip?      @relation(fields: [rideId], references: [id])
 }
 
+// Staff desk calls: calls answered by whoever in a section is free (support, driver ops, dispatch).
+// Separate from Call, which is always one named person calling another.
+model DeskCall {
+  id           String    @id @default(uuid())
+  roomName     String    @unique
+  queue        String
+  channel      String    @default("INTERNAL")
+  direction    String    @default("IN")
+  status       String    @default("RINGING")
+  callerUserId String?
+  callerLabel  String?
+  agentUserId  String?
+  tripId       String?
+  startedAt    DateTime  @default(now())
+  answeredAt   DateTime?
+  endedAt      DateTime?
+  endedBy      String?
+  endReason    String?
+  durationSec  Int?
+
+  @@index([status, queue, startedAt])
+  @@index([agentUserId, startedAt])
+}
+
 model Review {
   id         String       @id @default(uuid())
   target     ReviewTarget
