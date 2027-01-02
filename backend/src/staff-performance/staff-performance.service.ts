@@ -1,8 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { DEFAULT_SLA } from '../support-crm/support-sla';
 import { ScorecardService } from './scorecard.service';
+import { StaffPresenceService } from '../staff-presence/staff-presence.service';
+import type { Place } from '../staff-presence/presence.util';
 import { balancedScore, emptyExtra, evaluateGates, kpisFor } from './scorecard.rules';
 import { CSR_MIN_RATINGS, CSR_MIN_RESOLVED, DEFAULT_POINTS, PointRules, Row, SESSION_GAP_SEC, kigaliDay, mergePoints, pickCsr, previousWeekStart, ratingPoints, rangeOf } from './performance.rules';
 
@@ -12,7 +14,7 @@ const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b,
 @Injectable()
 export class StaffPerformanceService {
   private log = new Logger('StaffPerformance');
-  constructor(private prisma: PrismaService, private sc: ScorecardService) {}
+  constructor(private prisma: PrismaService, private sc: ScorecardService, @Optional() private presence?: StaffPresenceService) {}
 
   private admin(u: U) { if (u.role !== 'ADMIN') throw new ForbiddenException('Only an admin can see staff performance'); }
   private async rules(): Promise<PointRules> {
@@ -134,12 +136,15 @@ export class StaffPerformanceService {
 
   // ---------- time on the job ----------
   // The app calls this every 30 seconds while the tab is visible and the person has clicked or typed in the last 5 minutes.
-  async heartbeat(userId: string, device?: string) {
+  async heartbeat(userId: string, device?: string, place?: Place) {
     const now = new Date();
     let s = await this.prisma.staffSession.findFirst({ where: { userId, endedAt: null }, orderBy: { startedAt: 'desc' } });
     let add = 30;
     if (s && (+now - +s.lastSeenAt) / 1000 > SESSION_GAP_SEC) { await this.prisma.staffSession.update({ where: { id: s.id }, data: { endedAt: s.lastSeenAt, endReason: 'IDLE' } }); s = null; }
-    if (!s) s = await this.prisma.staffSession.create({ data: { userId, device: (device ?? '').slice(0, 120) || null } });
+    if (!s) {
+      s = await this.prisma.staffSession.create({ data: { userId, device: (device ?? '').slice(0, 120) || null, ip: place?.ip ?? null, city: place?.city ?? null, country: place?.country ?? null, deviceKey: place?.deviceKey ?? null } });
+      if (place && this.presence) { try { await this.presence.noteSessionPlace(userId, place); } catch (e: any) { this.log.warn(`place check failed: ${e?.message}`); } }
+    }
     else {
       const gap = (+now - +s.lastSeenAt) / 1000;
       if (gap < 10) return { ok: true, counted: false };

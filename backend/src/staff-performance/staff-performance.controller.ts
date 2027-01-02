@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Headers, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { StaffPerformanceService } from './staff-performance.service';
 import { ScorecardService } from './scorecard.service';
+import { placeFromHeaders } from '../staff-presence/presence.util';
 
 const period = (p?: string) => (['day', 'week', 'month'].includes(String(p)) ? String(p) : 'week');
 
@@ -14,7 +15,7 @@ const period = (p?: string) => (['day', 'week', 'month'].includes(String(p)) ? S
 export class StaffPerformanceController {
   constructor(private s: StaffPerformanceService, private sc: ScorecardService) {}
 
-  @Post('heartbeat') heartbeat(@CurrentUser() u: JwtPayload, @Headers('user-agent') ua?: string) { return this.s.heartbeat(u.sub, ua); }
+  @Post('heartbeat') heartbeat(@CurrentUser() u: JwtPayload, @Req() req: any, @Headers('user-agent') ua?: string) { return this.s.heartbeat(u.sub, ua, placeFromHeaders(req?.headers ?? {}, ua)); }
   @Post('session-end') sessionEnd(@CurrentUser() u: JwtPayload, @Body() b: { reason?: string }) { return this.s.endSession(u.sub, b?.reason === 'IDLE' ? 'IDLE' : 'LOGOUT'); }
   @Get('notice') notice(@CurrentUser() u: JwtPayload) { return this.s.noticeSeen(u.sub); }
   @Post('notice') ack(@CurrentUser() u: JwtPayload) { return this.s.ackNotice(u.sub); }

@@ -35,6 +35,7 @@ import { SafetyModule } from './safety/safety.module';
 import { SupportCrmModule } from './support-crm/support-crm.module';
 import { OpsFixesModule } from './ops-fixes/ops-fixes.module';
 import { TeamRequestsModule } from './team-requests/team-requests.module';
+import { StaffPresenceModule } from './staff-presence/staff-presence.module';
 import { StaffPerformanceModule } from './staff-performance/staff-performance.module';
 import { RetentionModule } from './retention/retention.module';
 import { ReferralsModule } from './referrals/referrals.module';
@@ -106,6 +107,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     OpsFixesModule,
     TeamRequestsModule,
     StaffPerformanceModule,
+    StaffPresenceModule,
     RetentionModule,
     ReferralsModule,
     TripLiveModule,

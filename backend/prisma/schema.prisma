@@ -2371,6 +2371,10 @@ model StaffSession {
   endedAt    DateTime?
   endReason  String? // LOGOUT | IDLE | EXPIRED
   device     String?
+  ip         String?
+  city       String?
+  country    String?
+  deviceKey  String?
 
   @@index([userId, startedAt])
 }
@@ -3084,4 +3088,51 @@ model AirportOffer {
   @@unique([bookingId, driverId])
   @@index([driverId, status])
   @@index([status, expiresAt])
+}
+
+
+// Places and devices each staff member has signed in from. A new one raises an alert.
+model StaffKnownPlace {
+  id          String   @id @default(uuid())
+  userId      String
+  country     String
+  deviceKey   String
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@unique([userId, country, deviceKey])
+  @@index([userId])
+}
+
+// Expected working hours (Kigali time). workDays: 1=Mon ... 7=Sun, comma separated.
+model StaffSchedule {
+  userId    String   @id
+  startTime String   @default("08:00")
+  endTime   String   @default("17:00")
+  workDays  String   @default("1,2,3,4,5")
+  updatedAt DateTime @updatedAt
+}
+
+model StaffShift {
+  id         String    @id @default(uuid())
+  userId     String
+  day        String
+  clockInAt  DateTime  @default(now())
+  clockOutAt DateTime?
+
+  @@index([userId, day])
+  @@index([day])
+}
+
+// Optional "I am here" check-in for field work. Only recorded when the person presses the button.
+model StaffCheckin {
+  id        String   @id @default(uuid())
+  userId    String
+  at        DateTime @default(now())
+  lat       Float
+  lng       Float
+  accuracyM Float?
+  note      String?
+
+  @@index([userId, at])
 }
