@@ -4,7 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 
-export type JwtPayload = { sub: string; phone: string; role: string; accessRole?: string; adminTotpVerifiedAt?: number };
+export type JwtPayload = { sub: string; phone: string; role: string; accessRole?: string; accessRoles?: string[]; adminTotpVerifiedAt?: number };
 
 // super() has to be the first statement in a derived constructor, so the
 // same "refuse to start rather than silently sign with a known secret"
@@ -42,7 +42,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         mustChangePassword: true,
         adminTotpEnabled: true,
         adminTotpEnabledAt: true,
-        staffMember: { select: { accessRole: true, active: true } },
+        staffMember: { select: { accessRole: true, extraAccessRoles: true, active: true } },
       },
     });
     if (!user || user.status !== 'ACTIVE') {
@@ -62,7 +62,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (!user.staffMember?.active) {
         throw new UnauthorizedException('STAFF_ACCOUNT_INACTIVE');
       }
-      return { ...payload, accessRole: user.staffMember.accessRole || 'OPERATIONS' };
+      const accessRole = user.staffMember.accessRole || 'OPERATIONS';
+      const extras = String((user.staffMember as any).extraAccessRoles || '').split(',').map(x => x.trim()).filter(Boolean);
+      return { ...payload, accessRole, accessRoles: Array.from(new Set([accessRole, ...extras])) };
     }
     return { ...payload, mustChangePassword: user.mustChangePassword };
   }

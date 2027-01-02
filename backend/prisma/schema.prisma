@@ -629,6 +629,7 @@ model StaffMember {
   name           String
   role           String
   accessRole     String          @default("OPERATIONS")
+  extraAccessRoles String?       // comma-separated additional sections, e.g. "CUSTOMER_SUPPORT,MERCHANT_OPERATIONS"
   phone          String?
   email          String?
   salary         Int

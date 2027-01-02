@@ -146,4 +146,17 @@ describe('RolesGuard staff access matrix', () => {
       });
     }
   });
+
+  it('lets someone who holds two sections do the work of both, and nothing else', () => {
+    const staff = { role: 'STAFF', accessRole: 'DRIVER_OPERATIONS', accessRoles: ['DRIVER_OPERATIONS', 'CUSTOMER_SUPPORT'] };
+    expect(canActivate(staff, 'PATCH', '/api/v1/admin/drivers/driver-id/review')).toBe(true);
+    expect(canActivate(staff, 'POST', '/api/v1/admin/support/tickets')).toBe(true);
+    expect(canActivate(staff, 'GET', '/api/v1/admin/financial/reconciliation')).toBe(false);
+    expect(canActivate(staff, 'PATCH', '/api/v1/admin/users/user-id/status')).toBe(false);
+  });
+
+  it('still treats a person with one section as before', () => {
+    const staff = { role: 'STAFF', accessRole: 'DRIVER_OPERATIONS', accessRoles: ['DRIVER_OPERATIONS'] };
+    expect(canActivate(staff, 'POST', '/api/v1/admin/support/tickets')).toBe(false);
+  });
 });

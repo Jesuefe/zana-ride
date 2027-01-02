@@ -120,7 +120,7 @@ export async function voidExpense(id: string, reason: string) { return api.post(
 export async function updateExpensePayment(id: string, amountPaid: number, paymentReference?: string) { return api.patch(`/admin/expenses/${id}/payment`, { amountPaid, paymentReference }); }
 
 export async function getStaff(month?: string) { return api.get<any[]>(`/admin/staff${month ? `?month=${encodeURIComponent(month)}` : ''}`); }
-export async function createStaff(data: { name: string; role: string; accessRole: string; phone: string; email?: string; password: string; salary: number }) { return api.post('/admin/staff', data); }
+export async function createStaff(data: { name: string; role: string; accessRole: string; extraAccessRoles?: string[]; phone: string; email?: string; password: string; salary: number }) { return api.post('/admin/staff', data); }
 export async function updateStaff(id: string, data: any) { return api.patch(`/admin/staff/${id}`, data); }
 
 export async function getPayrollPreview(month: string) { return api.get<any>('/admin/payroll/preview?month=' + encodeURIComponent(month)); }

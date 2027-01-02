@@ -2,10 +2,10 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from '../prisma/prisma.service';
 import { RIDER_LIMIT } from '../trips/cancellation.service';
 
-type Staff = { userId: string; admin: boolean; accessRole: string };
+type Staff = { userId: string; admin: boolean; accessRole: string; accessRoles?: string[] };
 const DAY = 24 * 60 * 60 * 1000;
-const canView = (s: Staff) => s.admin || ['OPERATIONS', 'SUPPORT', 'CUSTOMER_SUPPORT'].includes(s.accessRole);
-const canAct = (s: Staff) => s.admin || s.accessRole === 'OPERATIONS';
+const canView = (s: Staff) => s.admin || (s.accessRoles?.length ? s.accessRoles : [s.accessRole]).some(r => ['OPERATIONS', 'SUPPORT', 'CUSTOMER_SUPPORT'].includes(r));
+const canAct = (s: Staff) => s.admin || (s.accessRoles?.length ? s.accessRoles : [s.accessRole]).includes('OPERATIONS');
 const clean = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const name = (u?: { firstName: string | null; lastName: string | null } | null) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || null;
 
@@ -13,9 +13,9 @@ const name = (u?: { firstName: string | null; lastName: string | null } | null) 
 export class CancellationsService {
   constructor(private prisma: PrismaService) {}
 
-  who(user: { sub: string; role: string; accessRole?: string }): Staff {
+  who(user: { sub: string; role: string; accessRole?: string; accessRoles?: string[] }): Staff {
     const admin = user.role === 'ADMIN';
-    return { userId: user.sub, admin, accessRole: admin ? 'ADMIN' : user.accessRole || 'OPERATIONS' };
+    return { userId: user.sub, admin, accessRole: admin ? 'ADMIN' : user.accessRole || 'OPERATIONS', accessRoles: user.accessRoles };
   }
 
   async list(s: Staff, q: { by?: string; stage?: string; days?: string; limit?: string }) {

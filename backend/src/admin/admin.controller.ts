@@ -36,7 +36,7 @@ export class AdminController {
 
   @Roles('ADMIN', 'STAFF')
   @Get('me')
-  getAdminSession(@CurrentUser() user: JwtPayload) { return { role: user.role, accessRole: user.accessRole || (user.role === 'ADMIN' ? 'ADMIN' : 'OPERATIONS') }; }
+  getAdminSession(@CurrentUser() user: JwtPayload) { return { role: user.role, accessRoles: user.accessRoles, accessRole: user.accessRole || (user.role === 'ADMIN' ? 'ADMIN' : 'OPERATIONS') }; }
 
 
 
@@ -722,7 +722,7 @@ export class AdminController {
 
   @Roles('ADMIN')
   @Post('staff')
-  createStaff(@CurrentUser() admin: JwtPayload, @Body() body: { name: string; role: string; accessRole?: string; phone: string; email?: string; password: string; salary: number; department?: string; employmentType?: string }) {
+  createStaff(@CurrentUser() admin: JwtPayload, @Body() body: { name: string; role: string; accessRole?: string; extraAccessRoles?: string[]; phone: string; email?: string; password: string; salary: number; department?: string; employmentType?: string }) {
     return this.financialService.createStaff(body, admin.sub);
   }
 
