@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
+import { staffMatchesDept } from './dept';
+import { StaffAlertsService } from './staff-alerts.service';
 import { ClaudeClient, ClaudeMessage, ClaudeTool, ClaudeBlock } from './claude.client';
 import { diagnoseTrip, diagnoseDelivery } from './trip-diagnosis';
 
@@ -48,16 +50,13 @@ const TOOLS: ClaudeTool[] = [
 /** Chat bubbles show plain text: drop markdown the model may still add. */
 export const plainText = (t: string) => t.replace(/\*\*|__|`/g, '').replace(/^[ \t]*[-*•][ \t]+/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 export const cap = (s: unknown, n = 400) => String(s ?? '').slice(0, n);
-/** Staff who should be told about a department: accessRole or one of the extra roles matches. */
-export function staffMatchesDept(s: { accessRole: string; extraAccessRoles: string | null }, dept: string) {
-  return s.accessRole === dept || String(s.extraAccessRoles ?? '').split(',').map(x => x.trim()).includes(dept);
-}
+export { staffMatchesDept } from './dept';
 
 @Injectable()
 export class SupportAgentService {
   private readonly log = new Logger('SupportAgent');
   private readonly running = new Set<string>();
-  constructor(private readonly prisma: PrismaService, private readonly claude: ClaudeClient, private readonly audit: AuditService, private readonly email: EmailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly claude: ClaudeClient, private readonly audit: AuditService, private readonly email: EmailService, private readonly alerts: StaffAlertsService) {}
 
   isTyping(chatId: string) { return this.running.has(chatId); }
 
@@ -211,9 +210,8 @@ export class SupportAgentService {
       await tx.supportChat.update({ where: { id: chatId }, data: { tags: Array.from(new Set([...(chat?.tags ?? []), tag])), ...((rank[priority] ?? 1) > (rank[chat?.priority ?? 'NORMAL'] ?? 1) ? { priority } : {}) } });
       await tx.supportMessage.create({ data: { chatId, sender: 'note', text: `${AI_NAME} asked ${dept} (${priority}): ${body}`.slice(0, 3900), authorName: AI_NAME } });
     });
-    const staff = await this.prisma.staffMember.findMany({ where: { active: true }, select: { id: true, accessRole: true, extraAccessRoles: true } });
-    const targets = staff.filter(x => staffMatchesDept(x, dept));
-    if (targets.length) await this.prisma.staffNotification.createMany({ data: targets.map(x => ({ staffMemberId: x.id, type: 'EVA_ACTION_REQUEST', title: `${priority === 'URGENT' ? 'URGENT: ' : ''}Eva needs your team to act`, body: cap(body, 300) })) });
+    const owners = await this.alerts.notifyDepartment(dept, { type: 'EVA_ACTION_REQUEST', title: 'Eva needs your team to act', body: cap(body, 300), priority: priority as any });
+    const targets = { length: owners };
     await this.audit.record({ actorType: 'SYSTEM_JOB', action: 'AI_TEAM_ACTION_REQUESTED', module: 'ai-ops', entityType: 'SupportChat', entityId: chatId, result: 'SUCCESS', metadata: { dept, priority, notified: targets.length } });
     const to = (await this.claude.getFeatures()).digestEmail;
     if (to && (priority !== 'NORMAL' || !targets.length)) this.email.send(to, `${AI_NAME} needs ${dept} to act`, `<p>${esc(body)}</p>${targets.length ? '' : '<p>No staff member is set up for this department.</p>'}`).catch(() => undefined);
@@ -228,9 +226,8 @@ export class SupportAgentService {
       await tx.supportChat.update({ where: { id: chatId }, data: { escalatedAt: new Date(), escalatedByName: AI_NAME, escalationNote: `${dept}: ${summary}`.slice(0, 1500), priority: newPriority, tags: Array.from(new Set([...(chat?.tags ?? []), 'AI escalated', `Dept: ${dept}`])) } });
       await tx.supportMessage.create({ data: { chatId, sender: 'note', text: `Escalated to ${dept} (${priority}) by ${AI_NAME}: ${summary}`.slice(0, 3900), authorName: AI_NAME } });
     });
-    const staff = await this.prisma.staffMember.findMany({ where: { active: true }, select: { id: true, accessRole: true, extraAccessRoles: true } });
-    const targets = staff.filter(s => staffMatchesDept(s, dept));
-    if (targets.length) await this.prisma.staffNotification.createMany({ data: targets.map(s => ({ staffMemberId: s.id, type: 'AI_ESCALATION', title: `${priority === 'URGENT' ? 'URGENT: ' : ''}Support chat escalated to ${dept}`, body: cap(`${summary} Open Support, find this chat and use Reply to Eva.`, 300) })) });
+    const owners = await this.alerts.notifyDepartment(dept, { type: 'AI_ESCALATION', title: `Support chat escalated to ${dept}`, body: cap(`${summary} Open Support, find this chat and use Reply to Eva.`, 300), priority: priority as any });
+    const targets = { length: owners };
     await this.audit.record({ actorType: 'SYSTEM_JOB', action: 'AI_SUPPORT_ESCALATED', module: 'ai-ops', entityType: 'SupportChat', entityId: chatId, result: 'SUCCESS', severity: priority === 'URGENT' ? 'HIGH' : 'INFO', metadata: { dept, priority, notified: targets.length } });
     // Nobody in the department, or it is urgent: make sure a human still sees it by email.
     const to = (await this.claude.getFeatures()).digestEmail;
