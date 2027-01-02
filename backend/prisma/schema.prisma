@@ -1118,9 +1118,36 @@ model AuditLog {
   afterJson    String?
   metadataJson String?
   createdAt    DateTime @default(now())
+  // Staff accountability fields. All optional so the existing writers keep working.
+  actorType    String?  // EMPLOYEE | ADMIN | SYSTEM_JOB | INTEGRATION
+  employeeCode String?
+  module       String?
+  result       String?  // SUCCESS | FAILURE | DENIED
+  severity     String?  // INFO | HIGH
+  source       String?  // WEB | MOBILE | SYSTEM
+  requestId    String?
+  ip           String?
+  sessionId    String?
+  // Hash chain, used for HIGH severity events only.
+  seq          BigInt?  @unique
+  prevHash     String?
+  hash         String?
 
   @@index([actorId, createdAt])
   @@index([entityType, entityId, createdAt])
+  @@index([module, createdAt])
+  @@index([employeeCode, createdAt])
+  @@index([result, createdAt])
+}
+
+model AuditCheckpoint {
+  id         String   @id @default(uuid())
+  seq        BigInt
+  hash       String
+  createdAt  DateTime @default(now())
+  exportedTo String?
+
+  @@index([createdAt])
 }
 
 model SupportChat {
