@@ -17,6 +17,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuditModule } from './audit/audit.module';
+import { StaffIdentityModule } from './staff-identity/staff-identity.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { DriversModule } from './drivers/drivers.module';
@@ -82,6 +83,7 @@ import { FoodPartnerModule } from './food-partners/food-partners.module';
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     AuditModule,
+    StaffIdentityModule,
     AuthModule,
     UsersModule,
     DriversModule,

@@ -645,6 +645,66 @@ model StaffMember {
   salaryAdvances SalaryAdvance[]
   contractorInvoices ContractorInvoice[]
   user           User?           @relation(fields: [userId], references: [id])
+  // Zana Staff M1 (additive): identity, department, manager, photo
+  employeeCode  String?          @unique
+  displayName   String?
+  departmentId  String?
+  managerId     String?
+  workMode      String?
+  photoId       String?
+  profileStatus String           @default("ACTIVE")
+  canViewAudit  Boolean          @default(false)
+  departmentRef Department?      @relation("StaffDepartment", fields: [departmentId], references: [id])
+  manager       StaffMember?     @relation("StaffManager", fields: [managerId], references: [id])
+  reports       StaffMember[]    @relation("StaffManager")
+  photos        StaffPhoto[]
+  notifications StaffNotification[]
+
+  @@index([departmentId])
+  @@index([managerId])
+}
+
+model Department {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  members   StaffMember[] @relation("StaffDepartment")
+}
+
+// Single row (id = 1). The counter only ever goes up, so an employee code is never reused.
+model EmployeeCodeCounter {
+  id   Int @id
+  next Int @default(1)
+}
+
+model StaffPhoto {
+  id            String      @id @default(uuid())
+  staffMemberId String
+  storageKey    String
+  sha256        String
+  status        String      @default("PENDING")
+  submittedById String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  rejectReason  String?
+  createdAt     DateTime    @default(now())
+  staff         StaffMember @relation(fields: [staffMemberId], references: [id], onDelete: Cascade)
+
+  @@index([staffMemberId, status])
+}
+
+model StaffNotification {
+  id            String      @id @default(uuid())
+  staffMemberId String
+  type          String
+  title         String
+  body          String?
+  readAt        DateTime?
+  createdAt     DateTime    @default(now())
+  staff         StaffMember @relation(fields: [staffMemberId], references: [id], onDelete: Cascade)
+
+  @@index([staffMemberId, readAt])
 }
 
 model StaffSalaryHistory {
