@@ -3,7 +3,7 @@ jest.mock('../audit/audit.service', () => ({ AuditService: class {} }));
 import { diagnoseTrip, haversineKm, inRwanda } from './trip-diagnosis';
 import { flagFinance, kigaliDayStart } from './finance-review';
 import { encryptSecret, decryptSecret } from './claude.client';
-import { staffMatchesDept } from './support-agent.service';
+import { staffMatchesDept, plainText } from './support-agent.service';
 
 const base = { status: 'RIDE_COMPLETED', pickupLat: -1.95, pickupLng: 30.06, destinationLat: -1.97, destinationLng: 30.1, distanceKm: 5, estimatedFare: 2000, finalFare: 2100, promoDiscount: 0, surgeMultiplier: 1, paymentMethod: 'CASH', momoRef: null, cancelReason: null, requestedAt: new Date('2027-01-02T10:00:00Z'), acceptedAt: new Date('2027-01-02T10:02:00Z'), arrivedAt: new Date('2027-01-02T10:08:00Z'), startedAt: new Date('2027-01-02T10:10:00Z'), completedAt: new Date('2027-01-02T10:30:00Z'), hasDriver: true };
 
@@ -44,6 +44,7 @@ describe('helpers', () => {
     const e = encryptSecret('sk-ant-test-key-123456789012345', 'master'); expect(e).not.toContain('sk-ant');
     expect(decryptSecret(e, 'master')).toBe('sk-ant-test-key-123456789012345'); expect(() => decryptSecret(e, 'other')).toThrow();
   });
+  it('strips markdown from replies', () => { expect(plainText('- **Wallet:** ok\n\n\n\n- fine')).toBe('Wallet: ok\n\nfine'); });
   it('matches staff to departments by main or extra role', () => {
     expect(staffMatchesDept({ accessRole: 'FINANCE', extraAccessRoles: null }, 'FINANCE')).toBe(true);
     expect(staffMatchesDept({ accessRole: 'OPERATIONS', extraAccessRoles: 'CUSTOMER_SUPPORT, FINANCE' }, 'FINANCE')).toBe(true);
