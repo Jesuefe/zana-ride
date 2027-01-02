@@ -1,3 +1,4 @@
+import { assignEmployeeCode } from '../staff-identity/employee-code';
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -150,7 +151,7 @@ export class FinancialService {
   private cleanExtraRoles(input: unknown, main?: string): string | null {
     if (input === undefined || input === null) return null;
     const list = (Array.isArray(input) ? input : String(input).split(',')).map(x => String(x).trim()).filter(Boolean);
-    for (const r of list) if (!['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'].includes(r)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
+    for (const r of list) if (!['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE', 'HR'].includes(r)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
     const uniq = Array.from(new Set(list)).filter(r => r !== main);
     return uniq.length ? uniq.join(',') : null;
   }
@@ -160,7 +161,7 @@ export class FinancialService {
     if (!data.password || data.password.length < 8) throw new BadRequestException('STAFF_PASSWORD_TOO_SHORT');
     if (!Number.isSafeInteger(Number(data.salary)) || Number(data.salary) <= 0) throw new BadRequestException('STAFF_MONTHLY_SALARY_MUST_BE_POSITIVE_RWF');
     if (data.employmentType && !['EMPLOYEE', 'CONTRACTOR'].includes(data.employmentType)) throw new BadRequestException('INVALID_EMPLOYMENT_TYPE');
-    if (data.accessRole && !['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'].includes(data.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
+    if (data.accessRole && !['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE', 'HR'].includes(data.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
     const phone = data.phone.trim();
     const email = data.email?.trim() || undefined;
     const existing = await this.prisma.user.findFirst({ where: { OR: [{ phone }, ...(email ? [{ email }] : [])] } });
@@ -194,6 +195,7 @@ export class FinancialService {
         },
       });
       await tx.staffSalaryHistory.create({ data: { staffMemberId: staff.id, baseSalary: staff.salary, effectiveFrom: staff.startDate } });
+      staff.employeeCode = await assignEmployeeCode(tx as any, staff.id);
       await tx.auditLog.create({ data: { actorId, action: 'STAFF_MEMBER_CREATED', entityType: 'StaffMember', entityId: staff.id, afterJson: JSON.stringify({ ...staff, userId: user.id }) } });
       return { ...staff, user: { id: user.id, phone: user.phone, email: user.email, role: user.role } };
     });
@@ -217,7 +219,7 @@ export class FinancialService {
     if ((data as any).extraAccessRoles !== undefined) update.extraAccessRoles = this.cleanExtraRoles((data as any).extraAccessRoles, update.accessRole ?? before.accessRole);
     if (update.salary !== undefined && (!Number.isSafeInteger(update.salary) || update.salary <= 0)) throw new BadRequestException('STAFF_MONTHLY_SALARY_MUST_BE_POSITIVE_RWF');
     if (update.employmentType !== undefined && !['EMPLOYEE', 'CONTRACTOR'].includes(update.employmentType)) throw new BadRequestException('INVALID_EMPLOYMENT_TYPE');
-    if (update.accessRole !== undefined && !['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE'].includes(update.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
+    if (update.accessRole !== undefined && !['OPERATIONS', 'DRIVER_OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS', 'CUSTOMER_SUPPORT', 'FINANCE', 'HR'].includes(update.accessRole)) throw new BadRequestException('INVALID_STAFF_ACCESS_ROLE');
     if (update.active === false && before.active && !before.endDate) update.endDate = new Date();
     if (update.active === true && !before.active) throw new BadRequestException('Reactivating former staff is not supported by this payroll history version. Create a new employment record through the HR rehire workflow.');
     const result = await this.prisma.$transaction(async tx => {

@@ -18,6 +18,7 @@ const FIELD_LABELS: Record<string, string> = {
 @Catch()
 export class PrismaExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger('PrismaError');
+  constructor(private readonly auditFailures?: { recordHttpFailure(req: any, status: number, message: unknown): void }) {}
 
   catch(exception: any, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
@@ -25,7 +26,9 @@ export class PrismaExceptionFilter implements ExceptionFilter {
     // Let Nest's own HttpExceptions through untouched.
     if (typeof exception?.getStatus === 'function') {
       const status = exception.getStatus();
-      return res.status(status).json(exception.getResponse());
+      const body: any = exception.getResponse();
+      try { this.auditFailures?.recordHttpFailure(host.switchToHttp().getRequest(), status, typeof body === 'string' ? body : body?.message); } catch { /* never change the response */ }
+      return res.status(status).json(body);
     }
 
     const code = exception?.code;
