@@ -14,6 +14,8 @@ export class StaffPresenceController {
   @Post('checkin') checkin(@Req() r: any, @Body() b: any) { return this.svc.checkin(r.user, b); }
   @Get('checkins') checkins(@Req() r: any) { return this.svc.myCheckins(r.user); }
   @Get('live') live(@Req() r: any) { return this.svc.live(r.user); }
+  @Get('sessions') sessions(@Req() r: any, @Query('userId') u: string, @Query('day') d?: string) { return this.svc.sessions(r.user, u, d); }
+  @Get('summary') summary(@Req() r: any, @Query('day') d?: string) { return this.svc.weekSummary(r.user, d); }
   @Get('alerts') alerts(@Req() r: any) { return this.svc.alerts(r.user); }
   @Get('schedule/:userId') schedule(@Req() r: any, @Param('userId') u: string) { return this.svc.getSchedule(r.user, u); }
   @Put('schedule/:userId') setSchedule(@Req() r: any, @Param('userId') u: string, @Body() b: any) { return this.svc.setSchedule(r.user, u, b ?? {}); }

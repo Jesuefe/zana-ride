@@ -116,6 +116,33 @@ export class StaffPresenceService {
     });
   }
 
+  /** Every sign-in session in a week for one person, with place and length. HR and admin only. */
+  async sessions(c: Caller, userId: string, day?: string) {
+    this.requireManager(c);
+    const ref = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : kigaliDay();
+    const days = weekOf(ref);
+    const from = new Date(`${days[0]}T00:00:00+02:00`); const to = new Date(new Date(`${days[6]}T00:00:00+02:00`).getTime() + 86400_000);
+    const rows = await this.prisma.staffSession.findMany({ where: { userId, startedAt: { gte: from, lt: to } }, orderBy: { startedAt: 'desc' }, take: 300 });
+    return rows.map(r => ({ id: r.id, startedAt: r.startedAt, endedAt: r.endedAt ?? null, lastSeenAt: r.lastSeenAt, minutes: Math.max(0, Math.round(((r.endedAt ?? r.lastSeenAt).getTime() - r.startedAt.getTime()) / 60000)), endReason: r.endReason ?? (r.endedAt ? null : 'STILL_SIGNED_IN'), city: r.city, country: r.country, ip: r.ip, device: r.device }));
+  }
+
+  /** Everyone's active minutes for the week, one row per person. */
+  async weekSummary(c: Caller, day?: string) {
+    this.requireManager(c);
+    const ref = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : kigaliDay();
+    const days = weekOf(ref);
+    const staff = await this.prisma.staffMember.findMany({ where: { active: true, userId: { not: null } }, select: { userId: true, name: true, displayName: true, employeeCode: true } });
+    const ids = staff.map(s => s.userId!);
+    const [acts, shifts] = await Promise.all([
+      this.prisma.staffActivityDay.findMany({ where: { userId: { in: ids }, day: { in: days } } }),
+      this.prisma.staffShift.findMany({ where: { userId: { in: ids }, day: { in: days } } }),
+    ]);
+    return { weekDays: days, rows: staff.map(s => {
+      const perDay = days.map(d => Math.round((acts.find(a => a.userId === s.userId && a.day === d)?.activeSeconds ?? 0) / 60));
+      return { userId: s.userId, name: s.displayName || s.name, employeeCode: s.employeeCode, perDay, totalMinutes: perDay.reduce((a, b) => a + b, 0), daysClockedIn: new Set(shifts.filter(x => x.userId === s.userId).map(x => x.day)).size };
+    }) };
+  }
+
   async getSchedule(c: Caller, userId: string) { this.requireManager(c); return (await this.prisma.staffSchedule.findUnique({ where: { userId } })) ?? { userId, ...DEFAULT_SCHED }; }
   async setSchedule(c: Caller, userId: string, b: { startTime?: string; endTime?: string; workDays?: string }) {
     this.requireManager(c);
