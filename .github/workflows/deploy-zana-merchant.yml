@@ -1,11 +1,10 @@
 name: Deploy ZANA merchant portal
 
+# Manual only. Cloudflare Pages' own GitHub integration already deploys this
+# site on every push to main (see the "Cloudflare Pages" checks on each commit).
+# This Actions copy ran on push too, but its Cloudflare token is refused
+# (Authentication error 10000), so it failed on every merge and sent false alarms.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'merchant-web/**'
-      - '.github/workflows/deploy-zana-merchant.yml'
   workflow_dispatch:
 
 permissions:
