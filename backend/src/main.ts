@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto';
+import { AuditFailureRecorder } from './audit/audit-failure.recorder';
 import { StripSecretsInterceptor } from './common/strip-secrets.interceptor';
 import { NestFactory } from '@nestjs/core';
 import { SecurityService } from './security/security.service';
@@ -24,6 +26,8 @@ async function bootstrap() {
 
   // Refuse blocked addresses before anything else runs (the security centre fills this list).
   const security = app.get(SecurityService);
+  // Every request gets its own id (never taken from the caller) so an audit record can be traced to one request.
+  app.use((req: any, res: any, next: () => void) => { req.requestId = randomUUID(); res.setHeader('x-request-id', req.requestId); next(); });
   app.use((req: any, res: any, next: () => void) => {
     const ip = clientIp(req);
     if (security.isBlocked(ip)) { res.status(403).json({ statusCode: 403, message: 'Access denied' }); return; }
@@ -43,7 +47,7 @@ async function bootstrap() {
   }
 
   const port = process.env.PORT ?? 4000;
-  app.useGlobalFilters(new PrismaExceptionFilter());
+  app.useGlobalFilters(new PrismaExceptionFilter(app.get(AuditFailureRecorder)));
   app.useGlobalInterceptors(new StripSecretsInterceptor());
   await app.listen(port, '0.0.0.0');
   console.log(`Zana API running on http://0.0.0.0:${port}/api/v1`);
