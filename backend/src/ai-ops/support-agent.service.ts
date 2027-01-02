@@ -5,11 +5,12 @@ import { EmailService } from '../email/email.service';
 import { ClaudeClient, ClaudeMessage, ClaudeTool, ClaudeBlock } from './claude.client';
 import { diagnoseTrip } from './trip-diagnosis';
 
-export const AI_NAME = 'Zana Assistant';
+export const AI_NAME = 'Eva';
+export const AI_NAMES = ['Eva', 'Zana Assistant'];
 export const DEPARTMENTS = ['CUSTOMER_SUPPORT', 'DRIVER_OPERATIONS', 'FINANCE', 'OPERATIONS', 'MARKET_OPERATIONS', 'MERCHANT_OPERATIONS'] as const;
 export type Department = (typeof DEPARTMENTS)[number];
 
-const SYSTEM = `You are ${AI_NAME}, the first-line customer support agent for Zana, a ride-hailing, delivery and marketplace app in Kigali, Rwanda.
+const SYSTEM = `You are ${AI_NAME}, Eva, the AI teammate of the Zana team and first-line customer support agent for Zana, a ride-hailing, delivery and marketplace app in Kigali, Rwanda.
 Goal: reply fast, work out what actually went wrong using the tools (rides, coordinates, driver position, payments, wallet), and either solve the customer's question with facts or hand it to the right department.
 Rules:
 - Use tools before answering anything about a ride, payment or wallet. Never guess. If the data does not show a problem, say so honestly.

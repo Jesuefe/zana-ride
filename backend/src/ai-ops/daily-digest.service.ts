@@ -5,7 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
 import { ClaudeClient } from './claude.client';
 import { flagFinance, kigaliDayStart, FinanceStats } from './finance-review';
-import { AI_NAME } from './support-agent.service';
+import { AI_NAME, AI_NAMES } from './support-agent.service';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const LAST_KEY = 'ai_ops_digest_last';
@@ -51,7 +51,7 @@ export class DailyDigestService {
       p.user.count({ where: { createdAt: { gte: since } } }),
       p.supportChat.count({ where: { createdAt: { gte: since } } }),
       p.supportChat.count({ where: { escalatedAt: { gte: since } } }),
-      p.supportMessage.groupBy({ by: ['chatId'], where: { authorName: AI_NAME, sender: 'staff', createdAt: { gte: since } } }),
+      p.supportMessage.groupBy({ by: ['chatId'], where: { authorName: { in: AI_NAMES }, sender: 'staff', createdAt: { gte: since } } }),
       p.sosAlert.count({ where: { createdAt: { gte: since } } }),
       p.sosAlert.count({ where: { status: 'ACTIVE' } }),
       p.order.aggregate({ where: { createdAt: { gte: since }, paid: true }, _sum: { total: true }, _count: { _all: true } }),
