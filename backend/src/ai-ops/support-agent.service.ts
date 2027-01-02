@@ -36,7 +36,7 @@ const TOOLS: ClaudeTool[] = [
 ];
 
 /** Chat bubbles show plain text: drop markdown the model may still add. */
-export const plainText = (t: string) => t.replace(/\*\*|__|`/g, '').replace(/^\s*[-*•]\s+/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+export const plainText = (t: string) => t.replace(/\*\*|__|`/g, '').replace(/^[ \t]*[-*•][ \t]+/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 export const cap = (s: unknown, n = 400) => String(s ?? '').slice(0, n);
 /** Staff who should be told about a department: accessRole or one of the extra roles matches. */
 export function staffMatchesDept(s: { accessRole: string; extraAccessRoles: string | null }, dept: string) {
