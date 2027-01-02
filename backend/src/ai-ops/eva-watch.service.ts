@@ -5,7 +5,8 @@ import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
 import { ClaudeClient } from './claude.client';
 import { buildAlerts, Alert } from './eva-alerts';
-import { AI_NAME, staffMatchesDept } from './support-agent.service';
+import { StaffAlertsService } from './staff-alerts.service';
+import { AI_NAME } from './support-agent.service';
 
 const SEEN_KEY = 'ai_ops_eva_seen';
 
@@ -14,7 +15,7 @@ const SEEN_KEY = 'ai_ops_eva_seen';
 export class EvaWatchService {
   private readonly log = new Logger('EvaWatch');
   private busy = false;
-  constructor(private readonly prisma: PrismaService, private readonly claude: ClaudeClient, private readonly audit: AuditService, private readonly email: EmailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly claude: ClaudeClient, private readonly audit: AuditService, private readonly email: EmailService, private readonly alerts: StaffAlertsService) {}
 
   @Cron('*/5 * * * *')
   async tick() {
@@ -38,12 +39,10 @@ export class EvaWatchService {
     for (const k of Object.keys(seen)) if (now.getTime() - seen[k] > 24 * 3600_000) delete seen[k];
     const fresh = alerts.filter(a => !seen[a.key]);
     if (!fresh.length) { if (row) await this.save(seen); return { raised: 0 }; }
-    const staff = await p.staffMember.findMany({ where: { active: true }, select: { id: true, accessRole: true, extraAccessRoles: true } });
     const urgent: Alert[] = [];
     for (const a of fresh) {
-      const targets = staff.filter(s => staffMatchesDept(s, a.dept));
-      if (targets.length) await p.staffNotification.createMany({ data: targets.map(s => ({ staffMemberId: s.id, type: 'EVA_ALERT', title: `${a.priority === 'URGENT' ? 'URGENT: ' : ''}${a.title}`, body: a.body.slice(0, 300) })) });
-      if (a.priority === 'URGENT' || !targets.length) urgent.push(a);
+      const owners = await this.alerts.notifyDepartment(a.dept, { type: 'EVA_ALERT', title: a.title, body: a.body, priority: a.priority });
+      if (a.priority === 'URGENT' || !owners) urgent.push(a);
       seen[a.key] = now.getTime();
     }
     const to = (await this.claude.getFeatures()).digestEmail;

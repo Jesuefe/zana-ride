@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'admin-web/**'
+      - 'native/merchant-google-services.json'
       - 'native/customer/**'
       - '.github/workflows/android-admin-apk.yml'
   workflow_dispatch:
@@ -57,9 +58,18 @@ jobs:
           mv "$JAVA/app" "$JAVA/admin"
           sed -i 's/rw\.zanaride\.app/rw.zanaride.admin/g' "$JAVA"/admin/*.java
 
-          # The Firebase file only knows the customer app's package name, which
-          # fails the build. The admin app sends no push, so leave it out.
-          rm -f native/admin/android/app/google-services.json
+          # Push for staff and admins: reuse the existing Zana Firebase project (same server push
+          # credentials), re-labelled for this package, as the Shield app does.
+          python3 - <<'PY'
+          import json
+          c=json.load(open("native/merchant-google-services.json"))
+          for cl in c["client"]:
+              cl["client_info"]["android_client_info"]["package_name"]="rw.zanaride.admin"
+              cl["oauth_client"]=[]
+          c["client"]=c["client"][:1]
+          json.dump(c,open("native/admin/android/app/google-services.json","w"))
+          PY
+          grep -q '"rw.zanaride.admin"' native/admin/android/app/google-services.json
 
       - name: Install dependencies
         working-directory: native/admin

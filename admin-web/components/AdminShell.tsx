@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ZanaMark, ZanaWordmark } from './ZanaLogo';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { registerNativePush } from '../lib/nativePush';
 import {
   LayoutDashboard, Users, Car, Store, Package, MapPin, UserCheck, TrendingUp, UserPlus, Tag,
   LogOut, Truck, ShieldCheck, DollarSign, ShoppingBag, Menu, X, Search, Send,
@@ -67,6 +68,7 @@ const SENIOR_NAV = [
   { label: 'People', href: '/dashboard/people', icon: Users, group: 'Finance & system' },
   { label: 'Calls', href: '/dashboard/calls', icon: Activity, group: 'Workspace' },
   { label: 'Attendance', href: '/dashboard/attendance', icon: Clock, group: 'Workspace' },
+  { label: 'Alerts', href: '/dashboard/alerts', icon: Bell, group: 'Workspace' },
   { label: 'Finance Controls', href: '/dashboard/finance-controls', icon: ClipboardList, group: 'Finance & system' },
   { label: 'Security', href: '/dashboard/security', icon: ShieldCheck, group: 'Finance & system' },
   { label: 'System Health', href: '/dashboard/system-health', icon: Activity, group: 'Finance & system' },
@@ -77,11 +79,12 @@ const SENIOR_NAV = [
   { label: 'Settings', href: '/dashboard/settings', icon: Settings, group: 'Finance & system' },
 ];
 
-const FINANCE_NAV = [...SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls', 'People', 'Calls', 'Attendance'].includes(item.label)), { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' }];
+const FINANCE_NAV = [...SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls', 'People', 'Calls', 'Attendance', 'Alerts'].includes(item.label)), { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' }];
 
 const ALL_WORKER_NAV = [
   { label: 'Calls', href: '/dashboard/calls', icon: Activity, group: 'Work queue' },
   { label: 'Attendance', href: '/dashboard/attendance', icon: Clock, group: 'Work queue' },
+  { label: 'Alerts', href: '/dashboard/alerts', icon: Bell, group: 'Work queue' },
   { label: 'People', href: '/dashboard/people', icon: Users, group: 'Work queue' },
   { label: 'Safety', href: '/dashboard/safety', icon: ShieldCheck, group: 'Work queue' },
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'Work queue' },
@@ -115,7 +118,7 @@ const STAFF_PAGES: Record<string, string[]> = {
   HR: ['Team requests', 'My performance'],
 };
 const staffNav = (accessRoles: string[], safety: boolean) => {
-  const pages = Array.from(new Set(['People', 'Calls', 'Attendance', ...accessRoles.flatMap(r => STAFF_PAGES[r] ?? (r === 'FINANCE' ? [] : STAFF_PAGES.OPERATIONS))]));
+  const pages = Array.from(new Set(['People', 'Calls', 'Attendance', 'Alerts', ...accessRoles.flatMap(r => STAFF_PAGES[r] ?? (r === 'FINANCE' ? [] : STAFF_PAGES.OPERATIONS))]));
   return ALL_WORKER_NAV.filter(item => pages.includes(item.label) || (safety && item.label === 'Safety'));
 };
 
@@ -138,6 +141,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [keyDue, setKeyDue] = useState<{ status: string; days: number | null } | null>(null);
 
   // Remind the founder from any admin page when the Eversend keys are due for rotation (other admins get a 403 and see nothing).
+  useEffect(() => { void registerNativePush(); }, []);
   useEffect(() => {
     if (!getToken()) return;
     api.get<{ rotationStatus: string; daysSinceRotation: number | null }>('/admin/settings/payments/eversend')
@@ -240,7 +244,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/app-releases', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones', '/dashboard/security'];
             if (adminOnly.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
             // Any page outside this staff type's menu sends them back to the start page.
-            const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', '/dashboard/people', '/dashboard/calls', '/dashboard/attendance', ...ALL_WORKER_NAV.filter(i => roles.flatMap(r => STAFF_PAGES[r] ?? []).includes(i.label)).map(i => i.href), ...(roles.includes('FINANCE') ? FINANCE_NAV.map(i => i.href) : [])];
+            const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', '/dashboard/people', '/dashboard/calls', '/dashboard/attendance', '/dashboard/alerts', ...ALL_WORKER_NAV.filter(i => roles.flatMap(r => STAFF_PAGES[r] ?? []).includes(i.label)).map(i => i.href), ...(roles.includes('FINANCE') ? FINANCE_NAV.map(i => i.href) : [])];
             if (pathname !== '/dashboard' && !allowed.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
           }
         }).catch(() => router.replace('/dashboard'));
