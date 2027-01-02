@@ -9,7 +9,7 @@ import {
   LogOut, Truck, ShieldCheck, DollarSign, ShoppingBag, Menu, X, Search, Send,
   Sun, Moon, Smartphone, Settings, Image as ImageIcon, ClipboardList, MessageCircle,
   ChevronRight, Bell, Command, Activity, HeartHandshake, CreditCard,
-  Star, Zap, Building2, Inbox, Trophy, UserX, Ban, Plane } from 'lucide-react';
+  Star, Zap, Building2, Inbox, Trophy, UserX, Ban, Plane, Clock } from 'lucide-react';
 import { getToken, clearToken, api } from '../lib/api/client';
 import { getActionCentre } from '../lib/api/admin';
 import { useTheme } from '../lib/ThemeContext';
@@ -66,6 +66,7 @@ const SENIOR_NAV = [
   { label: 'Staff & Payroll', href: '/dashboard/staff', icon: Users, group: 'Finance & system' },
   { label: 'People', href: '/dashboard/people', icon: Users, group: 'Finance & system' },
   { label: 'Calls', href: '/dashboard/calls', icon: Activity, group: 'Workspace' },
+  { label: 'Attendance', href: '/dashboard/attendance', icon: Clock, group: 'Workspace' },
   { label: 'Finance Controls', href: '/dashboard/finance-controls', icon: ClipboardList, group: 'Finance & system' },
   { label: 'Security', href: '/dashboard/security', icon: ShieldCheck, group: 'Finance & system' },
   { label: 'System Health', href: '/dashboard/system-health', icon: Activity, group: 'Finance & system' },
@@ -76,10 +77,11 @@ const SENIOR_NAV = [
   { label: 'Settings', href: '/dashboard/settings', icon: Settings, group: 'Finance & system' },
 ];
 
-const FINANCE_NAV = [...SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls', 'People', 'Calls'].includes(item.label)), { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' }];
+const FINANCE_NAV = [...SENIOR_NAV.filter(item => ['Financial Overview', 'Cash & Withdrawal Controls', 'Financial', 'Zana Impact Funds', 'Reconciliation', 'Expenses', 'Finance Controls', 'People', 'Calls', 'Attendance'].includes(item.label)), { label: 'My performance', href: '/dashboard/my-performance', icon: Trophy, group: 'Operations' }];
 
 const ALL_WORKER_NAV = [
   { label: 'Calls', href: '/dashboard/calls', icon: Activity, group: 'Work queue' },
+  { label: 'Attendance', href: '/dashboard/attendance', icon: Clock, group: 'Work queue' },
   { label: 'People', href: '/dashboard/people', icon: Users, group: 'Work queue' },
   { label: 'Safety', href: '/dashboard/safety', icon: ShieldCheck, group: 'Work queue' },
   { label: 'Assisted Onboarding', href: '/dashboard/onboarding', icon: UserPlus, group: 'Work queue' },
@@ -113,7 +115,7 @@ const STAFF_PAGES: Record<string, string[]> = {
   HR: ['Team requests', 'My performance'],
 };
 const staffNav = (accessRoles: string[], safety: boolean) => {
-  const pages = Array.from(new Set(['People', 'Calls', ...accessRoles.flatMap(r => STAFF_PAGES[r] ?? (r === 'FINANCE' ? [] : STAFF_PAGES.OPERATIONS))]));
+  const pages = Array.from(new Set(['People', 'Calls', 'Attendance', ...accessRoles.flatMap(r => STAFF_PAGES[r] ?? (r === 'FINANCE' ? [] : STAFF_PAGES.OPERATIONS))]));
   return ALL_WORKER_NAV.filter(item => pages.includes(item.label) || (safety && item.label === 'Safety'));
 };
 
@@ -238,7 +240,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             const adminOnly = ['/dashboard/impact-funds', '/dashboard/financial', '/dashboard/staff', '/dashboard/expenses', '/dashboard/settings', '/dashboard/app-releases', '/dashboard/finance-controls', '/dashboard/test-accounts', '/dashboard/invites', '/dashboard/service-zones', '/dashboard/security'];
             if (adminOnly.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
             // Any page outside this staff type's menu sends them back to the start page.
-            const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', '/dashboard/people', '/dashboard/calls', ...ALL_WORKER_NAV.filter(i => roles.flatMap(r => STAFF_PAGES[r] ?? []).includes(i.label)).map(i => i.href), ...(roles.includes('FINANCE') ? FINANCE_NAV.map(i => i.href) : [])];
+            const allowed = ['/dashboard', '/dashboard/safety', '/dashboard/my-performance', '/dashboard/people', '/dashboard/calls', '/dashboard/attendance', ...ALL_WORKER_NAV.filter(i => roles.flatMap(r => STAFF_PAGES[r] ?? []).includes(i.label)).map(i => i.href), ...(roles.includes('FINANCE') ? FINANCE_NAV.map(i => i.href) : [])];
             if (pathname !== '/dashboard' && !allowed.some(path => pathname === path || pathname.startsWith(path + '/'))) router.replace('/dashboard');
           }
         }).catch(() => router.replace('/dashboard'));
