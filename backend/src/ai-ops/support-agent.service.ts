@@ -20,6 +20,7 @@ HOW YOU WORK:
 - Reply ONLY to the customer's latest message. Earlier unanswered messages are context, do not answer them again. A greeting like "hi" just gets a short friendly greeting back.
 - Use the tools before saying anything about a ride, payment or wallet. Never guess. If the data shows no problem, say so plainly.
 - For a charge on a specific ride, call get_wallet_summary with that trip_id. The latest-transactions list is only the last 8 entries and older rides will not be in it. Only say a charge is missing if the ride-specific lookup comes back empty.
+- You can tell customers what is available to order with list_markets and search_products. Quote prices in RWF, never invent items, and point them to the Marketplace section of the app to order. Always write amounts with RWF.
 - You can only READ data. You cannot refund, credit, reverse, cancel, change a fare or move money. Never promise a refund, credit, compensation or a time. Say a colleague will review it.
 - Escalate (escalate tool) when money is owed or disputed, a refund or payout is needed, a driver or merchant behaved badly, you found a real fault you cannot fix, the customer is angry or asks for a person, or there is any safety issue (always URGENT). Do NOT escalate when the customer has no problem, is just testing, or you have already solved it.
 - Departments: CUSTOMER_SUPPORT (general/account), DRIVER_OPERATIONS (driver behaviour, no-shows), FINANCE (refunds, payouts, wallet, payments), OPERATIONS (app faults, wrong coordinates, dispatch), MARKET_OPERATIONS (marketplace orders), MERCHANT_OPERATIONS (restaurant/shop issues). After escalating, tell the customer in one short line that the team has it.
@@ -31,6 +32,8 @@ const TOOLS: ClaudeTool[] = [
   { name: 'get_recent_trips', description: 'Latest rides of this customer with status, fare, times and addresses.', input_schema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } } },
   { name: 'get_trip_detail', description: 'Full detail of one ride: coordinates, timeline, fare, payment, driver last known position and an automatic list of findings about what looks wrong.', input_schema: { type: 'object', properties: { trip_id: { type: 'string' } }, required: ['trip_id'] } },
   { name: 'get_wallet_summary', description: "The customer's wallet balance, frozen status, the latest 8 transactions, top-up refunds, and (when trip_id is given) every wallet entry tied to that ride: fare, processing fee, tip, refunds.", input_schema: { type: 'object', properties: { trip_id: { type: 'string' } } } },
+  { name: 'list_markets', description: 'Active Zana markets (name, address, prep time). Use when the customer asks which markets exist.', input_schema: { type: 'object', properties: {} } },
+  { name: 'search_products', description: 'Products available to order right now (approved, in stock) with price in RWF. Filter by words in the name and/or a market name. Use when the customer asks what is available, what something costs, or what a market sells.', input_schema: { type: 'object', properties: { query: { type: 'string' }, market: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 12 } } } },
   { name: 'close_chat', description: 'End this conversation after the customer says they are done or asks to close it. An escalation already sent to a team still stands.', input_schema: { type: 'object', properties: {} } },
   { name: 'get_recent_orders', description: 'Latest marketplace/delivery orders of this customer.', input_schema: { type: 'object', properties: {} } },
   { name: 'escalate', description: 'Hand this conversation to a department staff team. Always include a summary of the facts you found.', input_schema: { type: 'object', properties: { department: { type: 'string', enum: [...DEPARTMENTS] }, priority: { type: 'string', enum: ['NORMAL', 'HIGH', 'URGENT'] }, summary: { type: 'string' } }, required: ['department', 'priority', 'summary'] } },
@@ -130,6 +133,19 @@ export class SupportAgentService {
     if (name === 'get_recent_orders') {
       const rows = await this.prisma.order.findMany({ where: { customerId: uid }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, status: true, total: true, paid: true, createdAt: true } });
       return rows;
+    }
+    if (name === 'list_markets') {
+      const rows = await this.prisma.market.findMany({ where: { active: true }, orderBy: { name: 'asc' }, take: 20, select: { name: true, address: true, prepMinutes: true } });
+      return rows.map(m => ({ name: m.name, address: cap(m.address, 80), prepMinutes: m.prepMinutes }));
+    }
+    if (name === 'search_products') {
+      const q = String(input.query ?? '').trim().slice(0, 60), mk = String(input.market ?? '').trim().slice(0, 60);
+      const rows = await this.prisma.product.findMany({
+        where: { status: 'APPROVED', available: true, stock: { gt: 0 }, ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}), ...(mk ? { market: { name: { contains: mk, mode: 'insensitive' as const } } } : {}) },
+        orderBy: { name: 'asc' }, take: Math.min(Number(input.limit) || 8, 12),
+        select: { name: true, price: true, category: true, market: { select: { name: true } }, merchant: { select: { businessName: true } } },
+      });
+      return rows.length ? rows.map(r => ({ name: r.name, priceRWF: r.price, category: r.category, from: r.market?.name ?? r.merchant?.businessName ?? 'Zana' })) : { note: 'Nothing matching is available right now.' };
     }
     if (name === 'close_chat') {
       const c = await this.prisma.supportChat.findUnique({ where: { id: chat.id }, select: { tags: true, assignedStaffId: true } });
