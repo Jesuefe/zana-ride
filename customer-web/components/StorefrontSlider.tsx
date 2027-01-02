@@ -2,19 +2,29 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Clock3, Star, Store } from 'lucide-react';
+import { ArrowRight, Clock3, Play, Star, Store } from 'lucide-react';
 import { fetchMarketplaceWithLocation, MarketplaceMerchant } from '../lib/api/marketplace';
 import { useLang } from '../lib/LangContext';
 
 // Restaurants on the home screen. The strip is sorted nearest first, so a customer can glide
 // through from the closest to the farthest. Until they touch it, it jumps to a random restaurant
 // every 2 seconds to catch the eye.
+// Short clips only play when the phone is not in data-saver mode and motion is allowed; otherwise the cover picture shows.
+function canPlayVideo() {
+  if (typeof window === 'undefined') return false;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return !conn?.saveData;
+}
+
 export default function StorefrontSlider({ lat, lng, compact = false }: { lat?: number; lng?: number; compact?: boolean }) {
   const { t } = useLang();
   const router = useRouter();
   const [shops, setShops] = useState<MarketplaceMerchant[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<number | null>(null);
+  // Shops load after mount, so this is read on the phone only (no server/browser mismatch).
+  const [playVideo] = useState(canPlayVideo);
   const stripRef = useRef<HTMLDivElement>(null);
   const pausedUntil = useRef(0);
   const lastShown = useRef(-1);
@@ -65,11 +75,16 @@ export default function StorefrontSlider({ lat, lng, compact = false }: { lat?: 
         </div>
         <div className="zana-front-strip">
           {loading && [0, 1].map(i => <div key={i} className="zana-front-card is-loading" />)}
-          {sorted.map(m => {
+          {sorted.map((m, idx) => {
             const closed = m.isOpenNow === false;
+            const hasVideo = Boolean(m.videoUrl);
             return (
-              <button key={m.id} onClick={() => router.push(`/shop/store?id=${m.id}&category=FOOD`)} className={'zana-front-card' + (closed ? ' is-closed' : '')}
+              <button key={m.id} onClick={() => router.push(`/shop/store?id=${m.id}&category=FOOD`)} className={'zana-front-card' + (closed ? ' is-closed' : '') + (hasVideo ? ' has-video' : '')}
                 style={m.coverUrl ? { backgroundImage: `url(${m.coverUrl})` } : undefined}>
+                {hasVideo && playVideo && !closed && idx < 3 && (
+                  <video className="zana-front-video" src={m.videoUrl!} poster={m.coverUrl ?? undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" />
+                )}
+                {hasVideo && <span className="zana-front-tag"><Play size={9} fill="currentColor" />{t('VIDEO')}</span>}
                 <span className="zana-front-eta">{closed ? t('Closed') : `${m.etaMinutes ?? m.prepMinutes + m.deliveryMinutes} ${t('min')}`}</span>
                 <strong>{m.businessName}</strong>
               </button>

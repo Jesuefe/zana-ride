@@ -295,6 +295,7 @@ export default function HomePage() {
           <AirportRow />
 
           <div className="zana-city-services-block">
+            <RentalsBanner />
             <div className="zana-city-service-strip">
               {secondaryServices.map(item => (
                 <button key={item.id} className={'zana-city-service compact zana-city-service-' + item.kind} onClick={() => router.push(item.service!.route)} aria-label={t(item.label)}>
@@ -302,7 +303,6 @@ export default function HomePage() {
                 </button>
               ))}
             </div>
-            <RentalsBanner />
           </div>
 
           <div className="zana-city-sheet-secondary">
